@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="GrievanceGuard Icon">
+  <path
+    d="M32 5L9 14.5V30.5C9 45.2 18.8 57.1 32 60C45.2 57.1 55 45.2 55 30.5V14.5L32 5Z"
+    fill="#0071E3"
+  />
+  <path
+    d="M32 10.2L14 17.7V30.4C14 42.1 21.7 51.7 32 54.4C42.3 51.7 50 42.1 50 30.4V17.7L32 10.2Z"
+    fill="#FFFFFF"
+    fill-opacity="0.14"
+  />
+  <path
+    d="M32 5L55 14.5V30.5C55 45.2 45.2 57.1 32 60V5Z"
+    fill="#2997FF"
+    fill-opacity="0.28"
+  />
+  <path
+    d="M23 32.5L29.2 38.7L42 25.5"
+    stroke="#FFFFFF"
+    stroke-width="4.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

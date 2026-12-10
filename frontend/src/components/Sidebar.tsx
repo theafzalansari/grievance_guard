@@ -1,4 +1,4 @@
-import { PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen, User, X } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM, type NavItem } from '../routes/navigation'
 
@@ -23,7 +23,7 @@ function SidebarLink({
   return (
     <NavLink
       to={item.path}
-      end={item.path === '/'}
+      end={item.path === '/app/overview'}
       onClick={onNavigate}
       title={collapsed ? item.label : undefined}
       className="flex items-center gap-3 no-underline hover:no-underline transition-opacity"
@@ -98,19 +98,13 @@ export function Sidebar({
                 color: 'var(--color-ink)',
               }}
             >
-              <span
-                className="flex items-center justify-center"
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: 'var(--radius-xs)',
-                  backgroundColor: 'var(--color-primary)',
-                  color: 'var(--color-on-primary)',
-                  flexShrink: 0,
-                }}
-              >
-                <ShieldCheck size={18} strokeWidth={1.85} aria-hidden="true" />
-              </span>
+              <img
+                src="/images/grievanceguard-icon.svg"
+                alt=""
+                width={28}
+                height={28}
+                style={{ flexShrink: 0 }}
+              />
               <span
                 style={{
                   fontFamily: 'var(--font-display)',
@@ -200,7 +194,7 @@ export function Sidebar({
           </ul>
         </nav>
 
-        {/* Bottom Settings & User Profile */}
+        {/* Bottom Settings & Workspace Profile */}
         <div
           className="px-3 py-3 flex flex-col gap-2"
           style={{ borderTop: '1px solid var(--color-hairline)' }}
@@ -228,12 +222,10 @@ export function Sidebar({
                 borderRadius: 'var(--radius-full)',
                 backgroundColor: 'var(--color-canvas)',
                 border: '1px solid var(--color-hairline)',
-                color: 'var(--color-ink)',
-                fontSize: '12px',
-                fontWeight: 600,
+                color: 'var(--color-muted)',
               }}
             >
-              AD
+              <User size={16} strokeWidth={1.75} />
             </div>
             {!isCompact && (
               <div className="min-w-0">
@@ -241,13 +233,13 @@ export function Sidebar({
                   className="type-body-sm m-0 truncate"
                   style={{ color: 'var(--color-ink)', fontWeight: 600 }}
                 >
-                  A. Deshmukh
+                  Officer Workspace
                 </p>
                 <p
                   className="type-body-xs m-0 truncate"
                   style={{ color: 'var(--color-muted)' }}
                 >
-                  Nodal Officer · Demo
+                  Authentication pending
                 </p>
               </div>
             )}

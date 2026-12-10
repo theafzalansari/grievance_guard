@@ -132,3 +132,42 @@
   line-height: var(--text-body-xs-lh);
   letter-spacing: var(--text-body-xs-ls);
 }
+
+/* Full-Bleed Hero Background & Readability Overlay */
+.hero-fullbleed {
+  background-image: url('/images/grievanceguard-hero.png');
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: 75% center;
+}
+
+.hero-readability-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.84) 55%,
+    rgba(255, 255, 255, 0.58) 100%
+  );
+}
+
+@media (min-width: 768px) {
+  .hero-fullbleed {
+    background-position: 70% center;
+  }
+
+  .hero-readability-overlay {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(255, 255, 255, 0.86) 44%,
+      rgba(255, 255, 255, 0.36) 72%,
+      rgba(255, 255, 255, 0) 100%
+    );
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-fullbleed {
+    background-position: right center;
+  }
+}

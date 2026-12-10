@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Container, DashboardHeader, Footer, Sidebar } from '../components'
-import { useHealthCheck } from '../hooks/useHealthCheck'
+import { useState } from 'react'
 
 interface MainLayoutProps {
   children: ReactNode
@@ -9,7 +9,6 @@ interface MainLayoutProps {
 export function MainLayout({ children }: MainLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const health = useHealthCheck()
 
   return (
     <div
@@ -24,10 +23,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <DashboardHeader
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          health={health}
-        />
+        <DashboardHeader onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
         <main
           className="flex-1"

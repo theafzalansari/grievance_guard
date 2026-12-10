@@ -1,14 +1,20 @@
 import { ArrowLeft } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card } from '../components'
+import { Button, Card, SystemHealthCard } from '../components'
 
 interface PlaceholderPageProps {
   title: string
   description: string
   phaseNote: string
+  showSystemHealth?: boolean
 }
 
-export function PlaceholderPage({ title, description, phaseNote }: PlaceholderPageProps) {
+export function PlaceholderPage({
+  title,
+  description,
+  phaseNote,
+  showSystemHealth = false,
+}: PlaceholderPageProps) {
   const navigate = useNavigate()
 
   return (
@@ -34,13 +40,15 @@ export function PlaceholderPage({ title, description, phaseNote }: PlaceholderPa
           </p>
 
           <div className="pt-2">
-            <Button variant="secondary" onClick={() => navigate('/')}>
+            <Button variant="secondary" onClick={() => navigate('/app/overview')}>
               <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
               Back to Overview
             </Button>
           </div>
         </div>
       </Card>
+
+      {showSystemHealth && <SystemHealthCard />}
     </div>
   )
 }
