@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme {
+  --color-primary: #0071e3;
+  --color-accent: #2997ff;
+  --color-canvas: #ffffff;
+  --color-surface: #f5f5f7;
+  --color-ink: #000000;
+  --color-body: #1d1d1f;
+  --color-muted: #6e6e73;
+  --color-faint: #86868b;
+  --color-hairline: #d2d2d7;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-body);
+    font-family: var(--font-body);
+    font-size: var(--text-body-md-size);
+    line-height: var(--text-body-md-lh);
+    letter-spacing: var(--text-body-md-ls);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-body);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-ink);
+    margin: 0;
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Measured Typography Helpers */
+.type-display-md {
+  font-family: var(--font-display);
+  font-size: var(--text-display-xs-size);
+  font-weight: 600;
+  line-height: var(--text-display-xs-lh);
+  letter-spacing: var(--text-display-xs-ls);
+  color: var(--color-ink);
+}
+
+@media (min-width: 768px) {
+  .type-display-md {
+    font-size: var(--text-display-sm-size);
+    line-height: var(--text-display-sm-lh);
+    letter-spacing: var(--text-display-sm-ls);
+  }
+}
+
+@media (min-width: 1024px) {
+  .type-display-md {
+    font-size: var(--text-display-md-size);
+    line-height: var(--text-display-md-lh);
+    letter-spacing: var(--text-display-md-ls);
+  }
+}
+
+.type-heading-xl {
+  font-family: var(--font-display);
+  font-size: var(--text-heading-xl-size);
+  font-weight: 600;
+  line-height: var(--text-heading-xl-lh);
+  letter-spacing: var(--text-heading-xl-ls);
+  color: var(--color-ink);
+}
+
+.type-heading-md {
+  font-family: var(--font-display);
+  font-size: var(--text-heading-md-size);
+  font-weight: 600;
+  line-height: var(--text-heading-md-lh);
+  letter-spacing: var(--text-heading-md-ls);
+  color: var(--color-ink);
+}
+
+.type-heading-sm {
+  font-family: var(--font-display);
+  font-size: var(--text-heading-sm-size);
+  font-weight: 600;
+  line-height: var(--text-heading-sm-lh);
+  letter-spacing: var(--text-heading-sm-ls);
+  color: var(--color-ink);
+}
+
+.type-body-md {
+  font-family: var(--font-body);
+  font-size: var(--text-body-md-size);
+  font-weight: 400;
+  line-height: var(--text-body-md-lh);
+  letter-spacing: var(--text-body-md-ls);
+  color: var(--color-body);
+}
+
+.type-body-sm {
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm-size);
+  font-weight: 400;
+  line-height: var(--text-body-sm-lh);
+  letter-spacing: var(--text-body-sm-ls);
+}
+
+.type-body-xs {
+  font-family: var(--font-body);
+  font-size: var(--text-body-xs-size);
+  font-weight: 400;
+  line-height: var(--text-body-xs-lh);
+  letter-spacing: var(--text-body-xs-ls);
+}

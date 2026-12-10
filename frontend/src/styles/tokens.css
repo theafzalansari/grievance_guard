@@ -1,0 +1,107 @@
+/* ==========================================================================
+ * GrievanceGuard Design Tokens
+ * Source of Truth: https://designmd.me/discover/apple/raw
+ * Light-theme only. No decorative shadows, gradients, or invented status colors.
+ * ========================================================================== */
+
+:root {
+  /* Color Palette */
+  --color-primary: #0071e3;
+  --color-accent: #2997ff;
+  --color-on-primary: #ffffff;
+  --color-canvas: #ffffff;
+  --color-surface: #f5f5f7;
+  --color-ink: #000000;
+  --color-body: #1d1d1f;
+  --color-muted: #6e6e73;
+  --color-faint: #86868b;
+  --color-hairline: #d2d2d7;
+
+  /* Font Families */
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Typography Scale */
+  --text-display-xl-size: 80px;
+  --text-display-xl-lh: 1.05;
+  --text-display-xl-ls: -1.2px;
+
+  --text-display-lg-size: 64px;
+  --text-display-lg-lh: 1.06;
+  --text-display-lg-ls: -0.58px;
+
+  --text-display-md-size: 56px;
+  --text-display-md-lh: 1.07;
+  --text-display-md-ls: -0.28px;
+
+  --text-display-sm-size: 48px;
+  --text-display-sm-lh: 1.08;
+  --text-display-sm-ls: -0.14px;
+
+  --text-display-xs-size: 40px;
+  --text-display-xs-lh: 1.1;
+  --text-display-xs-ls: 0px;
+
+  --text-heading-xl-size: 32px;
+  --text-heading-xl-lh: 1.13;
+  --text-heading-xl-ls: 0.13px;
+
+  --text-heading-lg-size: 28px;
+  --text-heading-lg-lh: 1.14;
+  --text-heading-lg-ls: 0.2px;
+
+  --text-heading-md-size: 24px;
+  --text-heading-md-lh: 1.17;
+  --text-heading-md-ls: 0.22px;
+
+  --text-heading-sm-size: 19px;
+  --text-heading-sm-lh: 1.21;
+  --text-heading-sm-ls: 0.23px;
+
+  --text-heading-xs-size: 14.04px;
+  --text-heading-xs-lh: 1.33;
+  --text-heading-xs-ls: -0.12px;
+
+  --text-body-md-size: 17px;
+  --text-body-md-lh: 1.47;
+  --text-body-md-ls: -0.37px;
+
+  --text-body-sm-size: 14px;
+  --text-body-sm-lh: 1.29;
+  --text-body-sm-ls: -0.22px;
+
+  --text-body-xs-size: 12px;
+  --text-body-xs-lh: 1.33;
+  --text-body-xs-ls: -0.12px;
+
+  /* Spacing Scale (8, 12, 16, 20, 24, 28, 32, 36, 40, 44px) */
+  --space-xxs: 8px;
+  --space-xs: 12px;
+  --space-sm: 16px;
+  --space-md: 20px;
+  --space-lg: 24px;
+  --space-xl: 28px;
+  --space-xxl: 32px;
+  --space-xxxl: 36px;
+  --space-section: 40px;
+  --space-band: 44px;
+
+  /* Radii */
+  --radius-none: 0px;
+  --radius-xs: 8px;
+  --radius-sm: 11px;
+  --radius-md: 28px;
+  --radius-full: 9999px;
+
+  /* Layout & Targets */
+  --container-max-width: 1440px;
+  --container-padding-x: 24px;
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 76px;
+  --header-height: 72px;
+  --target-min-height: 44px;
+
+  /* Opacity States */
+  --opacity-hover: 0.88;
+  --opacity-disabled: 0.42;
+}
