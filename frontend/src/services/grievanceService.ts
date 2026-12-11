@@ -70,9 +70,11 @@ export interface GrievanceCreatePayload {
 }
 
 export interface GrievanceFilters {
+  search?: string
   status?: GrievanceStatus | ''
   category?: string
   department?: string
+  priority?: 'low' | 'medium' | 'high' | 'critical' | ''
   language?: GrievanceLanguage | ''
   page?: number
   page_size?: number
@@ -83,9 +85,11 @@ export async function fetchGrievances(
   signal?: AbortSignal,
 ): Promise<GrievanceListResponse> {
   const params = new URLSearchParams()
+  if (filters.search?.trim()) params.set('search', filters.search.trim())
   if (filters.status) params.set('status', filters.status)
   if (filters.category?.trim()) params.set('category', filters.category.trim())
   if (filters.department?.trim()) params.set('department', filters.department.trim())
+  if (filters.priority) params.set('priority', filters.priority)
   if (filters.language) params.set('language', filters.language)
   if (filters.page) params.set('page', String(filters.page))
   if (filters.page_size) params.set('page_size', String(filters.page_size))

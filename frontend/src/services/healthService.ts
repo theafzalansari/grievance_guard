@@ -7,6 +7,11 @@ export interface DatabaseHealthStatus {
   error?: string | null
 }
 
+export interface AIHealthStatus {
+  gemini_configured: boolean
+  gemini_model: string
+}
+
 export interface HealthStatus {
   status: string
   service: string
@@ -14,6 +19,7 @@ export interface HealthStatus {
   environment: string
   timestamp: string
   database: DatabaseHealthStatus
+  ai?: AIHealthStatus | null
 }
 
 export async function fetchHealthStatus(signal?: AbortSignal): Promise<HealthStatus> {

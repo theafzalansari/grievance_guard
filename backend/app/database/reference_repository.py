@@ -11,6 +11,15 @@ class ReferenceRepository:
     def __init__(self, database: Any) -> None:
         self._categories = database["grievance_categories"]
         self._departments = database["department_directory"]
+        self._history = database["grievance_history"]
+
+    async def get_reference_counts(self) -> dict[str, int]:
+        """Return actual document counts for Phase 1 reference collections."""
+        return {
+            "categories": int(await self._categories.count_documents({})),
+            "department_directory": int(await self._departments.count_documents({})),
+            "grievance_history": int(await self._history.count_documents({})),
+        }
 
     async def get_category_by_id(self, category_id: str) -> dict[str, Any] | None:
         """Fetch a category master record by category_id."""

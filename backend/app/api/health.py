@@ -4,15 +4,19 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.ai.gemini_client import GeminiClient
 from app.core.config import Settings, get_settings
 from app.database.client import db_manager
-from app.schemas.health import DatabaseHealthStatus, HealthResponse
+from app.schemas.health import AIHealthStatus, DatabaseHealthStatus, HealthResponse
 
 router = APIRouter(tags=["health"])
 
 
 def _build_health_payload(settings: Settings) -> HealthResponse:
     connected = db_manager.is_connected
+    gemini_configured = not GeminiClient._is_placeholder_key(
+        settings.gemini_api_key.strip() if settings.gemini_api_key else None
+    )
     return HealthResponse(
         status="ok",
         service=settings.app_name,
@@ -24,6 +28,10 @@ def _build_health_payload(settings: Settings) -> HealthResponse:
             status="connected" if connected else "disconnected",
             database=settings.mongodb_database,
             error=None if connected else db_manager.last_error,
+        ),
+        ai=AIHealthStatus(
+            gemini_configured=gemini_configured,
+            gemini_model=settings.gemini_model,
         ),
     )
 

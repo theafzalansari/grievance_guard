@@ -1,51 +1,41 @@
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
+  Database,
   FileText,
   Inbox,
   MessageSquarePlus,
+  RefreshCw,
   Settings,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, KpiCard } from '../components'
-
-const EMPTY_KPI_PLACEHOLDERS = [
-  {
-    id: 'total-grievances',
-    label: 'Total Grievances',
-    value: '—',
-    caption: 'Awaiting database connection',
-    delta: 'Phase 2',
-    icon: FileText,
-  },
-  {
-    id: 'pending-review',
-    label: 'Pending Review',
-    value: '—',
-    caption: 'No complaints in queue',
-    delta: 'Phase 2',
-    icon: Inbox,
-  },
-  {
-    id: 'sla-at-risk',
-    label: 'SLA At Risk',
-    value: '—',
-    caption: 'SLA monitoring inactive',
-    delta: 'Phase 4',
-    icon: AlertCircle,
-  },
-  {
-    id: 'resolved',
-    label: 'Resolved',
-    value: '—',
-    caption: 'No closed records yet',
-    delta: 'Phase 2',
-    icon: CheckCircle2,
-  },
-] as const
+import { PROJECT_ROADMAP, getPhaseLabel } from '../data/roadmap'
+import { useDashboardSummary } from '../hooks/useDashboardSummary'
+import { useSystemStatus } from '../hooks/useSystemStatus'
 
 export function HomePage() {
   const navigate = useNavigate()
+  const systemStatus = useSystemStatus()
+  const summary = useDashboardSummary()
+
+  const handleRefreshAll = () => {
+    systemStatus.refresh()
+    summary.refresh()
+  }
+
+  const connectionLabel =
+    systemStatus.state === 'loading'
+      ? 'Checking backend & database…'
+      : !systemStatus.backendConnected
+        ? 'Backend Unreachable'
+        : systemStatus.databaseConnected
+          ? `Backend Connected · MongoDB Connected (${systemStatus.databaseName})`
+          : `Backend Connected · MongoDB Disconnected`
+
+  const summaryData = summary.state === 'ready' ? summary.data : null
+  const isLoading = summary.state === 'loading'
 
   return (
     <div className="flex flex-col" style={{ gap: 'var(--space-xxl)' }}>
@@ -61,16 +51,16 @@ export function HomePage() {
         }}
       >
         <div style={{ maxWidth: '680px' }}>
-          <p className="type-body-xs m-0 mb-2" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-            Marathi · Hindi · English
+          <p className="type-body-xs m-0 mb-2" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+            Marathi · Hindi · English · Phase 5 Policy Engine Active
           </p>
 
           <h2 id="welcome-heading" className="type-heading-xl">
             Officer Redressal Workspace
           </h2>
           <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
-            Manage citizen grievance intake, review policy-validated routing recommendations, and
-            oversee escalations requiring human officer intervention.
+            Monitor live citizen grievance queues, review Gemini-structured submissions, and
+            oversee cases flagged by deterministic policy rules.
           </p>
         </div>
 
@@ -86,32 +76,87 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* KPI Placeholders */}
+      {/* Real-time KPI Summary */}
       <section aria-labelledby="kpi-heading">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
           <h2 id="kpi-heading" className="type-heading-sm">
             Redressal Queue Summary
           </h2>
-          <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-            No database connected yet
-          </span>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              className="inline-flex items-center gap-1.5 type-body-xs px-3 py-1"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-hairline)',
+                borderRadius: 'var(--radius-full)',
+                color: systemStatus.databaseConnected ? 'var(--color-ink)' : 'var(--color-muted)',
+                fontWeight: 600,
+              }}
+            >
+              <Database
+                size={13}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                style={{
+                  color: systemStatus.databaseConnected
+                    ? 'var(--color-primary)'
+                    : 'var(--color-muted)',
+                }}
+              />
+              {connectionLabel}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleRefreshAll}
+              className="inline-flex items-center gap-1.5 type-body-xs px-3 py-1 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-canvas)',
+                border: '1px solid var(--color-hairline)',
+                borderRadius: 'var(--radius-full)',
+                color: 'var(--color-body)',
+              }}
+            >
+              <RefreshCw size={12} strokeWidth={1.75} aria-hidden="true" />
+              Refresh
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {EMPTY_KPI_PLACEHOLDERS.map((metric) => (
-            <KpiCard
-              key={metric.id}
-              label={metric.label}
-              value={metric.value}
-              caption={metric.caption}
-              delta={metric.delta}
-              icon={metric.icon}
-            />
-          ))}
+          <KpiCard
+            label="Total Grievances"
+            value={isLoading ? '…' : summaryData ? String(summaryData.total_grievances) : '—'}
+            caption="Operational MongoDB records"
+            delta="Live count"
+            icon={FileText}
+          />
+          <KpiCard
+            label="Pending Review"
+            value={isLoading ? '…' : summaryData ? String(summaryData.pending_review) : '—'}
+            caption="Submitted, triaged, in review, escalated"
+            delta="Active queue"
+            icon={Inbox}
+          />
+          <KpiCard
+            label="SLA At Risk"
+            value={isLoading ? '…' : summaryData ? String(summaryData.sla_at_risk) : '—'}
+            caption="Elapsed category SLA days"
+            delta="Basic SLA check"
+            icon={AlertCircle}
+          />
+          <KpiCard
+            label="Resolved"
+            value={isLoading ? '…' : summaryData ? String(summaryData.resolved) : '—'}
+            caption="Resolved or closed grievances"
+            delta="Completed"
+            icon={CheckCircle2}
+          />
         </div>
       </section>
 
-      {/* Main Content Split: Empty Recent Grievances + Empty Operational Activity */}
+      {/* Main Content Split: Recent Grievances + Operational Activity */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <section
           aria-labelledby="recent-grievances-heading"
@@ -119,77 +164,224 @@ export function HomePage() {
         >
           <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
             <div
-              className="px-6 py-5"
+              className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-6 py-5"
               style={{ borderBottom: '1px solid var(--color-hairline)' }}
             >
-              <h2 id="recent-grievances-heading" className="type-heading-sm">
-                Recent Grievances
-              </h2>
-              <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                Structured multilingual submissions and routing status
-              </p>
+              <div>
+                <h2 id="recent-grievances-heading" className="type-heading-sm">
+                  Recent Grievances
+                </h2>
+                <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                  Latest citizen submissions from MongoDB
+                </p>
+              </div>
+              <Button variant="secondary" onClick={() => navigate('/app/grievances')}>
+                <span>View All Grievances</span>
+                <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
+              </Button>
             </div>
 
-            <div className="px-6 py-12 text-center">
-              <Inbox
-                size={28}
-                strokeWidth={1.5}
-                aria-hidden="true"
-                className="mx-auto mb-3"
-                style={{ color: 'var(--color-faint)' }}
-              />
-              <p
-                className="type-body-md m-0"
-                style={{ color: 'var(--color-ink)', fontWeight: 600 }}
-              >
-                No grievances recorded yet
-              </p>
-              <p
-                className="type-body-sm m-0 mt-2 mx-auto"
-                style={{ color: 'var(--color-muted)', maxWidth: '420px' }}
-              >
-                Live grievance records will appear here once MongoDB Atlas persistence and Citizen
-                Intake endpoints are connected in Phase 2.
-              </p>
-              <div className="mt-5">
-                <Button variant="secondary" onClick={() => navigate('/app/intake')}>
-                  Open Citizen Intake
-                </Button>
+            {summary.state === 'loading' && (
+              <div className="px-6 py-12 text-center">
+                <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
+                  Loading recent grievances…
+                </p>
               </div>
-            </div>
+            )}
+
+            {summary.state === 'error' && (
+              <div className="px-6 py-12 text-center">
+                <AlertCircle
+                  size={26}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                  className="mx-auto mb-3"
+                  style={{ color: 'var(--color-muted)' }}
+                />
+                <p className="type-body-md m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  Unable to load dashboard summary
+                </p>
+                <p className="type-body-sm m-0 mt-2 mx-auto" style={{ color: 'var(--color-muted)', maxWidth: '420px' }}>
+                  {summary.error}
+                </p>
+                <div className="mt-4">
+                  <Button variant="secondary" onClick={handleRefreshAll}>
+                    Retry
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {summaryData && summaryData.recent_grievances.length === 0 && (
+              <div className="px-6 py-12 text-center">
+                <Inbox
+                  size={28}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                  className="mx-auto mb-3"
+                  style={{ color: 'var(--color-faint)' }}
+                />
+                <p className="type-body-md m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  No operational grievances submitted yet
+                </p>
+                <p
+                  className="type-body-sm m-0 mt-2 mx-auto"
+                  style={{ color: 'var(--color-muted)', maxWidth: '440px' }}
+                >
+                  MongoDB is connected ({summaryData.reference_counts.categories} categories,{' '}
+                  {summaryData.reference_counts.department_directory} departments,{' '}
+                  {summaryData.reference_counts.grievance_history} historical records). Submit a
+                  complaint in Citizen Intake to see it here.
+                </p>
+                <div className="mt-5">
+                  <Button variant="secondary" onClick={() => navigate('/app/intake')}>
+                    Open Citizen Intake
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {summaryData && summaryData.recent_grievances.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr
+                      style={{
+                        backgroundColor: 'var(--color-surface)',
+                        borderBottom: '1px solid var(--color-hairline)',
+                      }}
+                    >
+                      <th className="type-body-xs px-6 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                        Grievance ID
+                      </th>
+                      <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                        Title & Category
+                      </th>
+                      <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                        Department
+                      </th>
+                      <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                        Priority
+                      </th>
+                      <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                        Status
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summaryData.recent_grievances.map((item) => (
+                      <tr
+                        key={item.grievance_id}
+                        style={{ borderBottom: '1px solid var(--color-hairline)' }}
+                      >
+                        <td className="px-6 py-4 align-top whitespace-nowrap">
+                          <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {item.grievance_id}
+                          </p>
+                          <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                            {new Date(item.submission_date ?? item.created_at).toLocaleDateString()}
+                          </p>
+                        </td>
+                        <td className="px-4 py-4 align-top" style={{ minWidth: '220px' }}>
+                          <p className="type-body-sm m-0" style={{ color: 'var(--color-body)', fontWeight: 500 }}>
+                            {item.title}
+                          </p>
+                          <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                            {item.category}
+                          </p>
+                        </td>
+                        <td className="px-4 py-4 align-top whitespace-nowrap">
+                          <span className="type-body-sm" style={{ color: 'var(--color-muted)' }}>
+                            {item.assigned_department || 'Unassigned'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 align-top whitespace-nowrap">
+                          <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {(item.priority ?? 'medium').toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 align-top text-right whitespace-nowrap">
+                          <span
+                            className="inline-block type-body-xs px-2.5 py-1"
+                            style={{
+                              borderRadius: 'var(--radius-full)',
+                              backgroundColor: 'var(--color-surface)',
+                              border: '1px solid var(--color-hairline)',
+                              color: 'var(--color-ink)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {item.status.replace('_', ' ')}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </Card>
         </section>
 
         <section
           aria-labelledby="activity-heading"
-          className="xl:col-span-4 flex flex-col"
+          className="xl:col-span-4 flex flex-col gap-6"
         >
-          <Card surface="canvas" className="h-full">
+          <Card surface="canvas">
             <h2 id="activity-heading" className="type-heading-sm mb-2">
               Operational Activity
             </h2>
-            <p className="type-body-xs m-0 mb-6" style={{ color: 'var(--color-muted)' }}>
-              Deterministic policy evaluations and officer actions
+            <p className="type-body-xs m-0 mb-4" style={{ color: 'var(--color-muted)' }}>
+              Audit-trail event stream
             </p>
 
             <div
-              className="py-8 text-center"
+              className="py-6 text-center"
               style={{
                 backgroundColor: 'var(--color-surface)',
                 borderRadius: 'var(--radius-xs)',
                 padding: 'var(--space-lg)',
               }}
             >
-              <p
-                className="type-body-sm m-0"
-                style={{ color: 'var(--color-ink)', fontWeight: 600 }}
-              >
-                No activity events yet
+              <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                Audit trail planned
               </p>
               <p className="type-body-xs m-0 mt-1.5" style={{ color: 'var(--color-muted)' }}>
-                Policy checks, vector precedent matches, and human escalations will be logged here.
+                {getPhaseLabel(8)}. Persistent officer action and policy event logs will appear here
+                once audit storage is implemented.
               </p>
             </div>
+          </Card>
+
+          <Card>
+            <h2 className="type-heading-sm mb-3">Platform Milestones</h2>
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {PROJECT_ROADMAP.map((phase) => (
+                <li
+                  key={phase.phase}
+                  className="flex items-center justify-between gap-2 type-body-xs"
+                >
+                  <span style={{ color: 'var(--color-body)' }}>
+                    Phase {phase.phase}: {phase.title}
+                  </span>
+                  <span
+                    className="shrink-0 px-2 py-0.5"
+                    style={{
+                      borderRadius: 'var(--radius-full)',
+                      backgroundColor: 'var(--color-canvas)',
+                      border: '1px solid var(--color-hairline)',
+                      color:
+                        phase.status === 'COMPLETED'
+                          ? 'var(--color-primary)'
+                          : 'var(--color-muted)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {phase.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </Card>
         </section>
       </div>

@@ -17,6 +17,15 @@ class DatabaseHealthStatus(BaseModel):
     error: str | None = Field(default=None, description="Connection error summary if disconnected")
 
 
+class AIHealthStatus(BaseModel):
+    """Non-secret AI configuration status."""
+
+    gemini_configured: bool = Field(
+        description="True when a non-placeholder GEMINI_API_KEY is configured"
+    )
+    gemini_model: str = Field(description="Configured Gemini model identifier")
+
+
 class HealthResponse(BaseModel):
     """Standard health check payload distinguishing app health from DB readiness."""
 
@@ -26,3 +35,4 @@ class HealthResponse(BaseModel):
     environment: str = Field(description="Active runtime environment")
     timestamp: datetime = Field(description="UTC timestamp of the health check")
     database: DatabaseHealthStatus = Field(description="MongoDB readiness status")
+    ai: AIHealthStatus | None = Field(default=None, description="Non-secret Gemini config status")

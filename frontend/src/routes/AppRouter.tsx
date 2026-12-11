@@ -1,11 +1,15 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { MainLayout } from '../layouts/MainLayout'
+import { getPhaseLabel } from '../data/roadmap'
+import { AiOperationsPage } from '../pages/AiOperationsPage'
+import { DepartmentsPage } from '../pages/DepartmentsPage'
 import { GrievancesPage } from '../pages/GrievancesPage'
 import { HomePage } from '../pages/HomePage'
 import { LandingPage } from '../pages/LandingPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { SettingsPage } from '../pages/SettingsPage'
+import { SlaMonitoringPage } from '../pages/SlaMonitoringPage'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
 
 export function AppRouter() {
@@ -40,11 +44,7 @@ export function AppRouter() {
           path="/app/intake"
           element={
             <MainLayout>
-              <PlaceholderPage
-                title="Citizen Intake Workspace"
-                description="Multilingual text and voice intake form for capturing citizen complaints and normalizing them into structured records."
-                phaseNote="Planned · Phase 2"
-              />
+              <SubmitGrievancePage embedded />
             </MainLayout>
           }
         />
@@ -52,11 +52,7 @@ export function AppRouter() {
           path="/app/departments"
           element={
             <MainLayout>
-              <PlaceholderPage
-                title="Departments"
-                description="Department routing directory, nodal officer mappings, and category ownership rules."
-                phaseNote="Planned · Phase 2"
-              />
+              <DepartmentsPage />
             </MainLayout>
           }
         />
@@ -66,8 +62,8 @@ export function AppRouter() {
             <MainLayout>
               <PlaceholderPage
                 title="Incident Clusters"
-                description="Semantic similarity grouping of recurring historical grievances powered by multilingual embeddings and MongoDB Vector Search."
-                phaseNote="Planned · Phase 3"
+                description="Automated duplicate detection and semantic similarity clustering across historical and active grievances."
+                phaseNote={getPhaseLabel(8)}
               />
             </MainLayout>
           }
@@ -76,11 +72,7 @@ export function AppRouter() {
           path="/app/sla"
           element={
             <MainLayout>
-              <PlaceholderPage
-                title="SLA Monitoring"
-                description="Real-time resolution window tracking, breach alerts, and priority escalation queues."
-                phaseNote="Planned · Phase 4"
-              />
+              <SlaMonitoringPage />
             </MainLayout>
           }
         />
@@ -88,12 +80,7 @@ export function AppRouter() {
           path="/app/ai-operations"
           element={
             <MainLayout>
-              <PlaceholderPage
-                title="AI Operations"
-                description="LangGraph orchestration traces, Gemini classification suggestions, and deterministic policy rule evaluation."
-                phaseNote="Planned · Phase 3–4"
-                showSystemHealth
-              />
+              <AiOperationsPage />
             </MainLayout>
           }
         />
@@ -103,8 +90,8 @@ export function AppRouter() {
             <MainLayout>
               <PlaceholderPage
                 title="Audit Logs"
-                description="Immutable trail of policy evaluations, automated routing actions, and human officer interventions."
-                phaseNote="Planned · Phase 4–5"
+                description="Persistent immutable audit trail of deterministic policy evaluations, automated routing actions, and human officer interventions."
+                phaseNote={getPhaseLabel(8)}
               />
             </MainLayout>
           }

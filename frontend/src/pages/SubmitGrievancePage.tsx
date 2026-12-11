@@ -47,7 +47,7 @@ const STEP_LABELS: readonly { step: IntakeStep; label: string }[] = [
   { step: 3, label: 'Review & Confirm' },
 ]
 
-export function SubmitGrievancePage() {
+export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate()
   const referenceData = useReferenceData()
 
@@ -342,22 +342,8 @@ export function SubmitGrievancePage() {
     setCopiedId(false)
   }
 
-  return (
-    <div
-      className="flex min-h-screen flex-col"
-      style={{ backgroundColor: 'var(--color-canvas)' }}
-    >
-      <Navbar />
-
-      <main
-        className="flex-1"
-        style={{
-          paddingTop: 'var(--space-section)',
-          paddingBottom: 'var(--space-band)',
-        }}
-      >
-        <Container>
-          <div className="mx-auto" style={{ maxWidth: '860px' }}>
+  const innerContent = (
+    <div className="mx-auto" style={{ maxWidth: embedded ? '920px' : '860px' }}>
             {submittedGrievance ? (
               /* Submission Confirmation View */
               <Card surface="canvas" style={{ borderRadius: 'var(--radius-md)', padding: 'var(--space-xxl)' }}>
@@ -1424,7 +1410,27 @@ export function SubmitGrievancePage() {
               </div>
             )}
           </div>
-        </Container>
+  )
+
+  if (embedded) {
+    return innerContent
+  }
+
+  return (
+    <div
+      className="flex min-h-screen flex-col"
+      style={{ backgroundColor: 'var(--color-canvas)' }}
+    >
+      <Navbar />
+
+      <main
+        className="flex-1"
+        style={{
+          paddingTop: 'var(--space-section)',
+          paddingBottom: 'var(--space-band)',
+        }}
+      >
+        <Container>{innerContent}</Container>
       </main>
 
       <Footer />

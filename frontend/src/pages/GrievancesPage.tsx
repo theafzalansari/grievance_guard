@@ -1,8 +1,14 @@
-import { AlertCircle, ChevronLeft, ChevronRight, Inbox, RefreshCw } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw, X } from 'lucide-react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card } from '../components'
 import { useGrievances } from '../hooks/useGrievances'
-import type { GrievanceLanguage, GrievanceStatus } from '../services/grievanceService'
+import {
+  fetchGrievanceById,
+  type Grievance,
+  type GrievanceLanguage,
+  type GrievanceStatus,
+} from '../services/grievanceService'
 
 const LANGUAGES: readonly (GrievanceLanguage | '')[] = ['', 'Marathi', 'Hindi', 'English']
 const STATUSES: readonly (GrievanceStatus | '')[] = [
@@ -14,17 +20,55 @@ const STATUSES: readonly (GrievanceStatus | '')[] = [
   'resolved',
   'closed',
 ]
+const PRIORITIES = ['', 'low', 'medium', 'high', 'critical'] as const
 
 export function GrievancesPage() {
   const navigate = useNavigate()
   const grievances = useGrievances({ page: 1, page_size: 10 })
+
+  const [selectedDetail, setSelectedDetail] = useState<Grievance | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState<string | null>(null)
+
+  const handleViewDetail = async (grievanceId: string) => {
+    setDetailLoading(true)
+    setDetailError(null)
+    try {
+      const detail = await fetchGrievanceById(grievanceId)
+      setSelectedDetail(detail)
+    } catch (err: unknown) {
+      setDetailError(err instanceof Error ? err.message : 'Unable to load grievance details')
+    } finally {
+      setDetailLoading(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
       {/* Filter & Action Toolbar */}
       <Card>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 flex-1">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 flex-1">
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Search ID
+              </span>
+              <input
+                type="text"
+                placeholder="e.g. GG-2026-"
+                value={grievances.filters.search ?? ''}
+                onChange={(e) => grievances.updateFilters({ search: e.target.value })}
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              />
+            </label>
+
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Language
@@ -83,13 +127,15 @@ export function GrievancesPage() {
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                Category
+                Priority
               </span>
-              <input
-                type="text"
-                placeholder="Filter category"
-                value={grievances.filters.category ?? ''}
-                onChange={(e) => grievances.updateFilters({ category: e.target.value })}
+              <select
+                value={grievances.filters.priority ?? ''}
+                onChange={(e) =>
+                  grievances.updateFilters({
+                    priority: e.target.value as 'low' | 'medium' | 'high' | 'critical' | '',
+                  })
+                }
                 className="px-3 type-body-sm"
                 style={{
                   minHeight: 'var(--target-min-height)',
@@ -98,18 +144,24 @@ export function GrievancesPage() {
                   backgroundColor: 'var(--color-canvas)',
                   color: 'var(--color-ink)',
                 }}
-              />
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p || 'all'} value={p}>
+                    {p ? p.toUpperCase() : 'All Priorities'}
+                  </option>
+                ))}
+              </select>
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                Department
+                Category
               </span>
               <input
                 type="text"
-                placeholder="Filter department"
-                value={grievances.filters.department ?? ''}
-                onChange={(e) => grievances.updateFilters({ department: e.target.value })}
+                placeholder="Filter category"
+                value={grievances.filters.category ?? ''}
+                onChange={(e) => grievances.updateFilters({ category: e.target.value })}
                 className="px-3 type-body-sm"
                 style={{
                   minHeight: 'var(--target-min-height)',
@@ -230,8 +282,14 @@ export function GrievancesPage() {
                     <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Department
                     </th>
-                    <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      Priority
+                    </th>
+                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Status
+                    </th>
+                    <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      Details
                     </th>
                   </tr>
                 </thead>
@@ -267,7 +325,12 @@ export function GrievancesPage() {
                           {item.assigned_department || 'Unassigned'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 align-top text-right whitespace-nowrap">
+                      <td className="px-4 py-4 align-top whitespace-nowrap">
+                        <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                          {(item.priority ?? 'medium').toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 align-top whitespace-nowrap">
                         <span
                           className="inline-block type-body-xs px-2.5 py-1"
                           style={{
@@ -280,6 +343,24 @@ export function GrievancesPage() {
                         >
                           {item.status.replace('_', ' ')}
                         </span>
+                      </td>
+                      <td className="px-6 py-4 align-top text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleViewDetail(item.grievance_id)}
+                          aria-label={`Inspect ${item.grievance_id}`}
+                          className="inline-flex items-center gap-1 type-body-xs px-3 py-1.5 cursor-pointer"
+                          style={{
+                            borderRadius: 'var(--radius-full)',
+                            backgroundColor: 'var(--color-surface)',
+                            border: '1px solid var(--color-hairline)',
+                            color: 'var(--color-primary)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          <Eye size={13} strokeWidth={1.75} aria-hidden="true" />
+                          View
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -323,6 +404,105 @@ export function GrievancesPage() {
           </>
         )}
       </Card>
+
+      {/* Detailed Record View (GET /api/v1/grievances/{grievance_id}) */}
+      {(detailLoading || detailError || selectedDetail) && (
+        <Card aria-label="Grievance detail panel">
+          <div className="flex items-start justify-between gap-4 mb-4">
+            <div>
+              <h3 className="type-heading-sm">
+                {selectedDetail
+                  ? `Grievance Record · ${selectedDetail.grievance_id}`
+                  : 'Grievance Record'}
+              </h3>
+              <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                Retrieved live via GET /api/v1/grievances/{selectedDetail?.grievance_id ?? ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDetail(null)
+                setDetailError(null)
+              }}
+              aria-label="Close detail panel"
+              className="inline-flex items-center justify-center cursor-pointer"
+              style={{
+                minWidth: '36px',
+                minHeight: '36px',
+                borderRadius: 'var(--radius-full)',
+                border: '1px solid var(--color-hairline)',
+                backgroundColor: 'var(--color-canvas)',
+                color: 'var(--color-ink)',
+              }}
+            >
+              <X size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
+
+          {detailLoading && (
+            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
+              Loading full grievance record…
+            </p>
+          )}
+
+          {detailError && (
+            <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>
+              {detailError}
+            </p>
+          )}
+
+          {selectedDetail && (
+            <dl
+              className="m-0 grid grid-cols-1 gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-3"
+              style={{ borderTop: '1px solid var(--color-hairline)' }}
+            >
+              <div className="sm:col-span-2 lg:col-span-3">
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Title
+                </dt>
+                <dd className="type-body-md m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {selectedDetail.title}
+                </dd>
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Description
+                </dt>
+                <dd className="type-body-sm m-0 mt-1 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
+                  {selectedDetail.description}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Category & Subcategory
+                </dt>
+                <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                  {selectedDetail.category}
+                  {selectedDetail.subcategory ? ` — ${selectedDetail.subcategory}` : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Department
+                </dt>
+                <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                  {selectedDetail.assigned_department || 'Unassigned'}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Policy Safeguards
+                </dt>
+                <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                  {selectedDetail.is_sensitive ? 'Sensitive · ' : 'Standard · '}
+                  {selectedDetail.identity_hiding_required ? 'Identity Protected' : 'Standard Privacy'}
+                </dd>
+              </div>
+            </dl>
+          )}
+        </Card>
+      )}
     </div>
   )
 }
