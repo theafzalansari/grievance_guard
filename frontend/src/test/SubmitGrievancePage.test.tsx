@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
+import * as aiIntakeService from '../services/aiIntakeService'
 import * as grievanceService from '../services/grievanceService'
 import * as referenceService from '../services/referenceService'
 
@@ -248,5 +249,89 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     })
     // Form state is preserved on Review screen
     expect(screen.getByText('Streetlight outage')).toBeInTheDocument()
+  })
+
+  it('supports AI-assisted extraction, clarification questions, low-confidence display, and manual fallback', async () => {
+    const user = userEvent.setup()
+    let resolveAI!: (val: aiIntakeService.IntakeAnalyzeResponse) => void
+    const aiPromise = new Promise<aiIntakeService.IntakeAnalyzeResponse>((resolve) => {
+      resolveAI = resolve
+    })
+    const analyzeSpy = vi
+      .spyOn(aiIntakeService, 'analyzeComplaintWithAI')
+      .mockReturnValueOnce(aiPromise)
+
+    renderCitizenIntake()
+
+    await user.type(
+      screen.getByPlaceholderText(/आमच्या भागात/i),
+      'आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही.',
+    )
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+
+    // Loading state
+    expect(screen.getByRole('button', { name: /Understanding complaint/i })).toBeDisabled()
+    expect(analyzeSpy).toHaveBeenCalledTimes(1)
+
+    // Resolve with low-confidence Marathi extraction + clarification question
+    resolveAI({
+      success: true,
+      original_text: 'आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही.',
+      detected_language: 'Marathi',
+      summary: 'चार दिवसांपासून पाणीपुरवठा खंडित आहे.',
+      extracted_fields: {
+        title: 'चार दिवसांपासून पाणीपुरवठा खंडित',
+        description: 'आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही.',
+        category_id: 'C004',
+        category: 'Water Supply',
+        subcategory: 'Irregular water supply',
+        department_id: 'D002',
+        assigned_department: 'Water Supply Department',
+        location: { district: null, taluka: null, village_or_city: null },
+      },
+      relevant_entities: ['पाणीपुरवठा'],
+      missing_information: ['district', 'taluka', 'village_or_city'],
+      clarification_questions: ['Which locality is affected?'],
+      confidence: 'low',
+      explanation: 'Matched Water Supply; location not stated.',
+      requires_human_review: true,
+      is_sensitive_category: false,
+      identity_hiding_required: false,
+    })
+
+    await waitFor(() => {
+      expect(screen.getByText(/AI Suggestion · Please Review/i)).toBeInTheDocument()
+    })
+    expect(screen.getByText(/Confidence: low/i)).toBeInTheDocument()
+    expect(screen.getByText(/Low-confidence classification/i)).toBeInTheDocument()
+    expect(screen.getByDisplayValue('चार दिवसांपासून पाणीपुरवठा खंडित')).toBeInTheDocument()
+
+    // Answer clarification question
+    await user.type(screen.getByPlaceholderText('Optional answer'), 'Vazirabad')
+
+    // Reject AI suggestions -> clears title & preserves original statement
+    await user.click(screen.getByRole('button', { name: /Reject AI Suggestions/i }))
+    expect(screen.queryByText(/AI Suggestion · Please Review/i)).not.toBeInTheDocument()
+  })
+
+  it('falls back gracefully to manual entry when Gemini fails', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockRejectedValueOnce(
+      new Error('AI service is temporarily unavailable. Please continue manually.'),
+    )
+
+    renderCitizenIntake()
+
+    const complaintText = 'There has been no water supply in our area for four days.'
+    await user.type(screen.getByPlaceholderText(/आमच्या भागात/i), complaintText)
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/AI service is temporarily unavailable/i),
+      ).toBeInTheDocument()
+    })
+    // Original text is preserved in both natural and manual description boxes
+    expect(screen.getAllByDisplayValue(complaintText)).toHaveLength(2)
   })
 })

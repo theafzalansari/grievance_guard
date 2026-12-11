@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.ai_intake import router as ai_intake_router
 from app.api.categories import router as categories_router
 from app.api.departments import router as departments_router
 from app.api.grievances import router as grievances_router
@@ -12,3 +13,4 @@ api_router.include_router(health_router)
 api_router.include_router(grievances_router)
 api_router.include_router(categories_router)
 api_router.include_router(departments_router)
+api_router.include_router(ai_intake_router)

@@ -8,12 +8,18 @@ import {
   Copy,
   Edit3,
   Lock,
+  RotateCcw,
+  Sparkles,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Container, Footer, Navbar } from '../components'
 import { INTAKE_COPY, LANGUAGE_OPTIONS } from '../data/intakeCopy'
 import { useReferenceData } from '../hooks/useReferenceData'
+import {
+  analyzeComplaintWithAI,
+  type IntakeAnalyzeResponse,
+} from '../services/aiIntakeService'
 import {
   createGrievance,
   type Grievance,
@@ -46,14 +52,22 @@ export function SubmitGrievancePage() {
 
   const [step, setStep] = useState<IntakeStep>(1)
   const [language, setLanguage] = useState<GrievanceLanguage>('English')
+  const [naturalComplaint, setNaturalComplaint] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [originalText, setOriginalText] = useState<string | null>(null)
   const [selectedCategoryName, setSelectedCategoryName] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [district, setDistrict] = useState('')
   const [taluka, setTaluka] = useState('')
   const [locality, setLocality] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+
+  // AI-assisted intake state (in-memory only)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
+  const [aiAnalysis, setAiAnalysis] = useState<IntakeAnalyzeResponse | null>(null)
+  const [clarificationAnswers, setClarificationAnswers] = useState<Record<number, string>>({})
 
   const [errors, setErrors] = useState<FormErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -105,6 +119,92 @@ export function SubmitGrievancePage() {
     setErrors((prev) => ({ ...prev, category: undefined, subcategory: undefined }))
   }
 
+  const handleAnalyzeWithAI = async () => {
+    const sourceText = (naturalComplaint.trim() || description.trim()).trim()
+    if (sourceText.length < 10) {
+      setAiError('Please describe your issue in at least 10 characters so AI can understand it.')
+      return
+    }
+
+    setAnalyzing(true)
+    setAiError(null)
+
+    try {
+      const result = await analyzeComplaintWithAI({
+        text: sourceText,
+        language,
+      })
+
+      setAiAnalysis(result)
+      setOriginalText(result.original_text)
+      setClarificationAnswers({})
+
+      // Populate editable draft fields from AI suggestions
+      if (result.detected_language) {
+        setLanguage(result.detected_language)
+      }
+      setTitle(result.extracted_fields.title || '')
+      setDescription(result.extracted_fields.description || result.original_text)
+
+      if (result.extracted_fields.category && result.extracted_fields.category_id) {
+        setSelectedCategoryName(result.extracted_fields.category)
+        setSelectedCategoryId(result.extracted_fields.category_id)
+      }
+      if (result.extracted_fields.location.district) {
+        setDistrict(result.extracted_fields.location.district)
+      }
+      if (result.extracted_fields.location.taluka) {
+        setTaluka(result.extracted_fields.location.taluka)
+      }
+      if (result.extracted_fields.location.village_or_city) {
+        setLocality(result.extracted_fields.location.village_or_city)
+      }
+      setErrors({})
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'AI assistance is unavailable right now. Your text has been preserved for manual entry.'
+      setAiError(message)
+      setAiAnalysis(null)
+      setOriginalText(sourceText)
+      if (!description.trim()) {
+        setDescription(sourceText)
+      }
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const handleRejectAISuggestions = () => {
+    const preserved = originalText ?? (naturalComplaint.trim() || description.trim())
+    setAiAnalysis(null)
+    setClarificationAnswers({})
+    setTitle('')
+    setDescription(preserved)
+    setSelectedCategoryName('')
+    setSelectedCategoryId('')
+    setDistrict('')
+    setTaluka('')
+    setLocality('')
+  }
+
+  const handleApplyClarificationsToDescription = () => {
+    const entries = Object.entries(clarificationAnswers)
+      .filter(([, ans]) => ans.trim().length > 0)
+      .map(([idx, ans]) => {
+        const question = aiAnalysis?.clarification_questions[Number(idx)] ?? 'Clarification'
+        return `${question} ${ans.trim()}`
+      })
+    if (entries.length === 0) return
+
+    const baseDesc = description.trim()
+    const addition = entries.join('\n')
+    if (!baseDesc.includes(addition)) {
+      setDescription(`${baseDesc}\n\nAdditional context:\n${addition}`.trim())
+    }
+  }
+
   const validateStep1 = (): boolean => {
     const nextErrors: FormErrors = {}
     const trimmedTitle = title.trim()
@@ -150,6 +250,7 @@ export function SubmitGrievancePage() {
 
   const handleNextToStep2 = () => {
     if (validateStep1()) {
+      handleApplyClarificationsToDescription()
       setStep(2)
     }
   }
@@ -182,6 +283,7 @@ export function SubmitGrievancePage() {
       const created = await createGrievance({
         title: title.trim(),
         description: description.trim(),
+        complaint_text: originalText ?? description.trim(),
         language,
         category_id: selectedCategoryRecord.category_id,
         category: selectedCategoryRecord.category,
@@ -220,8 +322,13 @@ export function SubmitGrievancePage() {
 
   const handleResetForNew = () => {
     setStep(1)
+    setNaturalComplaint('')
     setTitle('')
     setDescription('')
+    setOriginalText(null)
+    setAiAnalysis(null)
+    setAiError(null)
+    setClarificationAnswers({})
     setSelectedCategoryName('')
     setSelectedCategoryId('')
     setDistrict('')
@@ -249,7 +356,7 @@ export function SubmitGrievancePage() {
         }}
       >
         <Container>
-          <div className="mx-auto" style={{ maxWidth: '820px' }}>
+          <div className="mx-auto" style={{ maxWidth: '860px' }}>
             {submittedGrievance ? (
               /* Submission Confirmation View */
               <Card surface="canvas" style={{ borderRadius: 'var(--radius-md)', padding: 'var(--space-xxl)' }}>
@@ -533,7 +640,192 @@ export function SubmitGrievancePage() {
                         </div>
                       </div>
 
-                      {/* Complaint Title */}
+                      {/* AI-Assisted Natural Complaint Panel */}
+                      <div
+                        className="p-5 flex flex-col gap-4"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          border: '1px solid var(--color-hairline)',
+                          borderRadius: 'var(--radius-sm)',
+                        }}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <Sparkles
+                            size={18}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                            style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
+                          />
+                          <div>
+                            <h2 className="type-heading-sm">Describe Your Issue Naturally</h2>
+                            <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                              Write in Marathi, Hindi, or English. AI will suggest a structured
+                              title, category, and department for your review.
+                            </p>
+                          </div>
+                        </div>
+
+                        <label className="flex flex-col gap-1.5">
+                          <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            Your complaint in your own words
+                          </span>
+                          <textarea
+                            rows={3}
+                            value={naturalComplaint}
+                            maxLength={5000}
+                            onChange={(e) => {
+                              setNaturalComplaint(e.target.value)
+                              if (aiError) setAiError(null)
+                            }}
+                            placeholder="e.g. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही..."
+                            className="px-3.5 py-2.5 type-body-sm"
+                            style={{
+                              borderRadius: 'var(--radius-xs)',
+                              border: '1px solid var(--color-hairline)',
+                              backgroundColor: 'var(--color-canvas)',
+                              color: 'var(--color-ink)',
+                              resize: 'vertical',
+                            }}
+                          />
+                        </label>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Button
+                            variant="primary"
+                            disabled={analyzing}
+                            onClick={handleAnalyzeWithAI}
+                          >
+                            <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />
+                            <span>
+                              {analyzing ? 'Understanding complaint…' : 'Understand my complaint'}
+                            </span>
+                          </Button>
+                          {aiAnalysis && (
+                            <Button variant="secondary" onClick={handleRejectAISuggestions}>
+                              <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                              Reject AI Suggestions
+                            </Button>
+                          )}
+                        </div>
+
+                        {/* Graceful AI Fallback Notice */}
+                        {aiError && (
+                          <div
+                            role="alert"
+                            className="flex items-start gap-2.5 p-3.5"
+                            style={{
+                              backgroundColor: 'var(--color-canvas)',
+                              border: '1px solid var(--color-hairline)',
+                              borderRadius: 'var(--radius-xs)',
+                            }}
+                          >
+                            <AlertCircle
+                              size={16}
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                              style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
+                            />
+                            <p className="type-body-xs m-0" style={{ color: 'var(--color-body)' }}>
+                              {aiError} You can continue filling out the form manually below.
+                            </p>
+                          </div>
+                        )}
+
+                        {/* AI Understanding Preview Card */}
+                        {aiAnalysis && (
+                          <div
+                            className="p-4 flex flex-col gap-3"
+                            style={{
+                              backgroundColor: 'var(--color-canvas)',
+                              border: '1px solid var(--color-primary)',
+                              borderRadius: 'var(--radius-xs)',
+                            }}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span
+                                className="type-body-xs px-2.5 py-0.5"
+                                style={{
+                                  backgroundColor: 'var(--color-surface)',
+                                  border: '1px solid var(--color-hairline)',
+                                  borderRadius: 'var(--radius-full)',
+                                  color: 'var(--color-primary)',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                AI Suggestion · Please Review
+                              </span>
+                              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                                Confidence: {aiAnalysis.confidence}
+                                {aiAnalysis.requires_human_review ? ' · Human review flagged' : ''}
+                              </span>
+                            </div>
+
+                            <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                              {aiAnalysis.summary}
+                            </p>
+                            <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+                              {aiAnalysis.explanation}
+                            </p>
+
+                            {aiAnalysis.confidence === 'low' && (
+                              <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                                Low-confidence classification: please verify the category and details carefully.
+                              </p>
+                            )}
+
+                            {aiAnalysis.is_sensitive_category && (
+                              <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                Sensitive category detected: this grievance will require human officer review.
+                              </p>
+                            )}
+
+                            {aiAnalysis.missing_information.length > 0 && (
+                              <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+                                Missing details: {aiAnalysis.missing_information.join(', ')}
+                              </p>
+                            )}
+
+                            {aiAnalysis.clarification_questions.length > 0 && (
+                              <div
+                                className="pt-3 flex flex-col gap-2.5"
+                                style={{ borderTop: '1px solid var(--color-hairline)' }}
+                              >
+                                <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                  Optional clarification questions
+                                </p>
+                                {aiAnalysis.clarification_questions.map((question, idx) => (
+                                  <label key={question} className="flex flex-col gap-1">
+                                    <span className="type-body-xs" style={{ color: 'var(--color-body)' }}>
+                                      {question}
+                                    </span>
+                                    <input
+                                      type="text"
+                                      value={clarificationAnswers[idx] ?? ''}
+                                      onChange={(e) =>
+                                        setClarificationAnswers((prev) => ({
+                                          ...prev,
+                                          [idx]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="Optional answer"
+                                      className="px-3 py-1.5 type-body-xs"
+                                      style={{
+                                        minHeight: '36px',
+                                        borderRadius: 'var(--radius-xs)',
+                                        border: '1px solid var(--color-hairline)',
+                                        backgroundColor: 'var(--color-surface)',
+                                        color: 'var(--color-ink)',
+                                      }}
+                                    />
+                                  </label>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Editable Complaint Title */}
                       <label className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
@@ -571,7 +863,7 @@ export function SubmitGrievancePage() {
                         )}
                       </label>
 
-                      {/* Complaint Description */}
+                      {/* Editable Complaint Description */}
                       <label className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
@@ -622,7 +914,6 @@ export function SubmitGrievancePage() {
 
                   {step === 2 && (
                     <div className="flex flex-col gap-6">
-                      {/* Reference Data Loading / Error / Empty States */}
                       {referenceData.state === 'loading' && (
                         <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
                           Loading grievance categories and departments…
@@ -671,7 +962,6 @@ export function SubmitGrievancePage() {
                       {referenceData.state === 'ready' && referenceData.categories.length > 0 && (
                         <>
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            {/* Category Selector */}
                             <label className="flex flex-col gap-1.5">
                               <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                                 {copy.categoryLabel} *
@@ -705,7 +995,6 @@ export function SubmitGrievancePage() {
                               )}
                             </label>
 
-                            {/* Subcategory Selector */}
                             <label className="flex flex-col gap-1.5">
                               <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                                 {copy.subcategoryLabel} *
@@ -744,7 +1033,6 @@ export function SubmitGrievancePage() {
                             </label>
                           </div>
 
-                          {/* Resolved Responsible Department Preview */}
                           {resolvedDepartment && (
                             <div
                               className="flex items-start gap-3 p-4"
@@ -778,7 +1066,6 @@ export function SubmitGrievancePage() {
                         </>
                       )}
 
-                      {/* Broad Location Fields */}
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <label className="flex flex-col gap-1.5">
                           <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
@@ -950,6 +1237,16 @@ export function SubmitGrievancePage() {
                             {description.trim()}
                           </dd>
                         </div>
+                        {originalText && originalText !== description.trim() && (
+                          <div className="sm:col-span-2">
+                            <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                              Original Citizen Statement (Preserved)
+                            </dt>
+                            <dd className="type-body-xs m-0 mt-1 whitespace-pre-wrap" style={{ color: 'var(--color-muted)' }}>
+                              {originalText}
+                            </dd>
+                          </div>
+                        )}
                         <div>
                           <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
                             Category & Subcategory
@@ -968,7 +1265,6 @@ export function SubmitGrievancePage() {
                         </div>
                       </dl>
 
-                      {/* Explicit Confirmation Checkbox */}
                       <label className="flex items-start gap-3 cursor-pointer">
                         <input
                           type="checkbox"

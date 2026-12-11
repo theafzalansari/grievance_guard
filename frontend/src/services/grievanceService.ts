@@ -53,6 +53,7 @@ export interface GrievanceListResponse {
 export interface GrievanceCreatePayload {
   title: string
   description: string
+  complaint_text?: string | null
   language: GrievanceLanguage
   category_id?: string | null
   category?: string | null

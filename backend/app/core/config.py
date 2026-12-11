@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     dataset_ingestion_enabled: bool = Field(default=True)
     datasets_dir: str | None = Field(default=None)
 
+    gemini_api_key: str | None = Field(default=None)
+    gemini_model: str = Field(default="gemini-2.5-flash")
+    gemini_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""
