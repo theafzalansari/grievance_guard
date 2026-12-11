@@ -2,6 +2,20 @@ import { apiPost } from './apiClient'
 import type { GrievanceLanguage } from './grievanceService'
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low'
+export type PolicyStatus = 'permitted_for_routing' | 'requires_review' | 'blocked_missing_policy'
+export type ReviewPriority = 'standard' | 'elevated' | 'high' | 'critical'
+
+export interface PolicyEvaluationResult {
+  policy_status: PolicyStatus
+  requires_human_review: boolean
+  is_sensitive: boolean
+  identity_hiding_required: boolean
+  auto_resolution_allowed: boolean
+  policy_reasons: string[]
+  applied_rules: string[]
+  review_priority: ReviewPriority
+  category_id: string | null
+}
 
 export interface IntakeAnalyzeRequest {
   text: string
@@ -39,6 +53,7 @@ export interface IntakeAnalyzeResponse {
   requires_human_review: boolean
   is_sensitive_category: boolean
   identity_hiding_required: boolean
+  policy_evaluation?: PolicyEvaluationResult
 }
 
 export async function analyzeComplaintWithAI(

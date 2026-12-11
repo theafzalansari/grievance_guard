@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.grievance import GrievanceLanguage
+from app.policies.schemas import PolicyEvaluationResult
 
 ConfidenceLevel = Literal["high", "medium", "low"]
 
@@ -89,3 +90,4 @@ class IntakeAnalyzeResponse(BaseModel):
     requires_human_review: bool
     is_sensitive_category: bool = False
     identity_hiding_required: bool = False
+    policy_evaluation: PolicyEvaluationResult

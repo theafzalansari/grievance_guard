@@ -334,4 +334,92 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     // Original text is preserved in both natural and manual description boxes
     expect(screen.getAllByDisplayValue(complaintText)).toHaveLength(2)
   })
+
+  it('displays sensitive and identity-hiding policy guidance on the review step without internal rule codes', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(referenceService, 'fetchCategories').mockResolvedValueOnce({
+      items: [
+        ...MOCK_CATEGORIES,
+        {
+          category_id: 'C018',
+          category: 'Women and Child Welfare',
+          subcategory: 'Child safety / protection concern',
+          responsible_department_id: 'D002',
+          responsible_department: 'Water Supply Department',
+          default_assignee: 'Protection Officer',
+          sla_days: 1,
+          sensitive: true,
+          identity_hiding: true,
+          default_priority: 'CRITICAL',
+          auto_resolution_allowed: false,
+          policy_note: 'Mandatory officer review.',
+        },
+      ],
+      total: 4,
+      page: 1,
+      page_size: 100,
+      total_pages: 1,
+    })
+
+    vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockResolvedValueOnce({
+      success: true,
+      original_text: 'Confidential child protection concern reported in Vazirabad.',
+      detected_language: 'English',
+      summary: 'Confidential child protection review requested.',
+      extracted_fields: {
+        title: 'Confidential child protection review',
+        description: 'Confidential child protection concern reported in Vazirabad.',
+        category_id: 'C018',
+        category: 'Women and Child Welfare',
+        subcategory: 'Child safety / protection concern',
+        department_id: 'D002',
+        assigned_department: 'Water Supply Department',
+        location: { district: 'Nanded', taluka: 'Nanded', village_or_city: 'Vazirabad' },
+      },
+      relevant_entities: [],
+      missing_information: [],
+      clarification_questions: [],
+      confidence: 'high',
+      explanation: 'Matched sensitive category.',
+      requires_human_review: true,
+      is_sensitive_category: true,
+      identity_hiding_required: true,
+      policy_evaluation: {
+        policy_status: 'requires_review',
+        requires_human_review: true,
+        is_sensitive: true,
+        identity_hiding_required: true,
+        auto_resolution_allowed: false,
+        policy_reasons: [
+          'This grievance involves a sensitive category and must be reviewed by an authorized officer.',
+          'Identity protection applies to this category; personal details are restricted from public records.',
+        ],
+        applied_rules: ['RULE_1_SENSITIVE_GRIEVANCE', 'RULE_2_IDENTITY_PROTECTION'],
+        review_priority: 'critical',
+        category_id: 'C018',
+      },
+    })
+
+    renderCitizenIntake()
+
+    await user.type(
+      screen.getByPlaceholderText(/आमच्या भागात/i),
+      'Confidential child protection concern reported in Vazirabad.',
+    )
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/AI Suggestion · Please Review/i)).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: /Continue/i }))
+    await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
+
+    const policyPanel = screen.getByLabelText('Policy and review guidance')
+    expect(policyPanel).toHaveTextContent('Officer Review Required')
+    expect(policyPanel).toHaveTextContent(/Sensitive grievance notice/i)
+    expect(policyPanel).toHaveTextContent(/Privacy protection/i)
+    // Internal rule codes must not be exposed to citizens
+    expect(policyPanel).not.toHaveTextContent('RULE_1_SENSITIVE_GRIEVANCE')
+  })
 })

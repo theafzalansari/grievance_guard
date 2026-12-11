@@ -9,6 +9,7 @@ import {
   Edit3,
   Lock,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
@@ -1264,6 +1265,95 @@ export function SubmitGrievancePage() {
                           </dd>
                         </div>
                       </dl>
+
+                      {/* Policy & Review Guidance (display-only; enforced on backend) */}
+                      {(() => {
+                        const evalResult = aiAnalysis?.policy_evaluation
+                        const categoryMatchesEval =
+                          evalResult &&
+                          evalResult.category_id === selectedCategoryRecord?.category_id
+
+                        const isSensitive = categoryMatchesEval
+                          ? evalResult.is_sensitive
+                          : Boolean(selectedCategoryRecord?.sensitive)
+                        const identityHiding = categoryMatchesEval
+                          ? evalResult.identity_hiding_required
+                          : Boolean(selectedCategoryRecord?.identity_hiding)
+                        const requiresReview = categoryMatchesEval
+                          ? evalResult.requires_human_review
+                          : isSensitive ||
+                            identityHiding ||
+                            selectedCategoryRecord?.auto_resolution_allowed === false
+
+                        const reasons =
+                          categoryMatchesEval && evalResult.policy_reasons.length > 0
+                            ? evalResult.policy_reasons
+                            : [
+                                requiresReview
+                                  ? 'This category requires review by an authorized officer before resolution.'
+                                  : 'Standard department routing criteria apply after your confirmation.',
+                              ]
+
+                        return (
+                          <div
+                            aria-label="Policy and review guidance"
+                            className="p-4 flex flex-col gap-2.5"
+                            style={{
+                              backgroundColor: 'var(--color-surface)',
+                              border: isSensitive
+                                ? '1px solid var(--color-primary)'
+                                : '1px solid var(--color-hairline)',
+                              borderRadius: 'var(--radius-xs)',
+                            }}
+                          >
+                            <div className="flex items-center gap-2">
+                              <ShieldCheck
+                                size={17}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                                style={{ color: 'var(--color-primary)', flexShrink: 0 }}
+                              />
+                              <p
+                                className="type-body-sm m-0"
+                                style={{ color: 'var(--color-ink)', fontWeight: 600 }}
+                              >
+                                {requiresReview
+                                  ? 'Officer Review Required'
+                                  : 'Standard Routing Eligibility'}
+                              </p>
+                            </div>
+
+                            {isSensitive && (
+                              <p
+                                className="type-body-xs m-0"
+                                style={{ color: 'var(--color-primary)', fontWeight: 600 }}
+                              >
+                                Sensitive grievance notice: This complaint involves a sensitive
+                                category and will be handled by an authorized human officer.
+                              </p>
+                            )}
+
+                            {identityHiding && (
+                              <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                Privacy protection: Identity protection applies to this category,
+                                and personal details are restricted from public records.
+                              </p>
+                            )}
+
+                            <ul className="m-0 pl-4 flex flex-col gap-1">
+                              {reasons.map((reason) => (
+                                <li
+                                  key={reason}
+                                  className="type-body-xs"
+                                  style={{ color: 'var(--color-muted)' }}
+                                >
+                                  {reason}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )
+                      })()}
 
                       <label className="flex items-start gap-3 cursor-pointer">
                         <input

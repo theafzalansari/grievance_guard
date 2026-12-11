@@ -84,7 +84,7 @@ class GrievanceService:
         category_id: str | None,
         category: str | None,
         subcategory: str | None,
-    ) -> tuple[str | None, str | None, str | None]:
+    ) -> tuple[str | None, str | None, str | None, dict[str, Any] | None]:
         if category_id and self._reference_repo is not None:
             cat_doc = await self._reference_repo.get_category_by_id(category_id)
             if cat_doc is None:
@@ -95,8 +95,9 @@ class GrievanceService:
                 category_id,
                 category or cat_doc["category"],
                 subcategory or cat_doc.get("subcategory"),
+                cat_doc,
             )
-        return category_id, category, subcategory
+        return category_id, category, subcategory, None
 
     async def _resolve_department_reference(
         self,
@@ -114,7 +115,12 @@ class GrievanceService:
 
     async def create_grievance(self, payload: GrievanceCreateRequest) -> GrievanceResponse:
         """Create and persist a new grievance with a unique ID and initial submitted status."""
-        resolved_cat_id, resolved_cat, resolved_subcat = await self._resolve_category_reference(
+        (
+            resolved_cat_id,
+            resolved_cat,
+            resolved_subcat,
+            cat_doc,
+        ) = await self._resolve_category_reference(
             payload.category_id, payload.category, payload.subcategory
         )
         if not resolved_cat:
@@ -122,6 +128,19 @@ class GrievanceService:
 
         resolved_dept_id, resolved_dept_name = await self._resolve_department_reference(
             payload.department_id, payload.assigned_department
+        )
+
+        # Enforce authoritative category master policy flags on backend
+        is_sensitive = payload.is_sensitive or bool(
+            cat_doc.get("sensitive", False) if cat_doc else False
+        )
+        identity_hiding_required = payload.identity_hiding_required or bool(
+            cat_doc.get("identity_hiding", False) if cat_doc else False
+        )
+        auto_resolution_allowed = (
+            payload.auto_resolution_allowed
+            and bool(cat_doc.get("auto_resolution_allowed", False) if cat_doc else False)
+            and not is_sensitive
         )
 
         now = datetime.now(timezone.utc)
@@ -146,9 +165,9 @@ class GrievanceService:
             priority=payload.priority,
             affected_population=payload.affected_population,
             status="submitted",
-            is_sensitive=payload.is_sensitive,
-            identity_hiding_required=payload.identity_hiding_required,
-            auto_resolution_allowed=payload.auto_resolution_allowed,
+            is_sensitive=is_sensitive,
+            identity_hiding_required=identity_hiding_required,
+            auto_resolution_allowed=auto_resolution_allowed,
             submission_date=now,
             created_at=now,
             updated_at=now,
@@ -216,7 +235,7 @@ class GrievanceService:
 
         updates = payload.model_dump(exclude_unset=True)
         if "category_id" in updates or "category" in updates or "subcategory" in updates:
-            cat_id, cat_name, subcat = await self._resolve_category_reference(
+            cat_id, cat_name, subcat, _cat_doc = await self._resolve_category_reference(
                 updates.get("category_id"),
                 updates.get("category"),
                 updates.get("subcategory"),
