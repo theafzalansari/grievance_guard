@@ -1,4 +1,4 @@
-"""Pydantic schemas for department foundation."""
+"""Pydantic schemas for department foundation and directory reference endpoints."""
 
 from datetime import datetime
 
@@ -27,3 +27,24 @@ class DepartmentResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+class DepartmentDirectoryResponse(BaseModel):
+    """Read-only department directory reference entry (excludes mock contacts/webhooks)."""
+
+    department_id: str
+    department_name: str
+    service_scope: str
+    jurisdiction_type: str
+    jurisdiction_mapping: str
+    notes: str | None = None
+
+
+class DepartmentDirectoryListResponse(BaseModel):
+    """Paginated department directory list."""
+
+    items: list[DepartmentDirectoryResponse]
+    total: int = Field(..., ge=0)
+    page: int = Field(..., ge=1)
+    page_size: int = Field(..., ge=1)
+    total_pages: int = Field(..., ge=0)

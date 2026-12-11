@@ -102,8 +102,12 @@ class DatabaseManager:
         await grievances.create_index([("grievance_id", ASCENDING)], unique=True)
         await grievances.create_index([("status", ASCENDING)])
         await grievances.create_index([("category", ASCENDING)])
+        await grievances.create_index([("category_id", ASCENDING)])
         await grievances.create_index([("created_at", DESCENDING)])
+        await grievances.create_index([("submission_date", DESCENDING)])
         await grievances.create_index([("assigned_department", ASCENDING)])
+        await grievances.create_index([("department_id", ASCENDING)])
+        await grievances.create_index([("priority", ASCENDING)])
 
         departments = self._database["departments"]
         await departments.create_index([("code", ASCENDING)], unique=True)

@@ -21,17 +21,23 @@ export interface Grievance {
   grievance_id: string
   title: string
   description: string
+  complaint_text?: string | null
   language: GrievanceLanguage
+  category_id?: string | null
   category: string
+  subcategory?: string | null
+  department_id?: string | null
   location: GrievanceLocation
   urgency: GrievanceUrgency
   severity: GrievanceSeverity
+  priority?: 'low' | 'medium' | 'high' | 'critical'
   affected_population: number | null
   assigned_department: string | null
   status: GrievanceStatus
   is_sensitive: boolean
   identity_hiding_required: boolean
   auto_resolution_allowed: boolean
+  submission_date?: string
   created_at: string
   updated_at: string
 }

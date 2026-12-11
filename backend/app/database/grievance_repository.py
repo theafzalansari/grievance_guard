@@ -1,13 +1,19 @@
-"""MongoDB repository for grievance persistence and querying."""
+"""MongoDB repository for grievance persistence, querying, and updates."""
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
 from pymongo import DESCENDING, ReturnDocument
+from pymongo.errors import DuplicateKeyError
+
+
+class DuplicateGrievanceIdError(RuntimeError):
+    """Raised when a grievance_id uniqueness conflict occurs."""
 
 
 class GrievanceRepository:
-    """Data-access layer for the grievances collection."""
+    """Data-access layer for the operational grievances collection."""
 
     def __init__(self, database: Any) -> None:
         self._collection = database["grievances"]
@@ -23,12 +29,20 @@ class GrievanceRepository:
             upsert=True,
             return_document=ReturnDocument.AFTER,
         )
+        if not counter_doc or "seq" not in counter_doc:
+            raise RuntimeError("Failed to generate unique grievance ID from counter.")
         seq = int(counter_doc["seq"])
         return f"GG-{year}-{seq:06d}"
 
     async def create(self, document: dict[str, Any]) -> dict[str, Any]:
         """Insert a grievance document and return the persisted payload."""
-        result = await self._collection.insert_one(document)
+        try:
+            result = await self._collection.insert_one(document)
+        except DuplicateKeyError as exc:
+            raise DuplicateGrievanceIdError(
+                f"Grievance ID '{document.get('grievance_id')}' already exists."
+            ) from exc
+
         created = await self._collection.find_one({"_id": result.inserted_id})
         return created if created is not None else document
 
@@ -36,26 +50,59 @@ class GrievanceRepository:
         """Fetch a single grievance by its human-readable grievance_id."""
         return await self._collection.find_one({"grievance_id": grievance_id})
 
+    async def update_fields(
+        self,
+        grievance_id: str,
+        updates: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Apply partial field updates and return the updated document, or None if missing."""
+        return await self._collection.find_one_and_update(
+            {"grievance_id": grievance_id},
+            {"$set": updates},
+            return_document=ReturnDocument.AFTER,
+        )
+
     async def list_grievances(
         self,
         *,
+        search: str | None = None,
         status: str | None = None,
+        category_id: str | None = None,
         category: str | None = None,
+        department_id: str | None = None,
         department: str | None = None,
+        priority: str | None = None,
         language: str | None = None,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[dict[str, Any]], int]:
-        """Return paginated grievances matching optional filters and total count."""
+        """Return paginated grievances matching MongoDB query filters and total count."""
         query: dict[str, Any] = {}
+        if search:
+            query["grievance_id"] = {"$regex": re.escape(search.strip()), "$options": "i"}
         if status:
             query["status"] = status
+        if category_id:
+            query["category_id"] = category_id
         if category:
             query["category"] = category
+        if department_id:
+            query["department_id"] = department_id
         if department:
             query["assigned_department"] = department
+        if priority:
+            query["priority"] = priority
         if language:
             query["language"] = language
+        if date_from is not None or date_to is not None:
+            date_filter: dict[str, Any] = {}
+            if date_from is not None:
+                date_filter["$gte"] = date_from
+            if date_to is not None:
+                date_filter["$lte"] = date_to
+            query["submission_date"] = date_filter
 
         total = await self._collection.count_documents(query)
         skip = (page - 1) * page_size

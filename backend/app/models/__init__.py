@@ -2,8 +2,10 @@
 
 from app.models.department import DepartmentModel
 from app.models.grievance import (
+    ALLOWED_STATUS_TRANSITIONS,
     GrievanceDocument,
     GrievanceLanguage,
+    GrievancePriority,
     GrievanceSeverity,
     GrievanceStatus,
     GrievanceUrgency,
@@ -11,9 +13,11 @@ from app.models.grievance import (
 )
 
 __all__ = [
+    "ALLOWED_STATUS_TRANSITIONS",
     "DepartmentModel",
     "GrievanceDocument",
     "GrievanceLanguage",
+    "GrievancePriority",
     "GrievanceSeverity",
     "GrievanceStatus",
     "GrievanceUrgency",

@@ -1,26 +1,49 @@
-"""Development-stage grievance REST API endpoints."""
+"""Development-stage grievance CRUD and controlled status REST endpoints."""
 
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.database.client import get_database
 from app.database.grievance_repository import GrievanceRepository
-from app.models.grievance import GrievanceLanguage, GrievanceStatus
+from app.database.reference_repository import ReferenceRepository
+from app.models.grievance import (
+    GrievanceLanguage,
+    GrievancePriority,
+    GrievanceStatus,
+)
 from app.schemas.grievance import (
     GrievanceCreateRequest,
     GrievanceListResponse,
     GrievanceResponse,
+    GrievanceStatusUpdateRequest,
+    GrievanceUpdateRequest,
 )
-from app.services.grievance_service import GrievanceNotFoundError, GrievanceService
+from app.services.grievance_service import (
+    GrievanceNotFoundError,
+    GrievanceService,
+    InvalidReferenceError,
+    InvalidStatusTransitionError,
+)
 
 router = APIRouter(prefix="/grievances", tags=["grievances"])
 
 
 def get_grievance_service(database: Any = Depends(get_database)) -> GrievanceService:
-    """Provide a GrievanceService wired to the active MongoDB database."""
-    repository = GrievanceRepository(database)
-    return GrievanceService(repository)
+    """Provide a GrievanceService wired to operational and reference repositories."""
+    return GrievanceService(
+        repository=GrievanceRepository(database),
+        reference_repository=ReferenceRepository(database),
+    )
+
+
+def _normalize_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 @router.post(
@@ -34,29 +57,47 @@ async def create_grievance(
     service: GrievanceService = Depends(get_grievance_service),
 ) -> GrievanceResponse:
     """Validate and persist a new grievance with a unique grievance_id."""
-    return await service.create_grievance(payload)
+    try:
+        return await service.create_grievance(payload)
+    except InvalidReferenceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get(
     "",
     response_model=GrievanceListResponse,
-    summary="List grievances with pagination and filtering",
+    summary="List grievances with pagination, search, and filtering",
 )
 async def list_grievances(
+    search: str | None = Query(default=None, min_length=1, max_length=64),
     status_filter: GrievanceStatus | None = Query(default=None, alias="status"),
+    category_id: str | None = Query(default=None, min_length=1, max_length=32),
     category: str | None = Query(default=None, min_length=1, max_length=120),
+    department_id: str | None = Query(default=None, min_length=1, max_length=32),
     department: str | None = Query(default=None, min_length=1, max_length=120),
+    priority: GrievancePriority | None = Query(default=None),
     language: GrievanceLanguage | None = Query(default=None),
+    date_from: datetime | None = Query(default=None),
+    date_to: datetime | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     service: GrievanceService = Depends(get_grievance_service),
 ) -> GrievanceListResponse:
-    """Return paginated grievances matching optional filter criteria."""
+    """Return paginated grievances matching MongoDB query filters."""
     return await service.list_grievances(
+        search=search,
         status=status_filter,
+        category_id=category_id,
         category=category,
+        department_id=department_id,
         department=department,
+        priority=priority,
         language=language,
+        date_from=_normalize_utc(date_from),
+        date_to=_normalize_utc(date_to),
         page=page,
         page_size=page_size,
     )
@@ -77,5 +118,55 @@ async def get_grievance(
     except GrievanceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/{grievance_id}",
+    response_model=GrievanceResponse,
+    summary="Partially update permitted grievance fields",
+)
+async def update_grievance(
+    grievance_id: str,
+    payload: GrievanceUpdateRequest,
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    """Partially update permitted operational fields on an existing grievance."""
+    try:
+        return await service.update_grievance(grievance_id, payload)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except InvalidReferenceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/{grievance_id}/status",
+    response_model=GrievanceResponse,
+    summary="Controlled status transition for a grievance",
+)
+async def update_grievance_status(
+    grievance_id: str,
+    payload: GrievanceStatusUpdateRequest,
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    """Validate and apply a controlled status transition."""
+    try:
+        return await service.update_grievance_status(grievance_id, payload)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except InvalidStatusTransitionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc

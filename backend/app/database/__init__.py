@@ -8,7 +8,11 @@ from app.database.client import (
 )
 from app.database.dataset_repository import BulkUpsertResult, DatasetRepository
 from app.database.department_repository import DepartmentRepository
-from app.database.grievance_repository import GrievanceRepository
+from app.database.grievance_repository import (
+    DuplicateGrievanceIdError,
+    GrievanceRepository,
+)
+from app.database.reference_repository import ReferenceRepository
 
 __all__ = [
     "BulkUpsertResult",
@@ -16,7 +20,9 @@ __all__ = [
     "DatabaseUnavailableError",
     "DatasetRepository",
     "DepartmentRepository",
+    "DuplicateGrievanceIdError",
     "GrievanceRepository",
+    "ReferenceRepository",
     "db_manager",
     "get_database",
 ]

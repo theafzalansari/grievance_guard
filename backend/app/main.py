@@ -10,6 +10,7 @@ from app.api.health import router as health_router
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.database.client import DatabaseUnavailableError, db_manager
+from app.database.grievance_repository import DuplicateGrievanceIdError
 from app.services.dataset_ingestion import run_startup_dataset_ingestion
 
 
@@ -56,13 +57,24 @@ def create_app() -> FastAPI:
     @application.exception_handler(DatabaseUnavailableError)
     async def database_unavailable_handler(
         _request: Request,
-        exc: DatabaseUnavailableError,
+        _exc: DatabaseUnavailableError,
     ) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={
                 "detail": "Database service unavailable.",
-                "error": str(exc),
+            },
+        )
+
+    @application.exception_handler(DuplicateGrievanceIdError)
+    async def duplicate_grievance_id_handler(
+        _request: Request,
+        exc: DuplicateGrievanceIdError,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": str(exc),
             },
         )
 
