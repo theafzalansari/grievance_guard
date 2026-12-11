@@ -187,20 +187,23 @@ export function LandingPage() {
               </p>
 
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" onClick={() => navigate('/app/overview')}>
-                  <span>Explore the Platform</span>
+                <Button variant="primary" onClick={() => navigate('/submit-grievance')}>
+                  <span>Submit a Grievance</span>
                   <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+                </Button>
+
+                <Button variant="secondary" onClick={() => navigate('/app/overview')}>
+                  <span>Explore the Platform</span>
                 </Button>
 
                 <a
                   href="#how-it-works"
-                  className="inline-flex items-center justify-center rounded-full px-6 no-underline hover:no-underline"
+                  className="inline-flex items-center justify-center rounded-full px-5 no-underline hover:underline"
                   style={{
                     minHeight: 'var(--target-min-height)',
-                    fontSize: 'var(--text-body-md-size)',
+                    fontSize: 'var(--text-body-sm-size)',
                     color: 'var(--color-primary)',
-                    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-                    border: '1px solid var(--color-accent)',
+                    fontWeight: 500,
                   }}
                 >
                   How It Works

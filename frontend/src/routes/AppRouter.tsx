@@ -6,13 +6,15 @@ import { LandingPage } from '../pages/LandingPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { SettingsPage } from '../pages/SettingsPage'
+import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
 
 export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Public Landing Page */}
+        {/* Public Landing & Citizen Intake */}
         <Route path="/" element={<LandingPage />} />
+        <Route path="/submit-grievance" element={<SubmitGrievancePage />} />
 
         {/* Redirect /app to /app/overview */}
         <Route path="/app" element={<Navigate to="/app/overview" replace />} />

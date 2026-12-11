@@ -1,4 +1,5 @@
 const DEFAULT_API_BASE_URL = 'http://localhost:8000'
+const DEFAULT_TIMEOUT_MS = 15000
 
 export const API_BASE_URL: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
@@ -18,21 +19,75 @@ async function parseErrorMessage(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { detail?: unknown; error?: unknown }
     if (typeof body.detail === 'string') return body.detail
+    if (Array.isArray(body.detail) && body.detail.length > 0) {
+      const messages = body.detail
+        .map((item) => {
+          if (item && typeof item === 'object' && 'msg' in item && typeof item.msg === 'string') {
+            return item.msg
+          }
+          return null
+        })
+        .filter((msg): msg is string => Boolean(msg))
+      if (messages.length > 0) {
+        return messages.join(' ')
+      }
+    }
     if (typeof body.error === 'string') return body.error
   } catch {
     // Ignore non-JSON error body
   }
+
+  if (response.status === 503) {
+    return 'The service is temporarily unavailable. Please try again shortly.'
+  }
+  if (response.status >= 500) {
+    return 'An unexpected server error occurred. Please try again.'
+  }
   return `Request failed with status ${response.status}`
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  externalSignal?: AbortSignal,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS)
+
+  const handleExternalAbort = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timeoutId)
+      controller.abort()
+    } else {
+      externalSignal.addEventListener('abort', handleExternalAbort, { once: true })
+    }
+  }
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError' && !externalSignal?.aborted) {
+      throw new ApiError('The request timed out. Please check your connection and try again.', 408)
+    }
+    throw err
+  } finally {
+    clearTimeout(timeoutId)
+    externalSignal?.removeEventListener('abort', handleExternalAbort)
+  }
+}
+
 export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
     },
     signal,
-  })
+  )
 
   if (!response.ok) {
     throw new ApiError(await parseErrorMessage(response), response.status)
@@ -46,15 +101,18 @@ export async function apiPost<TResponse, TBody>(
   body: TBody,
   signal?: AbortSignal,
 ): Promise<TResponse> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
     signal,
-  })
+  )
 
   if (!response.ok) {
     throw new ApiError(await parseErrorMessage(response), response.status)

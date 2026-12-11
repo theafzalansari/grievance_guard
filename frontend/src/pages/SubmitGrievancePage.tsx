@@ -1,0 +1,1047 @@
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Check,
+  CheckCircle2,
+  Copy,
+  Edit3,
+  Lock,
+} from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button, Card, Container, Footer, Navbar } from '../components'
+import { INTAKE_COPY, LANGUAGE_OPTIONS } from '../data/intakeCopy'
+import { useReferenceData } from '../hooks/useReferenceData'
+import {
+  createGrievance,
+  type Grievance,
+  type GrievanceLanguage,
+} from '../services/grievanceService'
+import type { CategoryReference } from '../services/referenceService'
+
+type IntakeStep = 1 | 2 | 3
+
+interface FormErrors {
+  title?: string
+  description?: string
+  category?: string
+  subcategory?: string
+  district?: string
+  taluka?: string
+  locality?: string
+  confirmed?: string
+}
+
+const STEP_LABELS: readonly { step: IntakeStep; label: string }[] = [
+  { step: 1, label: 'Complaint Details' },
+  { step: 2, label: 'Category & Location' },
+  { step: 3, label: 'Review & Confirm' },
+]
+
+export function SubmitGrievancePage() {
+  const navigate = useNavigate()
+  const referenceData = useReferenceData()
+
+  const [step, setStep] = useState<IntakeStep>(1)
+  const [language, setLanguage] = useState<GrievanceLanguage>('English')
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [selectedCategoryName, setSelectedCategoryName] = useState('')
+  const [selectedCategoryId, setSelectedCategoryId] = useState('')
+  const [district, setDistrict] = useState('')
+  const [taluka, setTaluka] = useState('')
+  const [locality, setLocality] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
+
+  const [submittedGrievance, setSubmittedGrievance] = useState<Grievance | null>(null)
+  const [copiedId, setCopiedId] = useState(false)
+
+  const copy = INTAKE_COPY[language]
+
+  const categoryNames = useMemo(() => {
+    const unique = new Set<string>()
+    for (const item of referenceData.categories) {
+      unique.add(item.category)
+    }
+    return Array.from(unique)
+  }, [referenceData.categories])
+
+  const subcategoriesForSelected = useMemo(() => {
+    if (!selectedCategoryName) return []
+    return referenceData.categories.filter((item) => item.category === selectedCategoryName)
+  }, [referenceData.categories, selectedCategoryName])
+
+  const selectedCategoryRecord: CategoryReference | undefined = useMemo(() => {
+    return referenceData.categories.find((item) => item.category_id === selectedCategoryId)
+  }, [referenceData.categories, selectedCategoryId])
+
+  const resolvedDepartment = useMemo(() => {
+    if (!selectedCategoryRecord) return null
+    const matched = referenceData.departments.find(
+      (dept) => dept.department_id === selectedCategoryRecord.responsible_department_id,
+    )
+    return {
+      department_id: selectedCategoryRecord.responsible_department_id,
+      department_name: matched?.department_name ?? selectedCategoryRecord.responsible_department,
+      service_scope: matched?.service_scope ?? null,
+    }
+  }, [referenceData.departments, selectedCategoryRecord])
+
+  const handleCategoryChange = (newCategoryName: string) => {
+    setSelectedCategoryName(newCategoryName)
+    const matching = referenceData.categories.filter((c) => c.category === newCategoryName)
+    if (matching.length === 1) {
+      setSelectedCategoryId(matching[0].category_id)
+    } else {
+      setSelectedCategoryId('')
+    }
+    setErrors((prev) => ({ ...prev, category: undefined, subcategory: undefined }))
+  }
+
+  const validateStep1 = (): boolean => {
+    const nextErrors: FormErrors = {}
+    const trimmedTitle = title.trim()
+    const trimmedDesc = description.trim()
+
+    if (trimmedTitle.length < 3) {
+      nextErrors.title = 'Please enter a complaint title (at least 3 characters).'
+    } else if (trimmedTitle.length > 240) {
+      nextErrors.title = 'Complaint title must not exceed 240 characters.'
+    }
+
+    if (trimmedDesc.length < 10) {
+      nextErrors.description = 'Please provide a detailed description (at least 10 characters).'
+    } else if (trimmedDesc.length > 5000) {
+      nextErrors.description = 'Description must not exceed 5000 characters.'
+    }
+
+    setErrors(nextErrors)
+    return Object.keys(nextErrors).length === 0
+  }
+
+  const validateStep2 = (): boolean => {
+    const nextErrors: FormErrors = {}
+    if (!selectedCategoryName) {
+      nextErrors.category = 'Please select a complaint category.'
+    }
+    if (!selectedCategoryId || !selectedCategoryRecord) {
+      nextErrors.subcategory = 'Please select a specific subcategory.'
+    }
+    if (!district.trim()) {
+      nextErrors.district = 'Please enter your district.'
+    }
+    if (!taluka.trim()) {
+      nextErrors.taluka = 'Please enter your taluka.'
+    }
+    if (!locality.trim()) {
+      nextErrors.locality = 'Please enter your village, city, or locality.'
+    }
+
+    setErrors(nextErrors)
+    return Object.keys(nextErrors).length === 0
+  }
+
+  const handleNextToStep2 = () => {
+    if (validateStep1()) {
+      setStep(2)
+    }
+  }
+
+  const handleNextToStep3 = () => {
+    if (validateStep2()) {
+      setStep(3)
+    }
+  }
+
+  const handleFinalSubmit = async () => {
+    if (submittingRef.current) return
+    if (!validateStep1() || !validateStep2()) return
+
+    if (!confirmed) {
+      setErrors({ confirmed: 'Please confirm your complaint details before submitting.' })
+      return
+    }
+    if (!selectedCategoryRecord || !resolvedDepartment) {
+      setSubmitError('Please select a valid category before submitting.')
+      return
+    }
+
+    submittingRef.current = true
+    setSubmitting(true)
+    setSubmitError(null)
+    setErrors({})
+
+    try {
+      const created = await createGrievance({
+        title: title.trim(),
+        description: description.trim(),
+        language,
+        category_id: selectedCategoryRecord.category_id,
+        category: selectedCategoryRecord.category,
+        subcategory: selectedCategoryRecord.subcategory,
+        department_id: resolvedDepartment.department_id,
+        assigned_department: resolvedDepartment.department_name,
+        location: {
+          district: district.trim(),
+          taluka: taluka.trim(),
+          village_or_city: locality.trim(),
+        },
+      })
+      setSubmittedGrievance(created)
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Unable to submit your grievance right now. Please try again.'
+      setSubmitError(message)
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  const handleCopyGrievanceId = async () => {
+    if (!submittedGrievance) return
+    try {
+      await navigator.clipboard.writeText(submittedGrievance.grievance_id)
+      setCopiedId(true)
+      setTimeout(() => setCopiedId(false), 2500)
+    } catch {
+      // Clipboard API may be restricted in non-HTTPS contexts
+    }
+  }
+
+  const handleResetForNew = () => {
+    setStep(1)
+    setTitle('')
+    setDescription('')
+    setSelectedCategoryName('')
+    setSelectedCategoryId('')
+    setDistrict('')
+    setTaluka('')
+    setLocality('')
+    setConfirmed(false)
+    setErrors({})
+    setSubmitError(null)
+    setSubmittedGrievance(null)
+    setCopiedId(false)
+  }
+
+  return (
+    <div
+      className="flex min-h-screen flex-col"
+      style={{ backgroundColor: 'var(--color-canvas)' }}
+    >
+      <Navbar />
+
+      <main
+        className="flex-1"
+        style={{
+          paddingTop: 'var(--space-section)',
+          paddingBottom: 'var(--space-band)',
+        }}
+      >
+        <Container>
+          <div className="mx-auto" style={{ maxWidth: '820px' }}>
+            {submittedGrievance ? (
+              /* Submission Confirmation View */
+              <Card surface="canvas" style={{ borderRadius: 'var(--radius-md)', padding: 'var(--space-xxl)' }}>
+                <div className="flex flex-col gap-6">
+                  <div className="flex items-start gap-3">
+                    <CheckCircle2
+                      size={28}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      style={{ color: 'var(--color-primary)', flexShrink: 0, marginTop: '2px' }}
+                    />
+                    <div>
+                      <h1 className="type-heading-xl">Grievance Submitted</h1>
+                      <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
+                        Your grievance has been received and recorded with status{' '}
+                        <strong style={{ color: 'var(--color-ink)' }}>
+                          {submittedGrievance.status}
+                        </strong>
+                        . Keep your grievance ID below for future reference.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tracking ID Highlight Box */}
+                  <div
+                    className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-5"
+                    style={{
+                      backgroundColor: 'var(--color-surface)',
+                      border: '1px solid var(--color-hairline)',
+                      borderRadius: 'var(--radius-sm)',
+                    }}
+                  >
+                    <div>
+                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                        GRIEVANCE TRACKING ID
+                      </p>
+                      <p
+                        className="type-heading-lg m-0 mt-1"
+                        style={{ color: 'var(--color-ink)', fontWeight: 600 }}
+                      >
+                        {submittedGrievance.grievance_id}
+                      </p>
+                    </div>
+
+                    <Button variant="secondary" onClick={handleCopyGrievanceId}>
+                      {copiedId ? (
+                        <>
+                          <Check size={16} strokeWidth={1.75} aria-hidden="true" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={16} strokeWidth={1.75} aria-hidden="true" />
+                          Copy ID
+                        </>
+                      )}
+                    </Button>
+                  </div>
+
+                  {/* Summary Details */}
+                  <dl
+                    className="m-0 grid grid-cols-1 gap-4 pt-4 sm:grid-cols-2"
+                    style={{ borderTop: '1px solid var(--color-hairline)' }}
+                  >
+                    <div className="sm:col-span-2">
+                      <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                        Complaint Title
+                      </dt>
+                      <dd className="type-body-md m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                        {submittedGrievance.title}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                        Selected Language
+                      </dt>
+                      <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                        {submittedGrievance.language}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                        Responsible Department
+                      </dt>
+                      <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                        {submittedGrievance.assigned_department || 'Pending routing'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                        Submission Date
+                      </dt>
+                      <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                        {new Date(
+                          submittedGrievance.submission_date ?? submittedGrievance.created_at,
+                        ).toLocaleString()}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                        Category
+                      </dt>
+                      <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                        {submittedGrievance.category}
+                        {submittedGrievance.subcategory
+                          ? ` — ${submittedGrievance.subcategory}`
+                          : ''}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {/* Next Steps */}
+                  <div
+                    className="p-4"
+                    style={{
+                      backgroundColor: 'var(--color-surface)',
+                      borderRadius: 'var(--radius-xs)',
+                    }}
+                  >
+                    <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                      What happens next
+                    </p>
+                    <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                      Your submission is queued for department review and policy verification.
+                      Sensitive or complex cases are escalated for human officer review rather
+                      than automated closure.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <Button variant="primary" onClick={() => navigate('/')}>
+                      Return to Home
+                    </Button>
+                    <Button variant="secondary" onClick={handleResetForNew}>
+                      Submit Another Grievance
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            ) : (
+              /* Multi-Step Citizen Intake Form */
+              <div className="flex flex-col gap-6">
+                {/* Page Heading */}
+                <div>
+                  <h1 className="type-heading-xl">{copy.pageTitle}</h1>
+                  <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
+                    {copy.pageSubtitle}
+                  </p>
+                </div>
+
+                {/* Privacy Notice */}
+                <div
+                  className="flex items-start gap-3 px-4 py-3"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-hairline)',
+                    borderRadius: 'var(--radius-xs)',
+                  }}
+                >
+                  <Lock
+                    size={16}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    style={{ color: 'var(--color-primary)', marginTop: '3px', flexShrink: 0 }}
+                  />
+                  <p className="type-body-xs m-0" style={{ color: 'var(--color-body)' }}>
+                    {copy.privacyNotice}
+                  </p>
+                </div>
+
+                {/* Step Progress Indicator */}
+                <nav aria-label="Submission steps">
+                  <ol className="m-0 grid grid-cols-1 gap-2 p-0 list-none sm:grid-cols-3">
+                    {STEP_LABELS.map((item) => {
+                      const isCurrent = step === item.step
+                      const isCompleted = step > item.step
+                      return (
+                        <li
+                          key={item.step}
+                          aria-current={isCurrent ? 'step' : undefined}
+                          className="flex items-center gap-2.5 px-4 py-3"
+                          style={{
+                            borderRadius: 'var(--radius-xs)',
+                            backgroundColor: isCurrent
+                              ? 'var(--color-canvas)'
+                              : 'var(--color-surface)',
+                            border: isCurrent
+                              ? '1px solid var(--color-primary)'
+                              : '1px solid var(--color-hairline)',
+                          }}
+                        >
+                          <span
+                            className="flex items-center justify-center type-body-xs shrink-0"
+                            style={{
+                              width: '24px',
+                              height: '24px',
+                              borderRadius: 'var(--radius-full)',
+                              backgroundColor:
+                                isCurrent || isCompleted
+                                  ? 'var(--color-primary)'
+                                  : 'var(--color-canvas)',
+                              color:
+                                isCurrent || isCompleted
+                                  ? 'var(--color-on-primary)'
+                                  : 'var(--color-muted)',
+                              border:
+                                isCurrent || isCompleted
+                                  ? '1px solid var(--color-primary)'
+                                  : '1px solid var(--color-hairline)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {isCompleted ? <Check size={13} strokeWidth={2.25} /> : item.step}
+                          </span>
+                          <span
+                            className="type-body-xs"
+                            style={{
+                              color: isCurrent ? 'var(--color-ink)' : 'var(--color-muted)',
+                              fontWeight: isCurrent ? 600 : 500,
+                            }}
+                          >
+                            {item.label}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </nav>
+
+                {/* Form Card */}
+                <Card surface="canvas" style={{ borderRadius: 'var(--radius-md)', padding: 'var(--space-xl)' }}>
+                  {step === 1 && (
+                    <div className="flex flex-col gap-6">
+                      {/* Language Selection */}
+                      <div>
+                        <p
+                          id="language-group-label"
+                          className="type-body-sm m-0 mb-2"
+                          style={{ color: 'var(--color-ink)', fontWeight: 600 }}
+                        >
+                          {copy.languageLabel}
+                        </p>
+                        <div
+                          role="radiogroup"
+                          aria-labelledby="language-group-label"
+                          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                        >
+                          {LANGUAGE_OPTIONS.map((opt) => {
+                            const selected = language === opt.value
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                onClick={() => setLanguage(opt.value)}
+                                className="flex flex-col items-start px-4 py-3 text-left cursor-pointer"
+                                style={{
+                                  minHeight: 'var(--target-min-height)',
+                                  borderRadius: 'var(--radius-xs)',
+                                  backgroundColor: selected
+                                    ? 'rgba(0, 113, 227, 0.06)'
+                                    : 'var(--color-surface)',
+                                  border: selected
+                                    ? '1.5px solid var(--color-primary)'
+                                    : '1px solid var(--color-hairline)',
+                                }}
+                              >
+                                <span
+                                  className="type-body-md"
+                                  style={{ color: 'var(--color-ink)', fontWeight: 600 }}
+                                >
+                                  {opt.nativeLabel}
+                                </span>
+                                <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                                  {opt.englishLabel}
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Complaint Title */}
+                      <label className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {copy.titleLabel} *
+                          </span>
+                          <span className="type-body-xs" style={{ color: 'var(--color-faint)' }}>
+                            {title.trim().length} / 240
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          value={title}
+                          maxLength={240}
+                          onChange={(e) => {
+                            setTitle(e.target.value)
+                            if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
+                          }}
+                          placeholder={copy.titlePlaceholder}
+                          aria-invalid={Boolean(errors.title)}
+                          className="px-3.5 py-2.5 type-body-md"
+                          style={{
+                            minHeight: 'var(--target-min-height)',
+                            borderRadius: 'var(--radius-xs)',
+                            border: errors.title
+                              ? '1.5px solid var(--color-primary)'
+                              : '1px solid var(--color-hairline)',
+                            backgroundColor: 'var(--color-canvas)',
+                            color: 'var(--color-ink)',
+                          }}
+                        />
+                        {errors.title && (
+                          <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                            {errors.title}
+                          </span>
+                        )}
+                      </label>
+
+                      {/* Complaint Description */}
+                      <label className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {copy.descriptionLabel} *
+                          </span>
+                          <span className="type-body-xs" style={{ color: 'var(--color-faint)' }}>
+                            {description.trim().length} / 5000
+                          </span>
+                        </div>
+                        <textarea
+                          rows={5}
+                          value={description}
+                          maxLength={5000}
+                          onChange={(e) => {
+                            setDescription(e.target.value)
+                            if (errors.description) {
+                              setErrors((prev) => ({ ...prev, description: undefined }))
+                            }
+                          }}
+                          placeholder={copy.descriptionPlaceholder}
+                          aria-invalid={Boolean(errors.description)}
+                          className="px-3.5 py-3 type-body-md"
+                          style={{
+                            borderRadius: 'var(--radius-xs)',
+                            border: errors.description
+                              ? '1.5px solid var(--color-primary)'
+                              : '1px solid var(--color-hairline)',
+                            backgroundColor: 'var(--color-canvas)',
+                            color: 'var(--color-ink)',
+                            resize: 'vertical',
+                          }}
+                        />
+                        {errors.description && (
+                          <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                            {errors.description}
+                          </span>
+                        )}
+                      </label>
+
+                      <div className="flex justify-end pt-2">
+                        <Button variant="primary" onClick={handleNextToStep2}>
+                          <span>Continue</span>
+                          <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {step === 2 && (
+                    <div className="flex flex-col gap-6">
+                      {/* Reference Data Loading / Error / Empty States */}
+                      {referenceData.state === 'loading' && (
+                        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
+                          Loading grievance categories and departments…
+                        </p>
+                      )}
+
+                      {referenceData.state === 'error' && (
+                        <div
+                          className="p-4 flex flex-col gap-3"
+                          style={{
+                            backgroundColor: 'var(--color-surface)',
+                            border: '1px solid var(--color-hairline)',
+                            borderRadius: 'var(--radius-xs)',
+                          }}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <AlertCircle
+                              size={18}
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                              style={{ color: 'var(--color-primary)', marginTop: '2px' }}
+                            />
+                            <div>
+                              <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                Unable to load category directory
+                              </p>
+                              <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                                {referenceData.error}
+                              </p>
+                            </div>
+                          </div>
+                          <div>
+                            <Button variant="secondary" onClick={referenceData.refresh}>
+                              Retry Loading Categories
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {referenceData.state === 'ready' && referenceData.categories.length === 0 && (
+                        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
+                          No grievance categories are currently available. Please try again later.
+                        </p>
+                      )}
+
+                      {referenceData.state === 'ready' && referenceData.categories.length > 0 && (
+                        <>
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            {/* Category Selector */}
+                            <label className="flex flex-col gap-1.5">
+                              <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                {copy.categoryLabel} *
+                              </span>
+                              <select
+                                value={selectedCategoryName}
+                                onChange={(e) => handleCategoryChange(e.target.value)}
+                                aria-invalid={Boolean(errors.category)}
+                                className="px-3.5 type-body-sm"
+                                style={{
+                                  minHeight: 'var(--target-min-height)',
+                                  borderRadius: 'var(--radius-xs)',
+                                  border: errors.category
+                                    ? '1.5px solid var(--color-primary)'
+                                    : '1px solid var(--color-hairline)',
+                                  backgroundColor: 'var(--color-canvas)',
+                                  color: 'var(--color-ink)',
+                                }}
+                              >
+                                <option value="">Select category</option>
+                                {categoryNames.map((cat) => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                              {errors.category && (
+                                <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                                  {errors.category}
+                                </span>
+                              )}
+                            </label>
+
+                            {/* Subcategory Selector */}
+                            <label className="flex flex-col gap-1.5">
+                              <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                {copy.subcategoryLabel} *
+                              </span>
+                              <select
+                                value={selectedCategoryId}
+                                disabled={!selectedCategoryName}
+                                onChange={(e) => {
+                                  setSelectedCategoryId(e.target.value)
+                                  setErrors((prev) => ({ ...prev, subcategory: undefined }))
+                                }}
+                                aria-invalid={Boolean(errors.subcategory)}
+                                className="px-3.5 type-body-sm disabled:opacity-50"
+                                style={{
+                                  minHeight: 'var(--target-min-height)',
+                                  borderRadius: 'var(--radius-xs)',
+                                  border: errors.subcategory
+                                    ? '1.5px solid var(--color-primary)'
+                                    : '1px solid var(--color-hairline)',
+                                  backgroundColor: 'var(--color-canvas)',
+                                  color: 'var(--color-ink)',
+                                }}
+                              >
+                                <option value="">Select subcategory</option>
+                                {subcategoriesForSelected.map((sub) => (
+                                  <option key={sub.category_id} value={sub.category_id}>
+                                    {sub.subcategory}
+                                  </option>
+                                ))}
+                              </select>
+                              {errors.subcategory && (
+                                <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                                  {errors.subcategory}
+                                </span>
+                              )}
+                            </label>
+                          </div>
+
+                          {/* Resolved Responsible Department Preview */}
+                          {resolvedDepartment && (
+                            <div
+                              className="flex items-start gap-3 p-4"
+                              style={{
+                                backgroundColor: 'var(--color-surface)',
+                                border: '1px solid var(--color-hairline)',
+                                borderRadius: 'var(--radius-xs)',
+                              }}
+                            >
+                              <Building2
+                                size={18}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                                style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
+                              />
+                              <div>
+                                <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                                  {copy.departmentLabel}
+                                </p>
+                                <p className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                  {resolvedDepartment.department_name}
+                                </p>
+                                {resolvedDepartment.service_scope && (
+                                  <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                                    {resolvedDepartment.service_scope}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {/* Broad Location Fields */}
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <label className="flex flex-col gap-1.5">
+                          <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {copy.districtLabel} *
+                          </span>
+                          <input
+                            type="text"
+                            value={district}
+                            maxLength={120}
+                            onChange={(e) => {
+                              setDistrict(e.target.value)
+                              if (errors.district) setErrors((prev) => ({ ...prev, district: undefined }))
+                            }}
+                            placeholder="e.g. Nanded"
+                            aria-invalid={Boolean(errors.district)}
+                            className="px-3.5 type-body-sm"
+                            style={{
+                              minHeight: 'var(--target-min-height)',
+                              borderRadius: 'var(--radius-xs)',
+                              border: errors.district
+                                ? '1.5px solid var(--color-primary)'
+                                : '1px solid var(--color-hairline)',
+                              backgroundColor: 'var(--color-canvas)',
+                              color: 'var(--color-ink)',
+                            }}
+                          />
+                          {errors.district && (
+                            <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                              {errors.district}
+                            </span>
+                          )}
+                        </label>
+
+                        <label className="flex flex-col gap-1.5">
+                          <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {copy.talukaLabel} *
+                          </span>
+                          <input
+                            type="text"
+                            value={taluka}
+                            maxLength={120}
+                            onChange={(e) => {
+                              setTaluka(e.target.value)
+                              if (errors.taluka) setErrors((prev) => ({ ...prev, taluka: undefined }))
+                            }}
+                            placeholder="e.g. Nanded"
+                            aria-invalid={Boolean(errors.taluka)}
+                            className="px-3.5 type-body-sm"
+                            style={{
+                              minHeight: 'var(--target-min-height)',
+                              borderRadius: 'var(--radius-xs)',
+                              border: errors.taluka
+                                ? '1.5px solid var(--color-primary)'
+                                : '1px solid var(--color-hairline)',
+                              backgroundColor: 'var(--color-canvas)',
+                              color: 'var(--color-ink)',
+                            }}
+                          />
+                          {errors.taluka && (
+                            <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                              {errors.taluka}
+                            </span>
+                          )}
+                        </label>
+
+                        <label className="flex flex-col gap-1.5">
+                          <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {copy.localityLabel} *
+                          </span>
+                          <input
+                            type="text"
+                            value={locality}
+                            maxLength={120}
+                            onChange={(e) => {
+                              setLocality(e.target.value)
+                              if (errors.locality) setErrors((prev) => ({ ...prev, locality: undefined }))
+                            }}
+                            placeholder="e.g. Vazirabad"
+                            aria-invalid={Boolean(errors.locality)}
+                            className="px-3.5 type-body-sm"
+                            style={{
+                              minHeight: 'var(--target-min-height)',
+                              borderRadius: 'var(--radius-xs)',
+                              border: errors.locality
+                                ? '1.5px solid var(--color-primary)'
+                                : '1px solid var(--color-hairline)',
+                              backgroundColor: 'var(--color-canvas)',
+                              color: 'var(--color-ink)',
+                            }}
+                          />
+                          {errors.locality && (
+                            <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                              {errors.locality}
+                            </span>
+                          )}
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <Button variant="secondary" onClick={() => setStep(1)}>
+                          <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+                          Back
+                        </Button>
+                        <Button
+                          variant="primary"
+                          disabled={referenceData.state !== 'ready' || referenceData.categories.length === 0}
+                          onClick={handleNextToStep3}
+                        >
+                          <span>Review Complaint</span>
+                          <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {step === 3 && (
+                    <div className="flex flex-col gap-6">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="type-heading-md">Review Your Submission</h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button variant="secondary" onClick={() => setStep(1)}>
+                            <Edit3 size={14} strokeWidth={1.75} aria-hidden="true" />
+                            Edit Details
+                          </Button>
+                          <Button variant="secondary" onClick={() => setStep(2)}>
+                            <Edit3 size={14} strokeWidth={1.75} aria-hidden="true" />
+                            Edit Category & Location
+                          </Button>
+                        </div>
+                      </div>
+
+                      <dl
+                        className="m-0 grid grid-cols-1 gap-4 p-5 sm:grid-cols-2"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          borderRadius: 'var(--radius-sm)',
+                          border: '1px solid var(--color-hairline)',
+                        }}
+                      >
+                        <div>
+                          <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                            Preferred Language
+                          </dt>
+                          <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {language}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                            Responsible Department
+                          </dt>
+                          <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {resolvedDepartment?.department_name}
+                          </dd>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                            Complaint Title
+                          </dt>
+                          <dd className="type-body-md m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {title.trim()}
+                          </dd>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                            Description
+                          </dt>
+                          <dd className="type-body-sm m-0 mt-1 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
+                            {description.trim()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                            Category & Subcategory
+                          </dt>
+                          <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                            {selectedCategoryRecord?.category} — {selectedCategoryRecord?.subcategory}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                            Broad Location
+                          </dt>
+                          <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                            {locality.trim()}, {taluka.trim()}, {district.trim()}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      {/* Explicit Confirmation Checkbox */}
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={confirmed}
+                          onChange={(e) => {
+                            setConfirmed(e.target.checked)
+                            if (errors.confirmed) {
+                              setErrors((prev) => ({ ...prev, confirmed: undefined }))
+                            }
+                          }}
+                          className="mt-1 h-4 w-4 shrink-0"
+                        />
+                        <span className="type-body-sm" style={{ color: 'var(--color-body)' }}>
+                          I confirm that the complaint details above are accurate and do not
+                          include unnecessary sensitive personal identifiers.
+                        </span>
+                      </label>
+                      {errors.confirmed && (
+                        <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                          {errors.confirmed}
+                        </span>
+                      )}
+
+                      {submitError && (
+                        <div
+                          role="alert"
+                          className="flex items-start gap-2.5 p-4"
+                          style={{
+                            backgroundColor: 'var(--color-surface)',
+                            border: '1px solid var(--color-primary)',
+                            borderRadius: 'var(--radius-xs)',
+                          }}
+                        >
+                          <AlertCircle
+                            size={18}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                            style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
+                          />
+                          <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
+                            {submitError}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <Button
+                          variant="secondary"
+                          disabled={submitting}
+                          onClick={() => setStep(2)}
+                        >
+                          <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+                          Back
+                        </Button>
+                        <Button
+                          variant="primary"
+                          disabled={submitting}
+                          onClick={handleFinalSubmit}
+                        >
+                          <span>{submitting ? 'Submitting…' : 'Submit Grievance'}</span>
+                          <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              </div>
+            )}
+          </div>
+        </Container>
+      </main>
+
+      <Footer />
+    </div>
+  )
+}

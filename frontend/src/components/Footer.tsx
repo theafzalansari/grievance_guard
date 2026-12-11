@@ -153,6 +153,15 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                 <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                   <li>
                     <Link
+                      to="/submit-grievance"
+                      className="type-body-sm no-underline hover:underline"
+                      style={{ color: 'var(--color-body)' }}
+                    >
+                      Submit a Grievance
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
                       to="/app/overview"
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}

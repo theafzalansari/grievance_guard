@@ -54,11 +54,14 @@ export interface GrievanceCreatePayload {
   title: string
   description: string
   language: GrievanceLanguage
-  category: string
+  category_id?: string | null
+  category?: string | null
+  subcategory?: string | null
   location: GrievanceLocation
   urgency?: GrievanceUrgency
   severity?: GrievanceSeverity
   affected_population?: number | null
+  department_id?: string | null
   assigned_department?: string | null
   is_sensitive?: boolean
   identity_hiding_required?: boolean
