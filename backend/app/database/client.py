@@ -1,4 +1,161 @@
-"""Database connection lifecycle placeholder.
+"""Asynchronous MongoDB client lifecycle and index management."""
 
-MongoDB Atlas client initialization will be implemented in Phase 2.
-"""
+import logging
+from typing import Any
+
+from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
+
+logger = logging.getLogger(__name__)
+
+
+class DatabaseUnavailableError(RuntimeError):
+    """Raised when a database operation is requested while MongoDB is disconnected."""
+
+
+class DatabaseManager:
+    """Manages the AsyncMongoClient lifecycle and database readiness state."""
+
+    def __init__(self) -> None:
+        self._client: AsyncMongoClient[dict[str, Any]] | None = None
+        self._database: Any | None = None
+        self._database_name: str = "grievance_guard"
+        self._uri: str | None = None
+        self._connected: bool = False
+        self._last_error: str | None = None
+
+    @property
+    def is_connected(self) -> bool:
+        """Return True only when MongoDB connection and ping verification succeeded."""
+        return self._connected and self._database is not None
+
+    @property
+    def database_name(self) -> str:
+        """Return the configured MongoDB database name."""
+        return self._database_name
+
+    @property
+    def last_error(self) -> str | None:
+        """Return the last connection error message, if any."""
+        return self._last_error
+
+    @property
+    def database(self) -> Any:
+        """Return active database handle or raise DatabaseUnavailableError."""
+        if not self.is_connected or self._database is None:
+            raise DatabaseUnavailableError(
+                self._last_error or "MongoDB connection is not initialized."
+            )
+        return self._database
+
+    @staticmethod
+    def _is_placeholder_uri(uri: str | None) -> bool:
+        if not uri or not uri.strip():
+            return True
+        return "<username>" in uri or "<password>" in uri or "<cluster>" in uri
+
+    async def connect(self, uri: str | None, database_name: str) -> bool:
+        """Initialize AsyncMongoClient, verify connectivity via ping, and ensure indexes."""
+        self._database_name = database_name
+        self._uri = uri
+        self._connected = False
+        self._last_error = None
+
+        if self._is_placeholder_uri(uri):
+            self._last_error = "MONGODB_URI is not configured."
+            logger.info("MongoDB startup skipped: %s", self._last_error)
+            return False
+
+        try:
+            # Atlas SRV resolution can be slow on networks with multiple or stale
+            # DNS servers. 15s gives dnspython enough time to fall through them.
+            client: AsyncMongoClient[dict[str, Any]] = AsyncMongoClient(
+                uri,
+                serverSelectionTimeoutMS=15000,
+                connectTimeoutMS=15000,
+                appname="GrievanceGuard",
+            )
+            await client.admin.command("ping")
+            database = client[database_name]
+            self._client = client
+            self._database = database
+            self._connected = True
+            await self.ensure_indexes()
+            logger.info("Connected to MongoDB database '%s'.", database_name)
+            return True
+        except Exception as exc:  # pragma: no cover - defensive boundary
+            self._last_error = str(exc)
+            self._connected = False
+            self._database = None
+            if self._client is not None:
+                await self._client.close()
+                self._client = None
+            logger.warning("MongoDB connection failed: %s", exc)
+            return False
+
+    async def ensure_indexes(self) -> None:
+        """Create required indexes on operational and dataset collections."""
+        if self._database is None:
+            return
+
+        # Operational collections
+        grievances = self._database["grievances"]
+        await grievances.create_index([("grievance_id", ASCENDING)], unique=True)
+        await grievances.create_index([("status", ASCENDING)])
+        await grievances.create_index([("category", ASCENDING)])
+        await grievances.create_index([("created_at", DESCENDING)])
+        await grievances.create_index([("assigned_department", ASCENDING)])
+
+        departments = self._database["departments"]
+        await departments.create_index([("code", ASCENDING)], unique=True)
+        await departments.create_index([("name", ASCENDING)])
+
+        # Phase 1 synthetic dataset collections
+        grievance_categories = self._database["grievance_categories"]
+        await grievance_categories.create_index([("category_id", ASCENDING)], unique=True)
+
+        department_directory = self._database["department_directory"]
+        await department_directory.create_index([("department_id", ASCENDING)], unique=True)
+
+        grievance_history = self._database["grievance_history"]
+        await grievance_history.create_index([("grievance_id", ASCENDING)], unique=True)
+        await grievance_history.create_index([("category_id", ASCENDING)])
+        await grievance_history.create_index([("department_id", ASCENDING)])
+        await grievance_history.create_index([("submission_date", DESCENDING)])
+        await grievance_history.create_index([("status", ASCENDING)])
+
+    async def verify_connection(self) -> bool:
+        """Actively ping MongoDB, reconnecting if startup was unsuccessful."""
+        if self._client is None:
+            # Startup may have failed because of a transient DNS/network issue.
+            # Retry on readiness checks so the demo can recover without a restart.
+            return await self.connect(self._uri, self._database_name)
+
+        try:
+            await self._client.admin.command("ping")
+            self._connected = True
+            self._last_error = None
+            return True
+        except Exception as exc:
+            self._connected = False
+            self._last_error = str(exc)
+            if self._client is not None:
+                await self._client.close()
+                self._client = None
+                self._database = None
+            return False
+
+    async def close(self) -> None:
+        """Close the AsyncMongoClient cleanly during application shutdown."""
+        if self._client is not None:
+            await self._client.close()
+        self._client = None
+        self._database = None
+        self._connected = False
+
+
+db_manager = DatabaseManager()
+
+
+def get_database() -> Any:
+    """FastAPI dependency returning the active MongoDB database handle."""
+    return db_manager.database

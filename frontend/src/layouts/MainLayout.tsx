@@ -35,7 +35,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           <Container>{children}</Container>
         </main>
 
-        <Footer />
+        <Footer variant="compact" />
       </div>
     </div>
   )

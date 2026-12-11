@@ -1,4 +1,4 @@
-"""Health check endpoint tests for GrievanceGuard API."""
+"""Health and readiness endpoint tests for GrievanceGuard API."""
 
 import sys
 from pathlib import Path
@@ -15,7 +15,7 @@ client = TestClient(app)
 
 
 def test_root_health_check() -> None:
-    """GET /health should return 200 OK with expected service metadata."""
+    """GET /health should return 200 OK with service metadata and database status."""
     response = client.get("/health")
     assert response.status_code == 200
     payload = response.json()
@@ -24,12 +24,22 @@ def test_root_health_check() -> None:
     assert "version" in payload
     assert "environment" in payload
     assert "timestamp" in payload
+    assert "database" in payload
+    assert payload["database"]["connected"] is False
+    assert payload["database"]["status"] == "disconnected"
 
 
 def test_v1_health_check() -> None:
-    """GET /api/v1/health should return 200 OK with expected service metadata."""
+    """GET /api/v1/health should return 200 OK with service metadata and database status."""
     response = client.get("/api/v1/health")
     assert response.status_code == 200
     payload = response.json()
     assert payload["status"] == "ok"
     assert payload["service"] == "GrievanceGuard API"
+    assert payload["database"]["status"] == "disconnected"
+
+
+def test_readiness_check_returns_503_when_db_disconnected() -> None:
+    """GET /api/v1/health/ready should return 503 when MongoDB is not connected."""
+    response = client.get("/api/v1/health/ready")
+    assert response.status_code == 503

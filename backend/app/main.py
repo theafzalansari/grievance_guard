@@ -1,11 +1,36 @@
 """FastAPI application entrypoint for GrievanceGuard."""
 
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
 from app.api.router import api_router
 from app.core.config import get_settings
+from app.database.client import DatabaseUnavailableError, db_manager
+from app.services.dataset_ingestion import run_startup_dataset_ingestion
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize MongoDB connection, run dataset ingestion, and close on shutdown."""
+    settings = get_settings()
+    connected = await db_manager.connect(
+        uri=settings.mongodb_uri,
+        database_name=settings.mongodb_database,
+    )
+    if connected:
+        await run_startup_dataset_ingestion(
+            database=db_manager.database,
+            datasets_dir=settings.resolved_datasets_dir,
+            enabled=settings.dataset_ingestion_enabled,
+        )
+    try:
+        yield
+    finally:
+        await db_manager.close()
 
 
 def create_app() -> FastAPI:
@@ -17,6 +42,7 @@ def create_app() -> FastAPI:
         version=settings.app_version,
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     application.add_middleware(
@@ -27,7 +53,20 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    # Versioned API routes (/api/v1/health) and root health alias (/health)
+    @application.exception_handler(DatabaseUnavailableError)
+    async def database_unavailable_handler(
+        _request: Request,
+        exc: DatabaseUnavailableError,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "detail": "Database service unavailable.",
+                "error": str(exc),
+            },
+        )
+
+    # Versioned API routes (/api/v1/health, /api/v1/grievances) and root health alias
     application.include_router(api_router)
     application.include_router(health_router)
 

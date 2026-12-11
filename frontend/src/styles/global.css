@@ -171,3 +171,20 @@
     background-position: right center;
   }
 }
+
+/* Full-Width Closing Footer Background & Translucent White/Blue Overlay */
+.footer-hero-bg {
+  background-image: url('/images/grievanceguard-hero.png');
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: center center;
+}
+
+.footer-readability-overlay {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(244, 248, 255, 0.89) 55%,
+    rgba(232, 242, 255, 0.84) 100%
+  );
+}

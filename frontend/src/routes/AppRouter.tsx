@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { MainLayout } from '../layouts/MainLayout'
+import { GrievancesPage } from '../pages/GrievancesPage'
 import { HomePage } from '../pages/HomePage'
 import { LandingPage } from '../pages/LandingPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
@@ -29,11 +30,7 @@ export function AppRouter() {
           path="/app/grievances"
           element={
             <MainLayout>
-              <PlaceholderPage
-                title="Grievances Queue"
-                description="Filterable complaint ledger across Marathi, Hindi, and English submissions, with structured extraction details and officer assignment."
-                phaseNote="Planned · Phase 2"
-              />
+              <GrievancesPage />
             </MainLayout>
           }
         />

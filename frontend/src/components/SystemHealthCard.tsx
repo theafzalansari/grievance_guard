@@ -1,4 +1,4 @@
-import { Activity, RefreshCw } from 'lucide-react'
+import { Activity, Database, RefreshCw } from 'lucide-react'
 import { useHealthCheck } from '../hooks/useHealthCheck'
 import { Button } from './Button'
 import { Card } from './Card'
@@ -17,7 +17,7 @@ export function SystemHealthCard() {
             style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
           />
           <div>
-            <h2 className="type-heading-sm">Backend API Health</h2>
+            <h2 className="type-heading-sm">Backend API & Database Readiness</h2>
             <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
               FastAPI endpoint probe (<code>/api/v1/health</code>)
             </p>
@@ -41,10 +41,10 @@ export function SystemHealthCard() {
         )}
 
         {health.state === 'ready' && (
-          <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <dl className="m-0 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                Service
+                API Service
               </dt>
               <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                 {health.data.service} ({health.data.status})
@@ -57,6 +57,22 @@ export function SystemHealthCard() {
               <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                 v{health.data.version} · {health.data.environment}
               </dd>
+            </div>
+            <div>
+              <dt className="type-body-xs flex items-center gap-1" style={{ color: 'var(--color-muted)' }}>
+                <Database size={12} strokeWidth={1.75} aria-hidden="true" />
+                MongoDB Readiness
+              </dt>
+              <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                {health.data.database.connected
+                  ? `Connected (${health.data.database.database})`
+                  : `Disconnected (${health.data.database.database})`}
+              </dd>
+              {!health.data.database.connected && health.data.database.error && (
+                <dd className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                  {health.data.database.error}
+                </dd>
+              )}
             </div>
             <div>
               <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>

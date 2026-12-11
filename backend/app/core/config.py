@@ -2,10 +2,11 @@
 
 from functools import lru_cache
 from pathlib import Path
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT_ENV_PATH = Path(__file__).resolve().parents[3] / ".env"
+ROOT_DIR = Path(__file__).resolve().parents[3]
+ROOT_ENV_PATH = ROOT_DIR / ".env"
 
 
 class Settings(BaseSettings):
@@ -24,10 +25,26 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8000)
     cors_origins: str = Field(default="http://localhost:5173")
 
+    mongodb_uri: str | None = Field(default=None)
+    mongodb_database: str = Field(
+        default="grievance_guard",
+        validation_alias=AliasChoices("MONGODB_DATABASE", "MONGODB_DB_NAME"),
+    )
+
+    dataset_ingestion_enabled: bool = Field(default=True)
+    datasets_dir: str | None = Field(default=None)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def resolved_datasets_dir(self) -> Path:
+        """Return configured datasets directory or default repository datasets/ path."""
+        if self.datasets_dir:
+            return Path(self.datasets_dir)
+        return ROOT_DIR / "datasets"
 
 
 @lru_cache

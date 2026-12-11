@@ -1,14 +1,15 @@
 # GrievanceGuard
 
-GrievanceGuard is a multi-agent AI grievance redressal platform. Citizens submit complaints in Marathi, Hindi, and English through text or voice. The platform structures complaints, retrieves similar historical cases, suggests classifications, evaluates deterministic policy rules, routes permitted actions, and escalates cases requiring human intervention to officers.
+GrievanceGuard is a multi-agent AI civic grievance redressal platform. Citizens submit complaints in Marathi, Hindi, and English through text or voice. The platform structures complaints, retrieves similar historical cases, evaluates deterministic policy rules, routes permitted actions, and escalates cases requiring human intervention to officers.
 
-> **Status:** Phase 1 — Initial Project Foundation (monorepo scaffold, design system tokens, frontend placeholder, and FastAPI health endpoint).
+> **Status:** Phase 2 (Data Layer & Grievance API) — Public landing page, officer dashboard shell, PyMongo Async MongoDB integration, grievance/department models, and development-stage grievance REST endpoints.
 
 ## Tech Stack
 
 - **Frontend:** React, Vite, TypeScript (strict mode), Tailwind CSS, React Router, Lucide React
-- **Backend:** Python, FastAPI, Pydantic
-- **Planned Integrations (Later Phases):** MongoDB Atlas + Vector Search, LangGraph, Gemini API, Langfuse
+- **Backend:** Python, FastAPI, Pydantic, PyMongo (Async API)
+- **Database:** MongoDB Atlas / Local MongoDB
+- **Planned Integrations (Later Phases):** LangGraph, Gemini API, MongoDB Vector Search, Langfuse
 
 ## Repository Structure
 
@@ -18,7 +19,7 @@ GrievanceGuard/
 ├── backend/           # Python + FastAPI service
 ├── datasets/          # Multilingual grievance datasets (future phase)
 ├── docs/              # Architecture, design system, API contract, plan
-├── tests/             # Cross-cutting and integration tests
+├── tests/             # Automated backend unit & API tests
 ├── .env.example       # Environment variable template
 ├── .gitignore         # Git ignore rules
 └── README.md
@@ -28,16 +29,26 @@ GrievanceGuard/
 
 - **Node.js** 20+ and **npm**
 - **Python** 3.11+
+- **MongoDB** (MongoDB Atlas URI or local MongoDB instance)
 
 ## Setup & Run Commands
 
 ### 1. Environment Configuration
 
-Copy `.env.example` to `.env` at the repository root:
+Copy `.env.example` to `.env` at the repository root and configure MongoDB:
 
 ```bash
 cp .env.example .env
 ```
+
+Required database variables in `.env`:
+
+```env
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
+MONGODB_DATABASE=grievance_guard
+```
+
+> Never commit `.env` or real credentials to version control.
 
 ### 2. Backend (FastAPI)
 
@@ -53,7 +64,9 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Verify the health endpoint at `http://localhost:8000/api/v1/health`.
+Verify application health and database readiness at:
+- `http://localhost:8000/api/v1/health`
+- `http://localhost:8000/api/v1/health/ready`
 
 ### 3. Frontend (React + Vite)
 
@@ -68,13 +81,13 @@ Open `http://localhost:5173` in your browser.
 ### 4. Build & Test Verification
 
 ```bash
-# Backend tests
-cd backend
-.\.venv\Scripts\pytest ..\tests
+# Backend tests (uses mocked MongoDB dependencies; no live DB required)
+.\backend\.venv\Scripts\pytest.exe tests -v
 
-# Frontend type-check & production build
+# Frontend type-check, production build, and lint
 cd frontend
 npm run build
+npm run lint
 ```
 
 ## Documentation

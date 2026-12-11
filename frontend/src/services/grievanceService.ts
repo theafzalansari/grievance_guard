@@ -1,0 +1,100 @@
+import { apiGet, apiPost } from './apiClient'
+
+export type GrievanceLanguage = 'Marathi' | 'Hindi' | 'English'
+export type GrievanceStatus =
+  | 'submitted'
+  | 'triaged'
+  | 'in_review'
+  | 'escalated'
+  | 'resolved'
+  | 'closed'
+export type GrievanceUrgency = 'low' | 'medium' | 'high' | 'critical'
+export type GrievanceSeverity = 'low' | 'medium' | 'high' | 'critical'
+
+export interface GrievanceLocation {
+  district: string
+  taluka: string
+  village_or_city: string
+}
+
+export interface Grievance {
+  grievance_id: string
+  title: string
+  description: string
+  language: GrievanceLanguage
+  category: string
+  location: GrievanceLocation
+  urgency: GrievanceUrgency
+  severity: GrievanceSeverity
+  affected_population: number | null
+  assigned_department: string | null
+  status: GrievanceStatus
+  is_sensitive: boolean
+  identity_hiding_required: boolean
+  auto_resolution_allowed: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface GrievanceListResponse {
+  items: Grievance[]
+  total: number
+  page: number
+  page_size: number
+  total_pages: number
+}
+
+export interface GrievanceCreatePayload {
+  title: string
+  description: string
+  language: GrievanceLanguage
+  category: string
+  location: GrievanceLocation
+  urgency?: GrievanceUrgency
+  severity?: GrievanceSeverity
+  affected_population?: number | null
+  assigned_department?: string | null
+  is_sensitive?: boolean
+  identity_hiding_required?: boolean
+  auto_resolution_allowed?: boolean
+}
+
+export interface GrievanceFilters {
+  status?: GrievanceStatus | ''
+  category?: string
+  department?: string
+  language?: GrievanceLanguage | ''
+  page?: number
+  page_size?: number
+}
+
+export async function fetchGrievances(
+  filters: GrievanceFilters = {},
+  signal?: AbortSignal,
+): Promise<GrievanceListResponse> {
+  const params = new URLSearchParams()
+  if (filters.status) params.set('status', filters.status)
+  if (filters.category?.trim()) params.set('category', filters.category.trim())
+  if (filters.department?.trim()) params.set('department', filters.department.trim())
+  if (filters.language) params.set('language', filters.language)
+  if (filters.page) params.set('page', String(filters.page))
+  if (filters.page_size) params.set('page_size', String(filters.page_size))
+
+  const query = params.toString()
+  const path = query ? `/api/v1/grievances?${query}` : '/api/v1/grievances'
+  return apiGet<GrievanceListResponse>(path, signal)
+}
+
+export async function fetchGrievanceById(
+  grievanceId: string,
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiGet<Grievance>(`/api/v1/grievances/${encodeURIComponent(grievanceId)}`, signal)
+}
+
+export async function createGrievance(
+  payload: GrievanceCreatePayload,
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiPost<Grievance, GrievanceCreatePayload>('/api/v1/grievances', payload, signal)
+}
