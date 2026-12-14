@@ -17,6 +17,7 @@ export interface IntakeLocalizedCopy {
   pageSubtitle: string
   privacyNotice: string
   languageLabel: string
+  naturalComplaintPlaceholder: string
   titleLabel: string
   titlePlaceholder: string
   descriptionLabel: string
@@ -37,6 +38,7 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'गोपनीयता सूचना: कृपया अनावश्यक वैयक्तिक माहिती (फोन नंबर, आधार क्रमांक किंवा अचूक घरचा पत्ता) लिहिणे टाळा.',
     languageLabel: 'तक्रारीची भाषा निवडा',
+    naturalComplaintPlaceholder: 'उदा. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही...',
     titleLabel: 'तक्रारीचा विषय (शीर्षक)',
     titlePlaceholder: 'उदा. प्रभाग ४ मधील पाणीपुरवठा पाईपलाईन गळती',
     descriptionLabel: 'तक्रारीचा सविस्तर तपशील',
@@ -55,6 +57,7 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'गोपनीयता सूचना: कृपया अनावश्यक व्यक्तिगत जानकारी (फोन नंबर, आधार नंबर या सटीक घर का पता) लिखने से बचें।',
     languageLabel: 'शिकायत की भाषा चुनें',
+    naturalComplaintPlaceholder: 'उदा. हमारे इलाके में पिछले चार दिनों से पानी नहीं आ रहा है...',
     titleLabel: 'शिकायत का विषय (शीर्षक)',
     titlePlaceholder: 'उदा. वार्ड 4 में पानी की पाइपलाइन में रिसाव',
     descriptionLabel: 'शिकायत का विस्तृत विवरण',
@@ -73,6 +76,8 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'Privacy notice: Please avoid including unnecessary personal identifiers such as phone numbers, ID numbers, or exact home addresses.',
     languageLabel: 'Preferred complaint language',
+    naturalComplaintPlaceholder:
+      'e.g. There has been no water supply in our area for the last four days...',
     titleLabel: 'Complaint title',
     titlePlaceholder: 'e.g. Water pipeline leakage near Ward 4 main road',
     descriptionLabel: 'Complaint description',

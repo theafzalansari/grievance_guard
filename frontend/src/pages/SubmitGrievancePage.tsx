@@ -674,7 +674,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               setNaturalComplaint(e.target.value)
                               if (aiError) setAiError(null)
                             }}
-                            placeholder="e.g. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही..."
+                            placeholder={copy.naturalComplaintPlaceholder}
                             className="px-3.5 py-2.5 type-body-sm"
                             style={{
                               borderRadius: 'var(--radius-xs)',

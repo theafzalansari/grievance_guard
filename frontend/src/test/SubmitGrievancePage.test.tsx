@@ -106,15 +106,31 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     renderCitizenIntake()
 
     expect(screen.getByRole('heading', { name: 'Submit a Citizen Grievance' })).toBeInTheDocument()
+    expect(
+      screen.getByPlaceholderText(
+        'e.g. There has been no water supply in our area for the last four days...',
+      ),
+    ).toBeInTheDocument()
 
     // Switch language to Marathi & Hindi
     await user.click(screen.getByRole('radio', { name: /मराठी/i }))
     expect(screen.getByRole('heading', { name: 'तक्रार नोंदवा' })).toBeInTheDocument()
+    expect(
+      screen.getByPlaceholderText('उदा. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही...'),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('radio', { name: /हिन्दी/i }))
     expect(screen.getByRole('heading', { name: 'शिकायत दर्ज करें' })).toBeInTheDocument()
+    expect(
+      screen.getByPlaceholderText('उदा. हमारे इलाके में पिछले चार दिनों से पानी नहीं आ रहा है...'),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('radio', { name: /English/i }))
+    expect(
+      screen.getByPlaceholderText(
+        'e.g. There has been no water supply in our area for the last four days...',
+      ),
+    ).toBeInTheDocument()
 
     // Empty Step 1 validation
     await user.click(screen.getByRole('button', { name: /Continue/i }))
@@ -264,7 +280,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     renderCitizenIntake()
 
     await user.type(
-      screen.getByPlaceholderText(/आमच्या भागात/i),
+      screen.getByLabelText(/your complaint in your own words/i),
       'आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही.',
     )
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
@@ -323,7 +339,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     renderCitizenIntake()
 
     const complaintText = 'There has been no water supply in our area for four days.'
-    await user.type(screen.getByPlaceholderText(/आमच्या भागात/i), complaintText)
+    await user.type(screen.getByLabelText(/your complaint in your own words/i), complaintText)
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
 
     await waitFor(() => {
@@ -403,7 +419,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     renderCitizenIntake()
 
     await user.type(
-      screen.getByPlaceholderText(/आमच्या भागात/i),
+      screen.getByLabelText(/your complaint in your own words/i),
       'Confidential child protection concern reported in Vazirabad.',
     )
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
