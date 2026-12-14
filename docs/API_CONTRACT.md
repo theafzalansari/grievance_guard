@@ -54,6 +54,15 @@ Create and persist a new grievance in MongoDB with a unique human-readable `grie
 {
   "title": "Water pipeline leakage near Ward 4",
   "description": "Main supply pipe has been leaking continuously for 48 hours.",
+  "attachments": [
+    {
+      "id": "photo-1",
+      "filename": "water-pipe.jpg",
+      "mime_type": "image/jpeg",
+      "data_base64": "<base64-encoded image bytes>",
+      "size_bytes": 123456
+    }
+  ],
   "language": "English",
   "category": "Water Supply",
   "location": {
@@ -70,6 +79,11 @@ Create and persist a new grievance in MongoDB with a unique human-readable `grie
   "auto_resolution_allowed": false
 }
 ```
+
+- `attachments` is optional and defaults to `[]`. Each item must be a JPEG, PNG, or WebP image,
+  with valid base64 data representing at most 1,000,000 bytes. A grievance may include up to
+  three attachments. The same attachment metadata and base64 data are returned in grievance
+  create, list, and detail responses.
 
 - **Responses:**
   - `201 Created` — Returns `GrievanceResponse`.
