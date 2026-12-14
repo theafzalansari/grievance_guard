@@ -17,6 +17,7 @@ export interface IntakeLocalizedCopy {
   pageSubtitle: string
   privacyNotice: string
   languageLabel: string
+  naturalComplaintPlaceholder: string
   addPhotoLabel: string
   cameraLabel: string
   photosLabel: string
@@ -47,6 +48,7 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'गोपनीयता सूचना: कृपया अनावश्यक वैयक्तिक माहिती (फोन नंबर, आधार क्रमांक किंवा अचूक घरचा पत्ता) लिहिणे टाळा.',
     languageLabel: 'तक्रारीची भाषा निवडा',
+    naturalComplaintPlaceholder: 'उदा. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही...',
     addPhotoLabel: 'फोटो जोडा',
     cameraLabel: 'कॅमेरा',
     photosLabel: 'फोटो',
@@ -75,6 +77,7 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'गोपनीयता सूचना: कृपया अनावश्यक व्यक्तिगत जानकारी (फोन नंबर, आधार नंबर या सटीक घर का पता) लिखने से बचें।',
     languageLabel: 'शिकायत की भाषा चुनें',
+    naturalComplaintPlaceholder: 'उदा. हमारे इलाके में पिछले चार दिनों से पानी नहीं आ रहा है...',
     addPhotoLabel: 'फ़ोटो जोड़ें',
     cameraLabel: 'कैमरा',
     photosLabel: 'फ़ोटो',
@@ -103,6 +106,8 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'Privacy notice: Please avoid including unnecessary personal identifiers such as phone numbers, ID numbers, or exact home addresses.',
     languageLabel: 'Preferred complaint language',
+    naturalComplaintPlaceholder:
+      'e.g. There has been no water supply in our area for the last four days...',
     addPhotoLabel: 'Add Photo',
     cameraLabel: 'Camera',
     photosLabel: 'Photos',

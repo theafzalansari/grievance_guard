@@ -14,7 +14,15 @@ import {
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Container, Footer, Navbar, PhotoUploadInput } from '../components'
+import {
+  Button,
+  Card,
+  Container,
+  Footer,
+  Navbar,
+  PhotoUploadInput,
+  VoiceInputButton,
+} from '../components'
 import { INTAKE_COPY, LANGUAGE_OPTIONS } from '../data/intakeCopy'
 import { useReferenceData } from '../hooks/useReferenceData'
 import {
