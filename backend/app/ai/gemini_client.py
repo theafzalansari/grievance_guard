@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 from typing import Any
 
 from google import genai
@@ -12,8 +13,33 @@ from pydantic import ValidationError
 
 from app.ai.intake_prompts import INTAKE_SYSTEM_INSTRUCTION
 from app.ai.intake_schemas import GeminiExtractedPayload
+from app.ai.transcription_prompts import (
+    TRANSCRIPTION_SYSTEM_INSTRUCTION,
+    build_transcription_prompt,
+)
+from app.ai.transcription_schemas import GeminiTranscriptionPayload
+from app.models.grievance import GrievanceLanguage
 
 logger = logging.getLogger(__name__)
+
+_API_KEY_PATTERNS = (
+    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"),
+    re.compile(r"(?i)\b(?:x-goog-api-key|api[_-]?key|key)\s*[:=]\s*['\"]?[^,\s'\";]+"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*"),
+)
+
+
+def _sanitize_api_error_text(
+    error: genai_errors.APIError,
+    configured_api_key: str | None,
+) -> str:
+    parts = (error.status, error.message)
+    text = " ".join(part for part in parts if isinstance(part, str) and part)
+    if configured_api_key:
+        text = text.replace(configured_api_key, "[REDACTED]")
+    for pattern in _API_KEY_PATTERNS:
+        text = pattern.sub("[REDACTED]", text)
+    return " ".join(text.split())[:300]
 
 
 class GeminiClientError(RuntimeError):
@@ -149,4 +175,79 @@ class GeminiClient:
         except ValidationError as exc:
             raise GeminiMalformedResponseError(
                 "AI service response did not match the expected intake schema."
+            ) from exc
+
+    async def transcribe_audio(
+        self,
+        *,
+        audio_bytes: bytes,
+        mime_type: str,
+        language_hint: GrievanceLanguage | None,
+        timeout_seconds: float,
+        strict_script_retry: bool = False,
+    ) -> GeminiTranscriptionPayload:
+        """Transcribe in-memory audio with Gemini. Audio is never written to disk."""
+        client = self._get_client()
+        config = types.GenerateContentConfig(
+            system_instruction=TRANSCRIPTION_SYSTEM_INSTRUCTION,
+            temperature=0.0,
+            response_mime_type="application/json",
+            response_schema=GeminiTranscriptionPayload,
+            http_options=types.HttpOptions(timeout=max(1000, int(timeout_seconds * 1000))),
+        )
+        contents = [
+            types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+            build_transcription_prompt(
+                language_hint,
+                strict_script_retry=strict_script_retry,
+            ),
+        ]
+
+        try:
+            response = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._model,
+                    contents=contents,
+                    config=config,
+                ),
+                timeout=timeout_seconds + 2.0,
+            )
+        except TimeoutError as exc:
+            logger.warning("Gemini transcription timed out after %.1fs.", timeout_seconds)
+            raise GeminiTimeoutError(
+                "Voice transcription timed out. Please try again or type your complaint."
+            ) from exc
+        except genai_errors.APIError as exc:
+            status_code = getattr(exc, "code", None)
+            error_text = _sanitize_api_error_text(exc, self._api_key)
+            logger.warning(
+                "Gemini transcription API error (HTTP %s): %s",
+                status_code,
+                error_text,
+            )
+            if status_code in {401, 403}:
+                raise GeminiAuthError(
+                    "Voice transcription is unavailable. Please type your complaint."
+                ) from exc
+            if status_code == 429:
+                raise GeminiQuotaError(
+                    "Voice transcription is busy right now. Please type your complaint."
+                ) from exc
+            raise GeminiUnavailableError(
+                "Voice transcription is temporarily unavailable. Please type your complaint."
+            ) from exc
+        except Exception as exc:  # pragma: no cover - network/SDK defensive boundary
+            logger.warning("Unexpected Gemini transcription failure: %s", type(exc).__name__)
+            raise GeminiUnavailableError(
+                "Unable to reach the voice service. Please type your complaint."
+            ) from exc
+
+        raw_text = getattr(response, "text", None)
+        if not raw_text or not raw_text.strip():
+            raise GeminiMalformedResponseError("Voice service returned an empty response.")
+        try:
+            return GeminiTranscriptionPayload.model_validate(json.loads(raw_text))
+        except (json.JSONDecodeError, ValidationError) as exc:
+            raise GeminiMalformedResponseError(
+                "Voice service returned an unreadable response."
             ) from exc

@@ -28,6 +28,7 @@ import {
   type GrievanceLanguage,
 } from '../services/grievanceService'
 import type { CategoryReference } from '../services/referenceService'
+import { appendTranscript, type TranscribeResponse } from '../services/transcriptionService'
 
 type IntakeStep = 1 | 2 | 3
 
@@ -177,6 +178,15 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     } finally {
       setAnalyzing(false)
     }
+  }
+
+  const handleVoiceTranscript = (result: TranscribeResponse) => {
+    // Dictation only fills the editable draft; nothing is analyzed or submitted automatically.
+    setNaturalComplaint((prev) => appendTranscript(prev, result.transcript))
+    if (result.detected_language) {
+      setLanguage(result.detected_language)
+    }
+    setAiError(null)
   }
 
   const handleRejectAISuggestions = () => {
@@ -667,7 +677,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               setNaturalComplaint(e.target.value)
                               if (aiError) setAiError(null)
                             }}
-                            placeholder="e.g. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही..."
+                            placeholder={copy.naturalComplaintPlaceholder}
                             className="px-3.5 py-2.5 type-body-sm"
                             style={{
                               borderRadius: 'var(--radius-xs)',
@@ -678,6 +688,12 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             }}
                           />
                         </label>
+
+                        <VoiceInputButton
+                          language={language}
+                          disabled={analyzing}
+                          onTranscript={handleVoiceTranscript}
+                        />
 
                         <div className="flex flex-wrap items-center gap-3">
                           <Button
