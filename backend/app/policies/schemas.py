@@ -18,6 +18,7 @@ class PolicyEvaluationResult(BaseModel):
 
     policy_status: PolicyStatus
     requires_human_review: bool
+    requires_clarification: bool = False
     is_sensitive: bool
     identity_hiding_required: bool
     auto_resolution_allowed: bool
