@@ -50,9 +50,10 @@ async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   externalSignal?: AbortSignal,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   const handleExternalAbort = () => controller.abort()
   if (externalSignal) {
@@ -112,6 +113,33 @@ export async function apiPost<TResponse, TBody>(
       body: JSON.stringify(body),
     },
     signal,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(await parseErrorMessage(response), response.status)
+  }
+
+  return (await response.json()) as TResponse
+}
+
+/** POST a raw binary body (e.g. recorded audio). JSON `apiPost` behaviour is unchanged. */
+export async function apiPostBinary<TResponse>(
+  path: string,
+  body: Blob,
+  options: { contentType: string; timeoutMs?: number; signal?: AbortSignal },
+): Promise<TResponse> {
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': options.contentType,
+      },
+      body,
+    },
+    options.signal,
+    options.timeoutMs,
   )
 
   if (!response.ok) {

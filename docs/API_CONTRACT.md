@@ -108,3 +108,32 @@ Retrieve a single grievance by its `grievance_id`.
   - `200 OK` — Returns `GrievanceResponse`.
   - `404 Not Found` — Grievance does not exist.
   - `503 Service Unavailable` — MongoDB is disconnected.
+
+## AI Intake — Speech-to-Text
+
+### `POST /api/v1/ai/intake/transcribe`
+
+Transcribe a dictated complaint (Marathi, Hindi, or English) into **editable text**. This endpoint never creates a grievance, never calls the analyze endpoint, and never stores audio or transcripts. The citizen reviews and edits the transcript before any analysis or submission.
+
+- **Request:** raw body (not multipart) with `Content-Type: audio/wav` — 16-bit PCM WAV, mono or stereo, 8–48 kHz. The web client records with `MediaRecorder` and converts to 16 kHz mono WAV in the browser.
+- **Query Parameters:** `language` (optional): `Marathi | Hindi | English` — a hint; the dominant spoken language is reported in `detected_language`.
+- **Limits (env-configurable):** `STT_MAX_AUDIO_BYTES` (5 MB), `STT_MAX_DURATION_SECONDS` (90), `STT_MIN_DURATION_SECONDS` (0.5), `STT_TIMEOUT_SECONDS` (45).
+
+- **Response (`200 OK`):**
+
+```json
+{
+  "success": true,
+  "transcript": "आमच्या भागात पाणी येत नाही.",
+  "detected_language": "Marathi",
+  "duration_seconds": 4.2,
+  "requires_user_review": true
+}
+```
+
+- **Errors** (`detail` is a user-facing string):
+  - `400` — empty, corrupt, or unsupported WAV encoding.
+  - `413` — recording too large or too long.
+  - `415` — `Content-Type` is not WAV.
+  - `422` — silent/too-short audio, or no intelligible speech detected.
+  - `429` / `503` / `504` / `502` — Gemini quota / unavailable or unconfigured / timeout / malformed response (same mapping as `/analyze`). The UI falls back to manual typing.
