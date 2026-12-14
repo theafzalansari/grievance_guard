@@ -73,6 +73,15 @@ describe('Officer Dashboard & GrievancesPage Regressions', () => {
       grievance_id: 'GG-2026-000010',
       title: 'Water pipeline leak near market',
       description: 'Pipe leaking for three days near main market.',
+      attachments: [
+        {
+          id: 'photo-1',
+          filename: 'pipe-leak.jpg',
+          mime_type: 'image/jpeg',
+          data_base64: 'aGVsbG8=',
+          size_bytes: 5,
+        },
+      ],
       language: 'English',
       category_id: 'C003',
       category: 'Water Supply',
@@ -126,5 +135,6 @@ describe('Officer Dashboard & GrievancesPage Regressions', () => {
       expect(screen.getByText('Grievance Record · GG-2026-000010')).toBeInTheDocument()
     })
     expect(screen.getByText('Pipe leaking for three days near main market.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'pipe-leak.jpg' })).toBeInTheDocument()
   })
 })

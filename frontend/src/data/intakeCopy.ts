@@ -17,6 +17,16 @@ export interface IntakeLocalizedCopy {
   pageSubtitle: string
   privacyNotice: string
   languageLabel: string
+  addPhotoLabel: string
+  cameraLabel: string
+  photosLabel: string
+  processingPhotosLabel: string
+  removePhotoLabel: string
+  attachedPhotosLabel: string
+  invalidPhotoTypeError: string
+  tooManyPhotosError: string
+  photoTooLargeError: string
+  photoProcessingError: string
   titleLabel: string
   titlePlaceholder: string
   descriptionLabel: string
@@ -37,6 +47,16 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'गोपनीयता सूचना: कृपया अनावश्यक वैयक्तिक माहिती (फोन नंबर, आधार क्रमांक किंवा अचूक घरचा पत्ता) लिहिणे टाळा.',
     languageLabel: 'तक्रारीची भाषा निवडा',
+    addPhotoLabel: 'फोटो जोडा',
+    cameraLabel: 'कॅमेरा',
+    photosLabel: 'फोटो',
+    processingPhotosLabel: 'फोटो प्रक्रिया होत आहेत...',
+    removePhotoLabel: 'फोटो काढा',
+    attachedPhotosLabel: 'जोडलेले फोटो',
+    invalidPhotoTypeError: 'फक्त JPEG, PNG किंवा WebP फोटो जोडता येतात.',
+    tooManyPhotosError: 'जास्तीत जास्त ३ फोटो जोडता येतात.',
+    photoTooLargeError: 'प्रक्रियेनंतर फोटो १ MB पेक्षा मोठा आहे.',
+    photoProcessingError: 'फोटो प्रक्रिया करता आली नाही. पुन्हा प्रयत्न करा.',
     titleLabel: 'तक्रारीचा विषय (शीर्षक)',
     titlePlaceholder: 'उदा. प्रभाग ४ मधील पाणीपुरवठा पाईपलाईन गळती',
     descriptionLabel: 'तक्रारीचा सविस्तर तपशील',
@@ -55,6 +75,16 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'गोपनीयता सूचना: कृपया अनावश्यक व्यक्तिगत जानकारी (फोन नंबर, आधार नंबर या सटीक घर का पता) लिखने से बचें।',
     languageLabel: 'शिकायत की भाषा चुनें',
+    addPhotoLabel: 'फ़ोटो जोड़ें',
+    cameraLabel: 'कैमरा',
+    photosLabel: 'फ़ोटो',
+    processingPhotosLabel: 'फ़ोटो प्रोसेस हो रही हैं...',
+    removePhotoLabel: 'फ़ोटो हटाएँ',
+    attachedPhotosLabel: 'संलग्न फ़ोटो',
+    invalidPhotoTypeError: 'केवल JPEG, PNG या WebP फ़ोटो जोड़े जा सकते हैं।',
+    tooManyPhotosError: 'अधिकतम ३ फ़ोटो जोड़े जा सकते हैं।',
+    photoTooLargeError: 'प्रोसेस करने के बाद फ़ोटो 1 MB से बड़ी है।',
+    photoProcessingError: 'फ़ोटो प्रोसेस नहीं हो सकी। फिर से कोशिश करें।',
     titleLabel: 'शिकायत का विषय (शीर्षक)',
     titlePlaceholder: 'उदा. वार्ड 4 में पानी की पाइपलाइन में रिसाव',
     descriptionLabel: 'शिकायत का विस्तृत विवरण',
@@ -73,6 +103,16 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     privacyNotice:
       'Privacy notice: Please avoid including unnecessary personal identifiers such as phone numbers, ID numbers, or exact home addresses.',
     languageLabel: 'Preferred complaint language',
+    addPhotoLabel: 'Add Photo',
+    cameraLabel: 'Camera',
+    photosLabel: 'Photos',
+    processingPhotosLabel: 'Processing photos…',
+    removePhotoLabel: 'Remove photo',
+    attachedPhotosLabel: 'Attached photos',
+    invalidPhotoTypeError: 'Choose a JPEG, PNG, or WebP image.',
+    tooManyPhotosError: 'You can attach up to 3 photos.',
+    photoTooLargeError: 'The photo is still larger than 1 MB after compression.',
+    photoProcessingError: 'The photo could not be processed. Please try again.',
     titleLabel: 'Complaint title',
     titlePlaceholder: 'e.g. Water pipeline leakage near Ward 4 main road',
     descriptionLabel: 'Complaint description',

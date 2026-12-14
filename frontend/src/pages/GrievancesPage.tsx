@@ -473,6 +473,24 @@ export function GrievancesPage() {
                   {selectedDetail.description}
                 </dd>
               </div>
+              {selectedDetail.attachments && selectedDetail.attachments.length > 0 && (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                    Evidence Photos
+                  </dt>
+                  <dd className="m-0 mt-2 flex flex-wrap gap-2">
+                    {selectedDetail.attachments.map((attachment) => (
+                      <img
+                        key={attachment.id}
+                        src={`data:${attachment.mime_type};base64,${attachment.data_base64}`}
+                        alt={attachment.filename}
+                        loading="lazy"
+                        className="h-20 w-20 rounded border border-[var(--color-hairline)] object-cover"
+                      />
+                    ))}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
                   Category & Subcategory

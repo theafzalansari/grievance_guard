@@ -1,4 +1,7 @@
 import { apiGet, apiPost } from './apiClient'
+import type { GrievanceAttachment } from './imageAttachment'
+
+export type { GrievanceAttachment } from './imageAttachment'
 
 export type GrievanceLanguage = 'Marathi' | 'Hindi' | 'English'
 export type GrievanceStatus =
@@ -22,6 +25,7 @@ export interface Grievance {
   title: string
   description: string
   complaint_text?: string | null
+  attachments?: GrievanceAttachment[]
   language: GrievanceLanguage
   category_id?: string | null
   category: string
@@ -54,6 +58,7 @@ export interface GrievanceCreatePayload {
   title: string
   description: string
   complaint_text?: string | null
+  attachments?: GrievanceAttachment[]
   language: GrievanceLanguage
   category_id?: string | null
   category?: string | null

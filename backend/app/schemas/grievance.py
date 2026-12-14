@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.models.grievance import (
     GrievanceLanguage,
+    GrievanceAttachment,
     GrievancePriority,
     GrievanceSeverity,
     GrievanceStatus,
@@ -39,6 +40,7 @@ class GrievanceCreateRequest(BaseModel):
     title: str = Field(..., min_length=3, max_length=240)
     description: str = Field(..., min_length=10, max_length=5000)
     complaint_text: str | None = Field(default=None, min_length=10, max_length=5000)
+    attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
     language: GrievanceLanguage
     category_id: str | None = Field(default=None, max_length=32)
     category: str | None = Field(default=None, min_length=2, max_length=120)
@@ -137,6 +139,7 @@ class GrievanceResponse(BaseModel):
     title: str
     description: str
     complaint_text: str | None = None
+    attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
     language: GrievanceLanguage
     category_id: str | None = None
     category: str

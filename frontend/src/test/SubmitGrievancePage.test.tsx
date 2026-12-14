@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
 import * as aiIntakeService from '../services/aiIntakeService'
+import * as imageAttachmentService from '../services/imageAttachment'
 import * as grievanceService from '../services/grievanceService'
 import * as referenceService from '../services/referenceService'
 
@@ -124,6 +125,14 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
 
   it('resolves subcategories and department, validates location, preserves state on Back, and submits', async () => {
     const user = userEvent.setup()
+    const attachment: imageAttachmentService.GrievanceAttachment = {
+      id: 'photo-1',
+      filename: 'evidence.png',
+      mime_type: 'image/png',
+      data_base64: 'aGVsbG8=',
+      size_bytes: 5,
+    }
+    vi.spyOn(imageAttachmentService, 'createImageAttachment').mockResolvedValue(attachment)
     const createSpy = vi.spyOn(grievanceService, 'createGrievance').mockResolvedValue({
       grievance_id: 'GG-2026-000042',
       title: 'Water pipeline leakage near Ward 4',
@@ -157,6 +166,12 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
       screen.getByPlaceholderText(/समस्येचे स्वरूप/i),
       'Main pipeline has been leaking continuously for two days.',
     )
+    await user.click(screen.getByRole('button', { name: 'फोटो जोडा' }))
+    await user.click(screen.getByRole('menuitem', { name: 'फोटो' }))
+    fireEvent.change(screen.getByLabelText('फोटो'), {
+      target: { files: [new File(['image'], 'evidence.png', { type: 'image/png' })] },
+    })
+    expect(await screen.findByRole('img', { name: 'evidence.png' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Continue/i }))
 
     // Step 2: verify categories loaded and location validation works
@@ -190,6 +205,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
     expect(screen.getByRole('heading', { name: 'Review Your Submission' })).toBeInTheDocument()
     expect(screen.getByText('Water Supply — Pipeline leakage')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'evidence.png' })).toBeInTheDocument()
 
     // Confirm and submit
     await user.click(screen.getByRole('checkbox'))
@@ -200,7 +216,8 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     })
     expect(screen.getByText('GG-2026-000042')).toBeInTheDocument()
     expect(createSpy).toHaveBeenCalledTimes(1)
-  })
+    expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({ attachments: [attachment] }))
+  }, 30_000)
 
   it('prevents duplicate submissions and preserves form state on backend/network error', async () => {
     const user = userEvent.setup()
