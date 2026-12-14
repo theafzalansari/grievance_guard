@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     gemini_model: str = Field(default="gemini-2.5-flash")
     gemini_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
 
+    stt_max_audio_bytes: int = Field(default=5_000_000, ge=10_000, le=25_000_000)
+    stt_max_duration_seconds: float = Field(default=90.0, ge=5.0, le=300.0)
+    stt_min_duration_seconds: float = Field(default=0.5, ge=0.1, le=5.0)
+    stt_timeout_seconds: float = Field(default=45.0, ge=5.0, le=120.0)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""
