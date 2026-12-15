@@ -1,6 +1,7 @@
 """Comprehensive Phase 2 grievance CRUD, status lifecycle, and reference endpoint tests."""
 
 import asyncio
+import base64
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND_DIR) not in sys.path:
@@ -16,6 +18,8 @@ if str(BACKEND_DIR) not in sys.path:
 from app.database.client import get_database  # noqa: E402
 from app.database.grievance_repository import GrievanceRepository  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.grievance import GrievanceAttachment  # noqa: E402
+from app.schemas.grievance import GrievanceCreateRequest  # noqa: E402
 
 
 def _matches_query(doc: dict[str, Any], query: dict[str, Any]) -> bool:
@@ -222,6 +226,77 @@ def test_concurrent_grievance_id_generation() -> None:
     ids = asyncio.run(generate_batch())
     assert len(ids) == 15
     assert len(set(ids)) == 15
+
+
+def _sample_attachment(**overrides: Any) -> dict[str, Any]:
+    image = b"small test image"
+    attachment: dict[str, Any] = {
+        "id": "photo-1",
+        "filename": "water-pipe.png",
+        "mime_type": "image/png",
+        "data_base64": base64.b64encode(image).decode("ascii"),
+        "size_bytes": len(image),
+    }
+    attachment.update(overrides)
+    return attachment
+
+
+def test_grievance_attachment_validation_and_legacy_default() -> None:
+    payload = GrievanceCreateRequest.model_validate(_sample_payload())
+    assert payload.attachments == []
+
+    valid_attachment = GrievanceAttachment.model_validate(
+        _sample_attachment(filename=r"..\evidence.png")
+    )
+    assert valid_attachment.filename == "evidence.png"
+
+    invalid_payloads = [
+        _sample_payload(attachments=[_sample_attachment()] * 4),
+        _sample_payload(attachments=[_sample_attachment(mime_type="image/gif")]),
+        _sample_payload(attachments=[_sample_attachment(data_base64="not-base64")]),
+        _sample_payload(
+            attachments=[
+                _sample_attachment(
+                    data_base64=base64.b64encode(b"x" * 1_000_001).decode("ascii"),
+                    size_bytes=1_000_001,
+                )
+            ]
+        ),
+    ]
+    for invalid_payload in invalid_payloads:
+        try:
+            GrievanceCreateRequest.model_validate(invalid_payload)
+        except ValidationError:
+            continue
+        raise AssertionError("Invalid attachment payload was accepted.")
+
+
+def test_grievance_attachments_are_persisted_and_returned() -> None:
+    fake_db = InMemoryDatabase()
+    app.dependency_overrides[get_database] = lambda: fake_db
+    client = TestClient(app)
+    attachment = _sample_attachment()
+
+    try:
+        response = client.post(
+            "/api/v1/grievances",
+            json=_sample_payload(attachments=[attachment]),
+        )
+        assert response.status_code == 201
+        assert response.json()["attachments"] == [attachment]
+
+        stored = fake_db["grievances"]._docs[0]
+        assert stored["attachments"] == [attachment]
+
+        detail = client.get(f"/api/v1/grievances/{response.json()['grievance_id']}")
+        assert detail.status_code == 200
+        assert detail.json()["attachments"] == [attachment]
+
+        without_attachments = client.post("/api/v1/grievances", json=_sample_payload())
+        assert without_attachments.status_code == 201
+        assert without_attachments.json()["attachments"] == []
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_create_retrieve_search_filter_paginate_and_date_range() -> None:

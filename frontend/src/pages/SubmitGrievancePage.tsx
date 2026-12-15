@@ -14,7 +14,15 @@ import {
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Container, Footer, Navbar } from '../components'
+import {
+  Button,
+  Card,
+  Container,
+  Footer,
+  Navbar,
+  PhotoUploadInput,
+  VoiceInputButton,
+} from '../components'
 import { INTAKE_COPY, LANGUAGE_OPTIONS } from '../data/intakeCopy'
 import { useReferenceData } from '../hooks/useReferenceData'
 import {
@@ -24,9 +32,11 @@ import {
 import {
   createGrievance,
   type Grievance,
+  type GrievanceAttachment,
   type GrievanceLanguage,
 } from '../services/grievanceService'
 import type { CategoryReference } from '../services/referenceService'
+import { appendTranscript, type TranscribeResponse } from '../services/transcriptionService'
 
 type IntakeStep = 1 | 2 | 3
 
@@ -56,6 +66,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
   const [naturalComplaint, setNaturalComplaint] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [attachments, setAttachments] = useState<GrievanceAttachment[]>([])
   const [originalText, setOriginalText] = useState<string | null>(null)
   const [selectedCategoryName, setSelectedCategoryName] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
@@ -177,6 +188,15 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     }
   }
 
+  const handleVoiceTranscript = (result: TranscribeResponse) => {
+    // Dictation only fills the editable draft; nothing is analyzed or submitted automatically.
+    setNaturalComplaint((prev) => appendTranscript(prev, result.transcript))
+    if (result.detected_language) {
+      setLanguage(result.detected_language)
+    }
+    setAiError(null)
+  }
+
   const handleRejectAISuggestions = () => {
     const preserved = originalText ?? (naturalComplaint.trim() || description.trim())
     setAiAnalysis(null)
@@ -285,6 +305,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
         title: title.trim(),
         description: description.trim(),
         complaint_text: originalText ?? description.trim(),
+        ...(attachments.length > 0 ? { attachments } : {}),
         language,
         category_id: selectedCategoryRecord.category_id,
         category: selectedCategoryRecord.category,
@@ -664,7 +685,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               setNaturalComplaint(e.target.value)
                               if (aiError) setAiError(null)
                             }}
-                            placeholder="e.g. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही..."
+                            placeholder={copy.naturalComplaintPlaceholder}
                             className="px-3.5 py-2.5 type-body-sm"
                             style={{
                               borderRadius: 'var(--radius-xs)',
@@ -675,6 +696,12 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             }}
                           />
                         </label>
+
+                        <VoiceInputButton
+                          language={language}
+                          disabled={analyzing}
+                          onTranscript={handleVoiceTranscript}
+                        />
 
                         <div className="flex flex-wrap items-center gap-3">
                           <Button
@@ -851,44 +878,71 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                       </label>
 
                       {/* Editable Complaint Description */}
-                      <label className="flex flex-col gap-1.5">
+                      <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                          <label
+                            htmlFor="complaint-description"
+                            className="type-body-sm"
+                            style={{ color: 'var(--color-ink)', fontWeight: 600 }}
+                          >
                             {copy.descriptionLabel} *
-                          </span>
+                          </label>
                           <span className="type-body-xs" style={{ color: 'var(--color-faint)' }}>
                             {description.trim().length} / 5000
                           </span>
                         </div>
-                        <textarea
-                          rows={5}
-                          value={description}
-                          maxLength={5000}
-                          onChange={(e) => {
-                            setDescription(e.target.value)
-                            if (errors.description) {
-                              setErrors((prev) => ({ ...prev, description: undefined }))
-                            }
-                          }}
-                          placeholder={copy.descriptionPlaceholder}
-                          aria-invalid={Boolean(errors.description)}
-                          className="px-3.5 py-3 type-body-md"
+                        <div
+                          className={`rounded-[var(--radius-xs)] border focus-within:ring-2 focus-within:ring-[var(--color-primary)] ${
+                            errors.description
+                              ? 'border-[var(--color-primary)]'
+                              : 'border-[var(--color-hairline)]'
+                          }`}
                           style={{
-                            borderRadius: 'var(--radius-xs)',
-                            border: errors.description
-                              ? '1.5px solid var(--color-primary)'
-                              : '1px solid var(--color-hairline)',
                             backgroundColor: 'var(--color-canvas)',
-                            color: 'var(--color-ink)',
-                            resize: 'vertical',
                           }}
-                        />
+                        >
+                          <textarea
+                            id="complaint-description"
+                            rows={5}
+                            value={description}
+                            maxLength={5000}
+                            onChange={(e) => {
+                              setDescription(e.target.value)
+                              if (errors.description) {
+                                setErrors((prev) => ({ ...prev, description: undefined }))
+                              }
+                            }}
+                            placeholder={copy.descriptionPlaceholder}
+                            aria-invalid={Boolean(errors.description)}
+                            aria-describedby={errors.description ? 'description-error' : undefined}
+                            className="w-full border-0 bg-transparent px-3.5 py-3 type-body-md outline-none focus:outline-none focus:ring-0"
+                            style={{
+                              color: 'var(--color-ink)',
+                              resize: 'vertical',
+                            }}
+                          />
+                          <div
+                            className="border-t"
+                            style={{ borderColor: 'var(--color-hairline)' }}
+                          >
+                            <PhotoUploadInput
+                              attachments={attachments}
+                              language={language}
+                              onChange={setAttachments}
+                            />
+                          </div>
+                        </div>
                         {errors.description && (
-                          <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
+                          <span
+                            id="description-error"
+                            role="alert"
+                            className="type-body-xs"
+                            style={{ color: 'var(--color-primary)' }}
+                          >
                             {errors.description}
                           </span>
                         )}
-                      </label>
+                      </div>
 
                       <div className="flex justify-end pt-2">
                         <Button variant="primary" onClick={handleNextToStep2}>
@@ -1224,6 +1278,23 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             {description.trim()}
                           </dd>
                         </div>
+                        {attachments.length > 0 && (
+                          <div className="sm:col-span-2">
+                            <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                              Evidence Photos
+                            </dt>
+                            <dd className="m-0 mt-2 flex flex-wrap gap-2">
+                              {attachments.map((attachment) => (
+                                <img
+                                  key={attachment.id}
+                                  src={`data:${attachment.mime_type};base64,${attachment.data_base64}`}
+                                  alt={attachment.filename}
+                                  className="h-20 w-20 rounded border border-[var(--color-hairline)] object-cover"
+                                />
+                              ))}
+                            </dd>
+                          </div>
+                        )}
                         {originalText && originalText !== description.trim() && (
                           <div className="sm:col-span-2">
                             <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>

@@ -1,9 +1,12 @@
 """Grievance domain model definitions."""
 
+import base64
+import binascii
+import re
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 GrievanceLanguage = Literal["Marathi", "Hindi", "English"]
 GrievanceStatus = Literal[
@@ -17,6 +20,42 @@ GrievanceStatus = Literal[
 GrievanceUrgency = Literal["low", "medium", "high", "critical"]
 GrievanceSeverity = Literal["low", "medium", "high", "critical"]
 GrievancePriority = Literal["low", "medium", "high", "critical"]
+MAX_ATTACHMENT_BYTES = 1_000_000
+
+
+class GrievanceAttachment(BaseModel):
+    """Validated evidence image attached to a grievance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., min_length=1, max_length=128)
+    filename: str = Field(..., min_length=1, max_length=120)
+    mime_type: Literal["image/jpeg", "image/png", "image/webp"]
+    data_base64: str = Field(..., min_length=1, max_length=1_333_336)
+    size_bytes: int = Field(..., ge=1, le=MAX_ATTACHMENT_BYTES)
+
+    @field_validator("filename", mode="before")
+    @classmethod
+    def sanitize_filename(cls, value: object) -> str:
+        if not isinstance(value, str):
+            raise ValueError("Attachment filename must be text.")
+        name = value.replace("\\", "/").rsplit("/", 1)[-1]
+        name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip().strip(".")
+        if not name:
+            raise ValueError("Attachment filename must not be empty.")
+        return name[:120]
+
+    @model_validator(mode="after")
+    def validate_encoded_data(self) -> "GrievanceAttachment":
+        try:
+            decoded = base64.b64decode(self.data_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("Attachment data must be valid base64.") from exc
+        if len(decoded) > MAX_ATTACHMENT_BYTES:
+            raise ValueError("Attachment image must be at most 1,000,000 bytes.")
+        if len(decoded) != self.size_bytes:
+            raise ValueError("Attachment size_bytes must match the decoded image size.")
+        return self
 
 ALLOWED_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
     "submitted": frozenset({"triaged", "in_review", "escalated"}),
@@ -47,6 +86,7 @@ class GrievanceDocument(BaseModel):
     title: str
     description: str
     complaint_text: str | None = None
+    attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
     language: GrievanceLanguage
     category_id: str | None = None
     category: str
