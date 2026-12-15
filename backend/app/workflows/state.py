@@ -56,7 +56,11 @@ class GrievanceWorkflowResult(BaseModel):
     execution_trace: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
-    def to_intake_analyze_response(self) -> IntakeAnalyzeResponse:
+    def to_intake_analyze_response(
+        self,
+        *,
+        analysis_token: str | None = None,
+    ) -> IntakeAnalyzeResponse:
         """Convert a relevant or unclear workflow result into IntakeAnalyzeResponse."""
         if not self.success or self.relevance_status == "irrelevant":
             raise ValueError(
@@ -90,6 +94,8 @@ class GrievanceWorkflowResult(BaseModel):
             is_sensitive_category=self.is_sensitive_category,
             identity_hiding_required=self.identity_hiding_required,
             routing_decision=self.routing_decision,
+            recommended_status=self.recommended_status,
+            analysis_token=analysis_token,
             policy_evaluation=self.policy_evaluation,
         )
 

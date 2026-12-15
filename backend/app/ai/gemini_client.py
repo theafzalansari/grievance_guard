@@ -149,7 +149,13 @@ class GeminiClient:
                 raise GeminiUnavailableError(
                     "AI service is temporarily unavailable. Please continue manually."
                 ) from exc
-            logger.error("Gemini API error (HTTP %s).", status_code)
+            error_text = _sanitize_api_error_text(exc, self._api_key)
+            logger.error(
+                "Gemini API error (HTTP %s, model=%s): %s",
+                status_code,
+                self._model,
+                error_text,
+            )
             raise GeminiUnavailableError(
                 "AI service encountered an error. Please continue manually."
             ) from exc

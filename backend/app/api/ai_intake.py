@@ -21,6 +21,7 @@ from app.core.config import Settings, get_settings
 from app.database.client import get_database
 from app.database.reference_repository import ReferenceRepository
 from app.models.grievance import GrievanceLanguage
+from app.policies.analysis_token import create_analysis_token
 from app.rag.embeddings import GeminiEmbeddingService
 from app.rag.retriever import MongoPrecedentRetriever
 from app.workflows.runner import GrievanceWorkflowRunner
@@ -87,6 +88,7 @@ def get_intake_workflow_runner(
 async def analyze_citizen_intake(
     payload: IntakeAnalyzeRequest,
     runner: GrievanceWorkflowRunner = Depends(get_intake_workflow_runner),
+    settings: Settings = Depends(get_settings),
 ) -> IntakeAnalyzeResponse:
     """Extract structured grievance suggestions without creating any database record."""
     try:
@@ -123,7 +125,25 @@ async def analyze_citizen_intake(
             detail=result.explanation or "Please submit a valid civic grievance.",
         )
 
-    return result.to_intake_analyze_response()
+    token = create_analysis_token(
+        original_text=result.original_text,
+        category_id=result.extracted_fields.category_id,
+        department_id=result.extracted_fields.department_id,
+        recommended_status=result.recommended_status,
+        routing_decision=result.routing_decision,
+        requires_human_review=result.requires_human_review,
+        requires_clarification=result.requires_clarification,
+        is_sensitive=result.is_sensitive_category,
+        identity_hiding_required=result.identity_hiding_required,
+        auto_resolution_allowed=result.auto_resolution_allowed,
+        policy_status=(
+            result.policy_evaluation.policy_status
+            if result.policy_evaluation is not None
+            else "skipped"
+        ),
+        ttl_seconds=settings.analysis_token_ttl_seconds,
+    )
+    return result.to_intake_analyze_response(analysis_token=token)
 
 
 def get_transcription_service(

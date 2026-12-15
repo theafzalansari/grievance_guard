@@ -13,6 +13,7 @@ from app.models.grievance import (
     GrievancePriority,
     GrievanceStatus,
 )
+from app.policies.analysis_token import InvalidAnalysisTokenError
 from app.schemas.grievance import (
     GrievanceCreateRequest,
     GrievanceListResponse,
@@ -59,7 +60,7 @@ async def create_grievance(
     """Validate and persist a new grievance with a unique grievance_id."""
     try:
         return await service.create_grievance(payload)
-    except InvalidReferenceError as exc:
+    except (InvalidReferenceError, InvalidAnalysisTokenError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),

@@ -101,6 +101,8 @@ class GrievanceDocument(BaseModel):
     priority: GrievancePriority = "medium"
     affected_population: int | None = None
     status: GrievanceStatus = "submitted"
+    requires_human_review: bool = False
+    routing_decision: str | None = None
     is_sensitive: bool = False
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False

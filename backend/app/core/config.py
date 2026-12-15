@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     datasets_dir: str | None = Field(default=None)
 
     gemini_api_key: str | None = Field(default=None)
-    gemini_model: str = Field(default="gemini-2.5-flash")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite")
     gemini_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
 
     rag_enabled: bool = Field(default=True)
@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     langfuse_secret_key: str | None = Field(default=None)
     langfuse_host: str = Field(default="https://cloud.langfuse.com")
     langfuse_enabled: bool = Field(default=True)
+
+    analysis_token_secret: str | None = Field(default=None)
+    analysis_token_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
 
     stt_max_audio_bytes: int = Field(default=5_000_000, ge=10_000, le=25_000_000)
     stt_max_duration_seconds: float = Field(default=90.0, ge=5.0, le=300.0)

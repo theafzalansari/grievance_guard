@@ -455,4 +455,175 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     // Internal rule codes must not be exposed to citizens
     expect(policyPanel).not.toHaveTextContent('RULE_1_SENSITIVE_GRIEVANCE')
   })
+
+  it('forwards analysis_token on submit when category is unchanged and invalidates stale policy when category changes', async () => {
+    const user = userEvent.setup()
+
+    const analyzeMock = vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI')
+    analyzeMock.mockResolvedValueOnce({
+      success: true,
+      original_text: 'Water pipeline leaking near Ward 4 in Nanded.',
+      relevance_status: 'relevant',
+      detected_language: 'English',
+      summary: 'Water pipeline leak near Ward 4.',
+      extracted_fields: {
+        title: 'Water pipeline leak near Ward 4',
+        description: 'Water pipeline leaking near Ward 4 in Nanded.',
+        category_id: 'C003',
+        category: 'Water Supply',
+        subcategory: 'Pipeline leakage',
+        department_id: 'D002',
+        assigned_department: 'Water Supply Department',
+        location: { district: 'Nanded', taluka: 'Nanded', village_or_city: 'Ward 4' },
+      },
+      relevant_entities: [],
+      missing_information: [],
+      requires_clarification: false,
+      clarification_questions: [],
+      confidence: 'high',
+      explanation: 'Matched Water Supply.',
+      requires_human_review: false,
+      is_sensitive_category: false,
+      identity_hiding_required: false,
+      routing_decision: 'standard_department_routing',
+      recommended_status: 'triaged',
+      analysis_token: 'signed.token.c003',
+      policy_evaluation: {
+        policy_status: 'permitted_for_routing',
+        requires_human_review: false,
+        is_sensitive: false,
+        identity_hiding_required: false,
+        auto_resolution_allowed: true,
+        policy_reasons: ['Standard routing criteria met.'],
+        applied_rules: [],
+        review_priority: 'standard',
+        category_id: 'C003',
+      },
+    })
+
+    const createSpy = vi.spyOn(grievanceService, 'createGrievance').mockResolvedValue({
+      grievance_id: 'GG-2026-000099',
+      title: 'Water pipeline leak near Ward 4',
+      description: 'Water pipeline leaking near Ward 4 in Nanded.',
+      language: 'English',
+      category_id: 'C003',
+      category: 'Water Supply',
+      subcategory: 'Pipeline leakage',
+      department_id: 'D002',
+      assigned_department: 'Water Supply Department',
+      location: { district: 'Nanded', taluka: 'Nanded', village_or_city: 'Ward 4' },
+      urgency: 'medium',
+      severity: 'medium',
+      priority: 'medium',
+      affected_population: null,
+      status: 'triaged',
+      requires_human_review: false,
+      is_sensitive: false,
+      identity_hiding_required: false,
+      auto_resolution_allowed: true,
+      submission_date: '2026-12-16T00:00:00Z',
+      created_at: '2026-12-16T00:00:00Z',
+      updated_at: '2026-12-16T00:00:00Z',
+    })
+
+    // Case 1: Keep AI category C003 -> analysis_token is sent
+    const { unmount } = renderCitizenIntake()
+    await user.type(
+      screen.getByLabelText(/your complaint in your own words/i),
+      'Water pipeline leaking near Ward 4 in Nanded.',
+    )
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/AI Suggestion · Please Review/i)).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: /Continue/i }))
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /^Category/i })).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: /Submit Grievance/i }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Grievance Submitted' })).toBeInTheDocument()
+    })
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category_id: 'C003',
+        analysis_token: 'signed.token.c003',
+      }),
+    )
+    unmount()
+
+    // Case 2: Change category after analysis -> stale analysis_token is invalidated and omitted
+    createSpy.mockClear()
+    analyzeMock.mockResolvedValueOnce({
+      success: true,
+      original_text: 'Water pipeline leaking near Ward 4 in Nanded.',
+      relevance_status: 'relevant',
+      detected_language: 'English',
+      summary: 'Water pipeline leak near Ward 4.',
+      extracted_fields: {
+        title: 'Water pipeline leak near Ward 4',
+        description: 'Water pipeline leaking near Ward 4 in Nanded.',
+        category_id: 'C003',
+        category: 'Water Supply',
+        subcategory: 'Pipeline leakage',
+        department_id: 'D002',
+        assigned_department: 'Water Supply Department',
+        location: { district: 'Nanded', taluka: 'Nanded', village_or_city: 'Ward 4' },
+      },
+      relevant_entities: [],
+      missing_information: [],
+      requires_clarification: false,
+      clarification_questions: [],
+      confidence: 'high',
+      explanation: 'Matched Water Supply.',
+      requires_human_review: false,
+      is_sensitive_category: false,
+      identity_hiding_required: false,
+      routing_decision: 'standard_department_routing',
+      recommended_status: 'triaged',
+      analysis_token: 'signed.token.c003',
+      policy_evaluation: {
+        policy_status: 'permitted_for_routing',
+        requires_human_review: false,
+        is_sensitive: false,
+        identity_hiding_required: false,
+        auto_resolution_allowed: true,
+        policy_reasons: ['Stale C003 reason that must not appear'],
+        applied_rules: [],
+        review_priority: 'standard',
+        category_id: 'C003',
+      },
+    })
+
+    renderCitizenIntake()
+    await user.type(
+      screen.getByLabelText(/your complaint in your own words/i),
+      'Water pipeline leaking near Ward 4 in Nanded.',
+    )
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/AI Suggestion · Please Review/i)).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: /Continue/i }))
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /^Category/i })).toBeInTheDocument()
+    })
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /^Category/i }),
+      'Roads and Infrastructure',
+    )
+    await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
+    expect(screen.queryByText(/Stale C003 reason/i)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: /Submit Grievance/i }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Grievance Submitted' })).toBeInTheDocument()
+    })
+    const submittedPayload = createSpy.mock.calls[0][0]
+    expect(submittedPayload.category_id).toBe('C001')
+    expect(submittedPayload.analysis_token).toBeUndefined()
+  }, 30_000)
 })

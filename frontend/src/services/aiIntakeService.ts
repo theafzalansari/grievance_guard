@@ -1,5 +1,5 @@
 import { apiPost } from './apiClient'
-import type { GrievanceLanguage } from './grievanceService'
+import type { GrievanceLanguage, GrievanceStatus } from './grievanceService'
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low'
 export type PolicyStatus = 'permitted_for_routing' | 'requires_review' | 'blocked_missing_policy'
@@ -58,6 +58,8 @@ export interface IntakeAnalyzeResponse {
   is_sensitive_category: boolean
   identity_hiding_required: boolean
   routing_decision?: string | null
+  recommended_status?: GrievanceStatus | null
+  analysis_token?: string | null
   policy_evaluation?: PolicyEvaluationResult
 }
 
