@@ -57,30 +57,39 @@ class GrievanceWorkflowResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
     def to_intake_analyze_response(self) -> IntakeAnalyzeResponse:
-        """Convert a successful classified workflow result into IntakeAnalyzeResponse."""
-        if (
-            not self.success
-            or self.relevance_status != "relevant"
-            or self.detected_language is None
-            or self.policy_evaluation is None
-        ):
+        """Convert a relevant or unclear workflow result into IntakeAnalyzeResponse."""
+        if not self.success or self.relevance_status == "irrelevant":
             raise ValueError(
-                "Cannot convert a failed, irrelevant, or incomplete workflow result into IntakeAnalyzeResponse."
+                "Cannot convert a failed or irrelevant workflow result into IntakeAnalyzeResponse."
             )
+        if self.relevance_status == "relevant" and self.policy_evaluation is None:
+            raise ValueError(
+                "Cannot convert an incomplete relevant workflow result into IntakeAnalyzeResponse."
+            )
+
+        extracted = self.extracted_fields
+        if self.relevance_status == "unclear" and not extracted.description:
+            extracted = extracted.model_copy(
+                update={"description": self.original_text[:5000]}
+            )
+
         return IntakeAnalyzeResponse(
             success=True,
             original_text=self.original_text,
+            relevance_status=self.relevance_status,
             detected_language=self.detected_language,
-            summary=self.summary,
-            extracted_fields=self.extracted_fields,
+            summary=self.summary or self.explanation,
+            extracted_fields=extracted,
             relevant_entities=self.relevant_entities,
             missing_information=self.missing_information,
+            requires_clarification=self.requires_clarification,
             clarification_questions=self.clarification_questions,
             confidence=self.confidence,
             explanation=self.explanation,
             requires_human_review=self.requires_human_review,
             is_sensitive_category=self.is_sensitive_category,
             identity_hiding_required=self.identity_hiding_required,
+            routing_decision=self.routing_decision,
             policy_evaluation=self.policy_evaluation,
         )
 

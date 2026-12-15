@@ -14,12 +14,12 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.ai.gemini_client import GeminiClient  # noqa: E402
 from app.ai.intake_schemas import GeminiExtractedPayload  # noqa: E402
-from app.ai.intake_service import AIIntakeService  # noqa: E402
-from app.api.ai_intake import get_ai_intake_service  # noqa: E402
+from app.api.ai_intake import get_intake_workflow_runner  # noqa: E402
 from app.database.client import get_database  # noqa: E402
 from app.database.reference_repository import ReferenceRepository  # noqa: E402
 from app.main import app  # noqa: E402
 from app.policies.engine import DeterministicPolicyEngine  # noqa: E402
+from app.workflows.runner import GrievanceWorkflowRunner  # noqa: E402
 from test_ai_intake import RichInMemoryDatabase  # noqa: E402
 
 
@@ -201,7 +201,7 @@ def test_policy_engine_integration_with_gemini_intake_and_db_failure_fallback() 
     gemini_client = GeminiClient(api_key="AIzaFakeTestKey123", model="gemini-2.5-flash")
     with patch.object(gemini_client, "_get_client", return_value=fake_genai_client):
         app.dependency_overrides[get_database] = lambda: db
-        app.dependency_overrides[get_ai_intake_service] = lambda: AIIntakeService(
+        app.dependency_overrides[get_intake_workflow_runner] = lambda: GrievanceWorkflowRunner(
             gemini_client=gemini_client,
             reference_repository=ReferenceRepository(db),
         )
@@ -228,7 +228,7 @@ def test_policy_engine_integration_with_gemini_intake_and_db_failure_fallback() 
     failing_repo.list_categories = AsyncMock(side_effect=RuntimeError("MongoDB timeout"))
     with patch.object(gemini_client, "_get_client", return_value=fake_genai_client):
         app.dependency_overrides[get_database] = lambda: db
-        app.dependency_overrides[get_ai_intake_service] = lambda: AIIntakeService(
+        app.dependency_overrides[get_intake_workflow_runner] = lambda: GrievanceWorkflowRunner(
             gemini_client=gemini_client,
             reference_repository=failing_repo,
         )

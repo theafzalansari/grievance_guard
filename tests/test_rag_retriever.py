@@ -13,6 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.agents.contracts import RetrievedPrecedent  # noqa: E402
 from app.ai.gemini_client import GeminiAuthError, GeminiTimeoutError  # noqa: E402
 from app.database.client import DatabaseUnavailableError, db_manager  # noqa: E402
 from app.rag import retriever as retriever_module  # noqa: E402
@@ -178,14 +179,15 @@ def test_retrieve_sanitizes_query_builds_vector_search_pipeline_and_filters_unsa
 
     assert len(items) == 1
     item = items[0]
-    assert item["grievance_id"] is None
-    assert item["category_id"] == "C007"
-    assert item["department_id"] == "D003"
-    assert item["sensitive"] is False
-    assert item["identity_hiding"] is False
-    assert item["similarity_score"] == pytest.approx(0.91)
-    assert "GRV-00005" not in (item["resolution_text"] or "")
-    assert "test@demo.in" not in (item["resolution_text"] or "")
+    assert isinstance(item, RetrievedPrecedent)
+    assert item.grievance_id is None
+    assert item.category_id == "C007"
+    assert item.department_id == "D003"
+    assert item.sensitive is False
+    assert item.identity_hiding is False
+    assert item.similarity_score == pytest.approx(0.91)
+    assert "GRV-00005" not in (item.resolution_text or "")
+    assert "test@demo.in" not in (item.resolution_text or "")
 
 
 def test_retrieve_clamps_similarity_scores_and_rejects_empty_query() -> None:
@@ -210,7 +212,8 @@ def test_retrieve_clamps_similarity_scores_and_rejects_empty_query() -> None:
     )
 
     items = asyncio.run(retriever.retrieve(query_text="Damaged bus shelter", top_k=5))
-    assert items[0]["similarity_score"] == 1.0
+    assert isinstance(items[0], RetrievedPrecedent)
+    assert items[0].similarity_score == 1.0
 
     with pytest.raises(ValueError, match="empty"):
         asyncio.run(retriever.retrieve(query_text="   \n\t  "))

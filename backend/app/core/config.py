@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     gemini_model: str = Field(default="gemini-2.5-flash")
     gemini_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
 
+    rag_enabled: bool = Field(default=True)
+    rag_embedding_timeout_seconds: float = Field(default=6.0, ge=1.0, le=60.0)
+
+    langfuse_public_key: str | None = Field(default=None)
+    langfuse_secret_key: str | None = Field(default=None)
+    langfuse_host: str = Field(default="https://cloud.langfuse.com")
+    langfuse_enabled: bool = Field(default=True)
+
     stt_max_audio_bytes: int = Field(default=5_000_000, ge=10_000, le=25_000_000)
     stt_max_duration_seconds: float = Field(default=90.0, ge=5.0, le=300.0)
     stt_min_duration_seconds: float = Field(default=0.5, ge=0.1, le=5.0)

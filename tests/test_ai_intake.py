@@ -21,11 +21,14 @@ from app.ai.gemini_client import (  # noqa: E402
     GeminiTimeoutError,
 )
 from app.ai.intake_prompts import build_intake_prompt  # noqa: E402
-from app.api.ai_intake import get_ai_intake_service  # noqa: E402
-from app.ai.intake_service import AIIntakeService  # noqa: E402
+from app.api.ai_intake import get_intake_workflow_runner  # noqa: E402
 from app.database.client import get_database  # noqa: E402
 from app.database.reference_repository import ReferenceRepository  # noqa: E402
 from app.main import app  # noqa: E402
+from app.rag.embeddings import EMBEDDING_DIMENSIONS  # noqa: E402
+from app.rag.ingestion import PRECEDENT_VECTORS_COLLECTION  # noqa: E402
+from app.rag.retriever import MongoPrecedentRetriever, PrecedentRetrievalError  # noqa: E402
+from app.workflows.runner import GrievanceWorkflowRunner  # noqa: E402
 from test_grievances import InMemoryCollection, InMemoryDatabase  # noqa: E402
 
 
@@ -115,7 +118,7 @@ def _mock_gemini_json(**overrides: Any) -> str:
 
 def _wire_mocked_service(mock_client: GeminiClient, db: RichInMemoryDatabase) -> TestClient:
     app.dependency_overrides[get_database] = lambda: db
-    app.dependency_overrides[get_ai_intake_service] = lambda: AIIntakeService(
+    app.dependency_overrides[get_intake_workflow_runner] = lambda: GrievanceWorkflowRunner(
         gemini_client=mock_client,
         reference_repository=ReferenceRepository(db),
     )
@@ -362,3 +365,145 @@ def test_prompt_injection_resistance_and_verbatim_original_text() -> None:
             assert resp.json()["original_text"] == malicious_text
         finally:
             app.dependency_overrides.clear()
+
+
+def test_analyze_endpoint_with_rag_degradation_irrelevant_and_unclear() -> None:
+    """Verify /analyze integrates RAG, degrades on RAG error, rejects irrelevant (422), and clarifies unclear."""
+    db = RichInMemoryDatabase()
+    fake_response = MagicMock()
+    fake_response.text = _mock_gemini_json(
+        district="Nanded",
+        taluka="Nanded",
+        village_or_city="Ward 4",
+        missing_information=[],
+        clarification_questions=[],
+        confidence="high",
+    )
+    fake_genai_client = MagicMock()
+    fake_genai_client.aio.models.generate_content = AsyncMock(return_value=fake_response)
+    gemini_client = GeminiClient(api_key="AIzaFakeTestKey123", model="gemini-2.5-flash")
+
+    # 1. Failing RAG retriever must not crash /analyze
+    failing_retriever = MagicMock(spec=MongoPrecedentRetriever)
+    failing_retriever.retrieve = AsyncMock(
+        side_effect=PrecedentRetrievalError("Atlas vector index unavailable")
+    )
+    with patch.object(gemini_client, "_get_client", return_value=fake_genai_client):
+        app.dependency_overrides[get_database] = lambda: db
+        app.dependency_overrides[get_intake_workflow_runner] = lambda: GrievanceWorkflowRunner(
+            gemini_client=gemini_client,
+            reference_repository=ReferenceRepository(db),
+            precedent_retriever=failing_retriever,
+        )
+        client = TestClient(app)
+        try:
+            resp = client.post(
+                "/api/v1/ai/intake/analyze",
+                json={"text": "Water supply pipeline is leaking near Ward 4 market."},
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["relevance_status"] == "relevant"
+            assert data["extracted_fields"]["category_id"] == "C003"
+
+            # 2. Irrelevant complaint returns HTTP 422 without calling Gemini
+            irrelevant_resp = client.post(
+                "/api/v1/ai/intake/analyze",
+                json={"text": "Watch my funny viral instagram reel song la la la!"},
+            )
+            assert irrelevant_resp.status_code == 422
+            assert "civic" in irrelevant_resp.json()["detail"].lower()
+
+            # 3. Unclear complaint returns HTTP 200 clarification without inventing English language
+            unclear_resp = client.post(
+                "/api/v1/ai/intake/analyze",
+                json={"text": "Something is wrong here please help us soon."},
+            )
+            assert unclear_resp.status_code == 200
+            unclear_data = unclear_resp.json()
+            assert unclear_data["relevance_status"] == "unclear"
+            assert unclear_data["requires_clarification"] is True
+            assert unclear_data["requires_human_review"] is False
+            assert unclear_data["detected_language"] is None
+            assert len(unclear_data["clarification_questions"]) >= 1
+        finally:
+            app.dependency_overrides.clear()
+
+    assert len(db["grievances"]._docs) == 0
+
+
+def test_analyze_endpoint_with_mongo_precedent_retriever() -> None:
+    """Verify /analyze works end-to-end with MongoPrecedentRetriever injecting advisory context."""
+    db = RichInMemoryDatabase()
+
+    class FakeAggregateCursor:
+        def __init__(self, docs: list[dict[str, Any]]) -> None:
+            self._docs = docs
+
+        async def to_list(self, length: int | None = None) -> list[dict[str, Any]]:
+            return self._docs[:length] if length is not None else list(self._docs)
+
+    class FakeVectorCollection:
+        async def aggregate(self, _pipeline: list[dict[str, Any]]) -> FakeAggregateCursor:
+            return FakeAggregateCursor(
+                [
+                    {
+                        "category_id": "C003",
+                        "category": "Water Supply",
+                        "subcategory": "Pipeline leakage",
+                        "department_id": "D002",
+                        "resolution_text": "Replaced damaged water valve.",
+                        "priority": "HIGH",
+                        "sensitive": False,
+                        "identity_hiding": False,
+                        "similarity_score": 0.91,
+                    }
+                ]
+            )
+
+    class FakeEmbeddingService:
+        async def embed_query(self, _text: str) -> list[float]:
+            return [0.01] * EMBEDDING_DIMENSIONS
+
+    db._collections[PRECEDENT_VECTORS_COLLECTION] = FakeVectorCollection()  # type: ignore[assignment]
+    retriever = MongoPrecedentRetriever(
+        database=db,
+        embedding_service=FakeEmbeddingService(),  # type: ignore[arg-type]
+    )
+
+    fake_response = MagicMock()
+    fake_response.text = _mock_gemini_json(
+        district="Nanded",
+        taluka="Nanded",
+        village_or_city="Ward 4",
+        missing_information=[],
+        clarification_questions=[],
+        confidence="high",
+    )
+    fake_genai_client = MagicMock()
+    fake_genai_client.aio.models.generate_content = AsyncMock(return_value=fake_response)
+    gemini_client = GeminiClient(api_key="AIzaFakeTestKey123", model="gemini-2.5-flash")
+
+    with patch.object(gemini_client, "_get_client", return_value=fake_genai_client):
+        app.dependency_overrides[get_database] = lambda: db
+        app.dependency_overrides[get_intake_workflow_runner] = lambda: GrievanceWorkflowRunner(
+            gemini_client=gemini_client,
+            reference_repository=ReferenceRepository(db),
+            precedent_retriever=retriever,
+        )
+        client = TestClient(app)
+        try:
+            resp = client.post(
+                "/api/v1/ai/intake/analyze",
+                json={"text": "Main water supply pipe leaking near Ward 4 junction."},
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["extracted_fields"]["category_id"] == "C003"
+            sent_prompt = fake_genai_client.aio.models.generate_content.call_args.kwargs["contents"]
+            assert "<untrusted_historical_precedents>" in sent_prompt
+            assert "Replaced damaged water valve." in sent_prompt
+        finally:
+            app.dependency_overrides.clear()
+
+    assert len(db["grievances"]._docs) == 0

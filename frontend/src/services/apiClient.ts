@@ -101,6 +101,7 @@ export async function apiPost<TResponse, TBody>(
   path: string,
   body: TBody,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<TResponse> {
   const response = await fetchWithTimeout(
     `${API_BASE_URL}${path}`,
@@ -113,6 +114,7 @@ export async function apiPost<TResponse, TBody>(
       body: JSON.stringify(body),
     },
     signal,
+    timeoutMs,
   )
 
   if (!response.ok) {

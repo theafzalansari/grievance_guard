@@ -18,6 +18,7 @@ from app.agents.intake_normalizer import (
     load_category_catalog,
     validate_and_normalize_intake,
 )
+from app.agents.observability import observe_safe_step, update_safe_observation
 from app.agents.policy_guard import PolicyGuardAgent
 from app.agents.relevance_validator import (
     has_sensitivity_indicators,
@@ -197,47 +198,61 @@ class GrievanceWorkflowNodes:
             if "category_id" in cat and (cat.get("sensitive") or cat.get("identity_hiding"))
         }
 
-        try:
-            raw_items = (
-                await self._retriever.retrieve(
-                    query_text=query_text,
-                    language=language_hint,
-                    top_k=5,
+        with observe_safe_step(
+            name="rag_retrieve_precedents",
+            as_type="retriever",
+            metadata={"rag_enabled": True, "language_hint": language_hint},
+        ) as lf_client:
+            try:
+                raw_items = (
+                    await self._retriever.retrieve(
+                        query_text=query_text,
+                        language=language_hint,
+                        top_k=5,
+                    )
+                ) or []
+                raw_precedents = [
+                    item
+                    if isinstance(item, RetrievedPrecedent)
+                    else RetrievedPrecedent.model_validate(item)
+                    for item in raw_items
+                ]
+                safe_precedents = sanitize_precedents(
+                    raw_precedents,
+                    sensitive_category_ids=sensitive_cat_ids,
                 )
-            ) or []
-            raw_precedents = [
-                item
-                if isinstance(item, RetrievedPrecedent)
-                else RetrievedPrecedent.model_validate(item)
-                for item in raw_items
-            ]
-            safe_precedents = sanitize_precedents(
-                raw_precedents,
-                sensitive_category_ids=sensitive_cat_ids,
-            )
-            warnings: list[str] = []
-            if len(safe_precedents) < len(raw_precedents):
-                warnings.append(
-                    "Sensitive or identity-protected historical records were excluded from advisory context."
+                warnings: list[str] = []
+                if len(safe_precedents) < len(raw_precedents):
+                    warnings.append(
+                        "Sensitive or identity-protected historical records were excluded from advisory context."
+                    )
+                update_safe_observation(
+                    lf_client,
+                    metadata={"rag_status": "ok", "precedent_count": len(safe_precedents)},
                 )
-            return {
-                "rag_enabled": True,
-                "rag_status": "ok",
-                "rag_error": None,
-                "retrieved_precedents": safe_precedents,
-                "warnings": warnings,
-                "execution_trace": ["retrieve_precedents"],
-            }
-        except Exception as exc:
-            logger.warning("RAG precedent retrieval failed: %s", type(exc).__name__)
-            return {
-                "rag_enabled": True,
-                "rag_status": "error",
-                "rag_error": "Precedent retrieval temporarily unavailable.",
-                "retrieved_precedents": [],
-                "warnings": ["Historical precedent lookup was unavailable; continuing without RAG."],
-                "execution_trace": ["retrieve_precedents"],
-            }
+                return {
+                    "rag_enabled": True,
+                    "rag_status": "ok",
+                    "rag_error": None,
+                    "retrieved_precedents": safe_precedents,
+                    "warnings": warnings,
+                    "execution_trace": ["retrieve_precedents"],
+                }
+            except Exception as exc:
+                logger.warning("RAG precedent retrieval failed: %s", type(exc).__name__)
+                update_safe_observation(
+                    lf_client,
+                    metadata={"rag_status": "error", "error_type": type(exc).__name__},
+                    level="WARNING",
+                )
+                return {
+                    "rag_enabled": True,
+                    "rag_status": "error",
+                    "rag_error": "Precedent retrieval temporarily unavailable.",
+                    "retrieved_precedents": [],
+                    "warnings": ["Historical precedent lookup was unavailable; continuing without RAG."],
+                    "execution_trace": ["retrieve_precedents"],
+                }
 
     async def classify_grievance(self, state: GrievanceGraphState) -> dict[str, object]:
         """Classify grievance into GeminiExtractedPayload, preserving typed errors safely."""
@@ -246,39 +261,65 @@ class GrievanceWorkflowNodes:
         precedents: list[RetrievedPrecedent] = state.get("retrieved_precedents", [])
         language_hint = state.get("language_hint")
 
-        try:
-            ai_payload = await self._classifier.classify(
-                complaint_text=query_text,
-                language_hint=language_hint,
-                categories=categories,
-                precedents=precedents,
-            )
-            return {
-                "classification_status": "succeeded",
-                "classification_error": None,
-                "classification_error_type": None,
-                "classification_exception": None,
-                "ai_payload": ai_payload,
-                "detected_language": ai_payload.detected_language,
-                "confidence": ai_payload.confidence,
-                "missing_information": list(ai_payload.missing_information),
-                "execution_trace": ["classify_grievance"],
-            }
-        except GeminiClientError as exc:
-            safe_msg = _safe_citizen_error_message(exc)
-            logger.warning("Gemini classification failed (%s).", type(exc).__name__)
-            return {
-                "classification_status": "failed",
-                "classification_error": safe_msg,
-                "classification_error_type": type(exc).__name__,
-                "classification_exception": exc,
-                "ai_payload": None,
-                "detected_language": language_hint,
-                "confidence": "low",
-                "missing_information": [],
-                "warnings": [safe_msg],
-                "execution_trace": ["classify_grievance"],
-            }
+        with observe_safe_step(
+            name="gemini_classify_grievance",
+            as_type="generation",
+            metadata={
+                "language_hint": language_hint,
+                "precedent_count": len(precedents),
+            },
+        ) as lf_client:
+            try:
+                ai_payload = await self._classifier.classify(
+                    complaint_text=query_text,
+                    language_hint=language_hint,
+                    categories=categories,
+                    precedents=precedents,
+                )
+                update_safe_observation(
+                    lf_client,
+                    metadata={
+                        "classification_status": "succeeded",
+                        "detected_language": ai_payload.detected_language,
+                        "category_id": ai_payload.suggested_category_id,
+                        "department_id": ai_payload.suggested_department_id,
+                        "confidence": ai_payload.confidence,
+                    },
+                )
+                return {
+                    "classification_status": "succeeded",
+                    "classification_error": None,
+                    "classification_error_type": None,
+                    "classification_exception": None,
+                    "ai_payload": ai_payload,
+                    "detected_language": ai_payload.detected_language,
+                    "confidence": ai_payload.confidence,
+                    "missing_information": list(ai_payload.missing_information),
+                    "execution_trace": ["classify_grievance"],
+                }
+            except GeminiClientError as exc:
+                safe_msg = _safe_citizen_error_message(exc)
+                logger.warning("Gemini classification failed (%s).", type(exc).__name__)
+                update_safe_observation(
+                    lf_client,
+                    metadata={
+                        "classification_status": "failed",
+                        "error_type": type(exc).__name__,
+                    },
+                    level="ERROR",
+                )
+                return {
+                    "classification_status": "failed",
+                    "classification_error": safe_msg,
+                    "classification_error_type": type(exc).__name__,
+                    "classification_exception": exc,
+                    "ai_payload": None,
+                    "detected_language": language_hint,
+                    "confidence": "low",
+                    "missing_information": [],
+                    "warnings": [safe_msg],
+                    "execution_trace": ["classify_grievance"],
+                }
 
     async def identify_department(self, state: GrievanceGraphState) -> dict[str, object]:
         """Ground category and department strictly against MongoDB reference masters."""

@@ -944,3 +944,103 @@ def test_regression_rag_empty_dict_items_and_grievance_id_scrubbing() -> None:
     assert "[filtered]" in sent_prompt
     assert res_dict.rag_status == "ok"
     assert len(res_dict.retrieved_precedents) == 1
+
+
+def test_langfuse_observability_placeholder_noop_and_pii_filtering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Langfuse stays no-op for missing/placeholder keys, survives tracing errors, and strips PII."""
+    from app.agents import observability as obs
+    from app.core.config import get_settings
+
+    # 1. Missing or placeholder credentials produce a genuine no-op even when enabled
+    monkeypatch.setenv("LANGFUSE_ENABLED", "true")
+    for pub, sec in [
+        ("", ""),
+        ("your_langfuse_public_key_here", "your_langfuse_secret_key_here"),
+    ]:
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", pub)
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", sec)
+        get_settings.cache_clear()
+        obs._create_langfuse_client.cache_clear()
+        assert obs.get_langfuse_client() is None
+
+    # 2. Metadata sanitizer strips raw text, PII, summaries, and precedent text
+    sanitized = obs.sanitize_trace_metadata(
+        {
+            "channel": "api",
+            "category_id": "C003",
+            "raw_text": "SECRET COMPLAINT TEXT",
+            "phone": "9876543210",
+            "summary": "Sensitive summary",
+            "explanation": "Sensitive explanation",
+            "resolution_text": "Precedent detail",
+        }
+    )
+    assert sanitized == {"channel": "api", "category_id": "C003"}
+
+    # 3. Failing Langfuse client never breaks intake workflow
+    failing_lf = MagicMock()
+    failing_lf.start_as_current_observation.side_effect = RuntimeError("Langfuse unreachable")
+    failing_lf.update_current_span.side_effect = RuntimeError("Span update failed")
+
+    db = _build_test_db()
+    complaint = "Main water pipeline near Ward 4 is leaking; call 9876543210."
+    payload_json = _mock_gemini_json(
+        suggested_category_id="C003",
+        district="Nanded",
+        taluka="Nanded",
+        village_or_city="Ward 4",
+        missing_information=[],
+        clarification_questions=[],
+        confidence="high",
+    )
+    gemini_client, fake_genai = _mocked_gemini_client(payload_json)
+    runner = GrievanceWorkflowRunner(
+        gemini_client=gemini_client,
+        reference_repository=ReferenceRepository(db),
+    )
+
+    with (
+        patch.object(obs, "get_langfuse_client", return_value=failing_lf),
+        patch.object(gemini_client, "_get_client", return_value=fake_genai),
+    ):
+        res = asyncio.run(runner.run(text=complaint, language="English"))
+    assert res.success is True
+    assert res.extracted_fields.category_id == "C003"
+
+    # 4. Recording Langfuse client receives only structural metadata (zero complaint text or PII)
+    recorded_metadata: list[dict[str, Any]] = []
+
+    class RecordingCM:
+        def __enter__(self) -> MagicMock:
+            return MagicMock()
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+    recording_lf = MagicMock()
+
+    def _capture_start(**kwargs: Any) -> RecordingCM:
+        if kwargs.get("metadata"):
+            recorded_metadata.append(kwargs["metadata"])
+        return RecordingCM()
+
+    def _capture_update(**kwargs: Any) -> None:
+        if kwargs.get("metadata"):
+            recorded_metadata.append(kwargs["metadata"])
+
+    recording_lf.start_as_current_observation.side_effect = _capture_start
+    recording_lf.update_current_span.side_effect = _capture_update
+
+    with (
+        patch.object(obs, "get_langfuse_client", return_value=recording_lf),
+        patch.object(gemini_client, "_get_client", return_value=fake_genai),
+    ):
+        res_ok = asyncio.run(runner.run(text=complaint, language="English"))
+    assert res_ok.success is True
+    assert len(recorded_metadata) >= 2
+    serialized = str(recorded_metadata)
+    assert "9876543210" not in serialized
+    assert "Main water pipeline" not in serialized
+    assert "Ward 4" not in serialized

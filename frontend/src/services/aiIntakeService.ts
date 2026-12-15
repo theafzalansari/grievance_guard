@@ -39,20 +39,25 @@ export interface ExtractedGrievanceFields {
   location: ExtractedLocation
 }
 
+const AI_INTAKE_TIMEOUT_MS = 30000
+
 export interface IntakeAnalyzeResponse {
   success: boolean
   original_text: string
-  detected_language: GrievanceLanguage
+  relevance_status?: 'relevant' | 'irrelevant' | 'unclear'
+  detected_language: GrievanceLanguage | null
   summary: string
   extracted_fields: ExtractedGrievanceFields
   relevant_entities: string[]
   missing_information: string[]
+  requires_clarification?: boolean
   clarification_questions: string[]
   confidence: ConfidenceLevel
   explanation: string
   requires_human_review: boolean
   is_sensitive_category: boolean
   identity_hiding_required: boolean
+  routing_decision?: string | null
   policy_evaluation?: PolicyEvaluationResult
 }
 
@@ -64,5 +69,6 @@ export async function analyzeComplaintWithAI(
     '/api/v1/ai/intake/analyze',
     payload,
     signal,
+    AI_INTAKE_TIMEOUT_MS,
   )
 }
