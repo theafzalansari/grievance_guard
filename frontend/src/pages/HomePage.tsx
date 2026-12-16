@@ -9,20 +9,36 @@ import {
   RefreshCw,
   Settings,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, KpiCard } from '../components'
-import { PROJECT_ROADMAP, getPhaseLabel } from '../data/roadmap'
+import { PROJECT_ROADMAP } from '../data/roadmap'
 import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
+import { fetchAuditLogs, type AuditEvent } from '../services/auditService'
 
 export function HomePage() {
   const navigate = useNavigate()
   const systemStatus = useSystemStatus()
   const summary = useDashboardSummary()
+  const [recentEvents, setRecentEvents] = useState<AuditEvent[]>([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchAuditLogs({ page: 1, page_size: 4 }, controller.signal)
+      .then((res) => setRecentEvents(res.items))
+      .catch(() => {
+        if (!controller.signal.aborted) setRecentEvents([])
+      })
+    return () => controller.abort()
+  }, [])
 
   const handleRefreshAll = () => {
     systemStatus.refresh()
     summary.refresh()
+    fetchAuditLogs({ page: 1, page_size: 4 })
+      .then((res) => setRecentEvents(res.items))
+      .catch(() => {})
   }
 
   const connectionLabel =
@@ -328,29 +344,67 @@ export function HomePage() {
           className="xl:col-span-4 flex flex-col gap-6"
         >
           <Card surface="canvas">
-            <h2 id="activity-heading" className="type-heading-sm mb-2">
-              Operational Activity
-            </h2>
+            <div className="flex items-center justify-between mb-2">
+              <h2 id="activity-heading" className="type-heading-sm">
+                Operational Activity
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('/app/audit-logs')}
+                className="type-body-xs cursor-pointer"
+                style={{
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                  color: 'var(--color-primary)',
+                  fontWeight: 600,
+                }}
+              >
+                View All
+              </button>
+            </div>
             <p className="type-body-xs m-0 mb-4" style={{ color: 'var(--color-muted)' }}>
-              Audit-trail event stream
+              Recent audit-trail events
             </p>
 
-            <div
-              className="py-6 text-center"
-              style={{
-                backgroundColor: 'var(--color-surface)',
-                borderRadius: 'var(--radius-xs)',
-                padding: 'var(--space-lg)',
-              }}
-            >
-              <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                Audit trail planned
-              </p>
-              <p className="type-body-xs m-0 mt-1.5" style={{ color: 'var(--color-muted)' }}>
-                {getPhaseLabel(8)}. Persistent officer action and policy event logs will appear here
-                once audit storage is implemented.
-              </p>
-            </div>
+            {recentEvents.length === 0 ? (
+              <div
+                className="py-6 text-center"
+                style={{
+                  backgroundColor: 'var(--color-surface)',
+                  borderRadius: 'var(--radius-xs)',
+                  padding: 'var(--space-lg)',
+                }}
+              >
+                <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  No activity events yet
+                </p>
+                <p className="type-body-xs m-0 mt-1.5" style={{ color: 'var(--color-muted)' }}>
+                  Submissions, policy checks, SLA escalations, and clustering actions appear here.
+                </p>
+              </div>
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                {recentEvents.map((ev) => (
+                  <li
+                    key={ev.event_id}
+                    className="pb-2.5"
+                    style={{ borderBottom: '1px solid var(--color-hairline)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                        {ev.event_type}
+                      </span>
+                      <span className="type-body-xs" style={{ color: 'var(--color-faint)' }}>
+                        {new Date(ev.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                      {ev.entity_type} · {ev.entity_id} ({ev.actor_type})
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <Card>

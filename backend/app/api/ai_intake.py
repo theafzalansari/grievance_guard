@@ -18,8 +18,10 @@ from app.ai.intake_schemas import IntakeAnalyzeRequest, IntakeAnalyzeResponse
 from app.ai.transcription_schemas import TranscribeResponse
 from app.ai.transcription_service import TranscriptionInputError, TranscriptionService
 from app.core.config import Settings, get_settings
+from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
 from app.database.reference_repository import ReferenceRepository
+from app.services.audit_service import AuditService
 from app.models.grievance import GrievanceLanguage
 from app.policies.analysis_token import create_analysis_token
 from app.rag.embeddings import GeminiEmbeddingService
@@ -89,6 +91,7 @@ async def analyze_citizen_intake(
     payload: IntakeAnalyzeRequest,
     runner: GrievanceWorkflowRunner = Depends(get_intake_workflow_runner),
     settings: Settings = Depends(get_settings),
+    database: Any = Depends(get_database),
 ) -> IntakeAnalyzeResponse:
     """Extract structured grievance suggestions without creating any database record."""
     try:
@@ -143,6 +146,33 @@ async def analyze_citizen_intake(
         ),
         ttl_seconds=settings.analysis_token_ttl_seconds,
     )
+    audit_service = AuditService(AuditRepository(database))
+    await audit_service.record_event(
+        event_type="AI_INTAKE_ANALYZED",
+        actor_type="system",
+        entity_type="intake_analysis",
+        entity_id=result.extracted_fields.category_id or "UNCLASSIFIED",
+        metadata={
+            "detected_language": result.detected_language,
+            "confidence": result.confidence,
+            "rag_status": result.rag_status,
+            "precedent_count": len(result.retrieved_precedents),
+        },
+    )
+    if result.policy_evaluation is not None:
+        await audit_service.record_event(
+            event_type="POLICY_EVALUATION_COMPLETED",
+            actor_type="system",
+            entity_type="intake_analysis",
+            entity_id=result.extracted_fields.category_id or "UNCLASSIFIED",
+            metadata={
+                "policy_status": result.policy_evaluation.policy_status,
+                "requires_human_review": result.policy_evaluation.requires_human_review,
+                "is_sensitive": result.policy_evaluation.is_sensitive,
+                "applied_rules": result.policy_evaluation.applied_rules,
+            },
+        )
+
     return result.to_intake_analyze_response(analysis_token=token)
 
 

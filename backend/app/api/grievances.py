@@ -5,9 +5,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.api.clusters import get_cluster_service
+from app.core.config import Settings, get_settings
+from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
+from app.services.audit_service import AuditService
 from app.models.grievance import (
     GrievanceLanguage,
     GrievancePriority,
@@ -31,11 +35,18 @@ from app.services.grievance_service import (
 router = APIRouter(prefix="/grievances", tags=["grievances"])
 
 
-def get_grievance_service(database: Any = Depends(get_database)) -> GrievanceService:
-    """Provide a GrievanceService wired to operational and reference repositories."""
+def get_grievance_service(
+    database: Any = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+) -> GrievanceService:
+    """Provide a GrievanceService wired to operational, reference, audit, and cluster services."""
+    audit_service = AuditService(AuditRepository(database))
+    cluster_service = get_cluster_service(database=database, settings=settings)
     return GrievanceService(
         repository=GrievanceRepository(database),
         reference_repository=ReferenceRepository(database),
+        audit_service=audit_service,
+        cluster_service=cluster_service,
     )
 
 

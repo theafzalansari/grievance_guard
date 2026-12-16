@@ -1,64 +1,391 @@
-import { Clock, RefreshCw } from 'lucide-react'
-import { Button, Card } from '../components'
-import { getPhaseLabel } from '../data/roadmap'
-import { useDashboardSummary } from '../hooks/useDashboardSummary'
-import { useReferenceData } from '../hooks/useReferenceData'
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  RefreshCw,
+} from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Button, Card, KpiCard } from '../components'
+import {
+  fetchSlaEscalations,
+  fetchSlaGrievances,
+  fetchSlaSummary,
+  type SlaEscalationListResponse,
+  type SlaFilters,
+  type SlaGrievanceListResponse,
+  type SlaStatus,
+  type SlaSummary,
+} from '../services/slaService'
+
+const SLA_STATUSES: readonly (SlaStatus | '')[] = [
+  '',
+  'ON_TRACK',
+  'AT_RISK',
+  'BREACHED',
+  'RESOLVED',
+]
+const PRIORITIES = ['', 'low', 'medium', 'high', 'critical'] as const
 
 export function SlaMonitoringPage() {
-  const referenceData = useReferenceData()
-  const summary = useDashboardSummary()
+  const [filters, setFilters] = useState<SlaFilters>({ page: 1, page_size: 10 })
+  const [summary, setSummary] = useState<SlaSummary | null>(null)
+  const [grievances, setGrievances] = useState<SlaGrievanceListResponse | null>(null)
+  const [escalations, setEscalations] = useState<SlaEscalationListResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [refreshTick, setRefreshTick] = useState(0)
 
-  const handleRefresh = () => {
-    referenceData.refresh()
-    summary.refresh()
+  const refresh = useCallback(() => {
+    setRefreshTick((t) => t + 1)
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError(null)
+
+    Promise.all([
+      fetchSlaSummary(controller.signal),
+      fetchSlaGrievances(filters, controller.signal),
+      fetchSlaEscalations(1, 10, controller.signal),
+    ])
+      .then(([sumRes, grvRes, escRes]) => {
+        setSummary(sumRes)
+        setGrievances(grvRes)
+        setEscalations(escRes)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : 'Unable to load SLA monitoring data')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [filters, refreshTick])
+
+  const updateFilter = (patch: Partial<SlaFilters>) => {
+    setFilters((prev) => ({ ...prev, ...patch, page: patch.page ?? 1 }))
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <Card>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <Clock size={18} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-              <h2 className="type-heading-sm">Category SLA Reference & Basic Elapsed Check</h2>
+      {/* KPI Summary */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="type-heading-sm">SLA Intelligence & Escalations</h2>
+          <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+            Deadlines calculated from authoritative <code>grievance_categories.sla_days</code>
+          </p>
+        </div>
+        <Button variant="secondary" onClick={refresh}>
+          <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
+          Refresh
+        </Button>
+      </div>
+
+      {error && (
+        <Card>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <AlertCircle size={18} strokeWidth={1.75} style={{ color: 'var(--color-primary)' }} />
+              <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
+                {error}
+              </p>
             </div>
-            <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-              Displays configured <code>sla_days</code> from <code>grievance_categories</code> and
-              current open grievances meeting elapsed SLA days (
-              <strong>{summary.state === 'ready' ? summary.data.sla_at_risk : '—'}</strong>).
-              Predictive SLA risk intelligence and automated breach alerts are planned for{' '}
-              {getPhaseLabel(8)}.
-            </p>
+            <Button variant="secondary" onClick={refresh}>
+              Retry
+            </Button>
           </div>
-          <Button variant="secondary" onClick={handleRefresh}>
-            <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
-            Refresh
-          </Button>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <KpiCard
+          label="Active Grievances"
+          value={loading ? '…' : summary ? String(summary.total_active) : '—'}
+          caption="Open SLA queue"
+          delta="Live"
+          icon={Clock}
+        />
+        <KpiCard
+          label="On Track"
+          value={loading ? '…' : summary ? String(summary.on_track) : '—'}
+          caption="Within threshold"
+          delta="Healthy"
+          icon={CheckCircle2}
+        />
+        <KpiCard
+          label="At Risk"
+          value={loading ? '…' : summary ? String(summary.at_risk) : '—'}
+          caption="Approaching deadline"
+          delta="Escalated"
+          icon={AlertCircle}
+        />
+        <KpiCard
+          label="Breached"
+          value={loading ? '…' : summary ? String(summary.breached) : '—'}
+          caption="Past due date"
+          delta="Overdue"
+          icon={AlertCircle}
+        />
+        <KpiCard
+          label="Resolved"
+          value={loading ? '…' : summary ? String(summary.resolved) : '—'}
+          caption="Closed / resolved"
+          delta="Complete"
+          icon={CheckCircle2}
+        />
+        <KpiCard
+          label="Compliance"
+          value={loading ? '…' : summary ? `${summary.compliance_percentage}%` : '—'}
+          caption="On-track + resolved"
+          delta="Rate"
+          icon={CheckCircle2}
+        />
+      </div>
+
+      {/* Filters */}
+      <Card>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+              SLA Status
+            </span>
+            <select
+              value={filters.sla_status ?? ''}
+              onChange={(e) => updateFilter({ sla_status: e.target.value as SlaStatus | '' })}
+              className="px-3 type-body-sm"
+              style={{
+                minHeight: 'var(--target-min-height)',
+                borderRadius: 'var(--radius-xs)',
+                border: '1px solid var(--color-hairline)',
+                backgroundColor: 'var(--color-canvas)',
+                color: 'var(--color-ink)',
+              }}
+            >
+              {SLA_STATUSES.map((st) => (
+                <option key={st || 'all'} value={st}>
+                  {st || 'All SLA Statuses'}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+              Department ID
+            </span>
+            <input
+              type="text"
+              placeholder="e.g. D002"
+              value={filters.department_id ?? ''}
+              onChange={(e) => updateFilter({ department_id: e.target.value })}
+              className="px-3 type-body-sm"
+              style={{
+                minHeight: 'var(--target-min-height)',
+                borderRadius: 'var(--radius-xs)',
+                border: '1px solid var(--color-hairline)',
+                backgroundColor: 'var(--color-canvas)',
+                color: 'var(--color-ink)',
+              }}
+            />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+              Priority
+            </span>
+            <select
+              value={filters.priority ?? ''}
+              onChange={(e) => updateFilter({ priority: e.target.value })}
+              className="px-3 type-body-sm"
+              style={{
+                minHeight: 'var(--target-min-height)',
+                borderRadius: 'var(--radius-xs)',
+                border: '1px solid var(--color-hairline)',
+                backgroundColor: 'var(--color-canvas)',
+                color: 'var(--color-ink)',
+              }}
+            >
+              {PRIORITIES.map((p) => (
+                <option key={p || 'all'} value={p}>
+                  {p ? p.toUpperCase() : 'All Priorities'}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </Card>
 
+      {/* SLA Grievances Table */}
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
-        <div className="px-6 py-4" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-          <h3 className="type-heading-sm">Configured Category SLA Targets</h3>
+        <div
+          className="flex items-center justify-between px-6 py-4"
+          style={{ borderBottom: '1px solid var(--color-hairline)' }}
+        >
+          <h3 className="type-heading-sm">Grievance Deadlines</h3>
+          {grievances && (
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+              {grievances.total} {grievances.total === 1 ? 'record' : 'records'}
+            </span>
+          )}
         </div>
 
-        {referenceData.state === 'loading' && (
-          <div className="px-6 py-8">
+        {loading && (
+          <div className="px-6 py-10 text-center">
             <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              Loading category SLA configurations…
+              Evaluating SLA deadlines…
             </p>
           </div>
         )}
 
-        {referenceData.state === 'error' && (
-          <div className="px-6 py-8">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>
-              {referenceData.error}
+        {!loading && grievances && grievances.items.length === 0 && (
+          <div className="px-6 py-10 text-center">
+            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
+              No grievances match the selected SLA filters.
             </p>
           </div>
         )}
 
-        {referenceData.state === 'ready' && (
+        {!loading && grievances && grievances.items.length > 0 && (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr
+                    style={{
+                      backgroundColor: 'var(--color-surface)',
+                      borderBottom: '1px solid var(--color-hairline)',
+                    }}
+                  >
+                    <th className="type-body-xs px-6 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      Grievance ID
+                    </th>
+                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      Title & Department
+                    </th>
+                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      Due Date
+                    </th>
+                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      Remaining / Overdue
+                    </th>
+                    <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      SLA Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {grievances.items.map((item) => (
+                    <tr key={item.grievance_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+                      <td className="px-6 py-3.5 whitespace-nowrap">
+                        <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                          {item.grievance_id}
+                        </p>
+                        <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+                          {item.sla_days ? `${item.sla_days}d target` : 'No SLA policy'}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="type-body-sm m-0" style={{ color: 'var(--color-body)', fontWeight: 500 }}>
+                          {item.title}
+                        </p>
+                        <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+                          {item.assigned_department || 'Unassigned'} · {item.priority.toUpperCase()}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5 type-body-xs whitespace-nowrap" style={{ color: 'var(--color-body)' }}>
+                        {item.due_date ? new Date(item.due_date).toLocaleString() : '—'}
+                      </td>
+                      <td className="px-4 py-3.5 type-body-xs whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                        {item.sla_status === 'RESOLVED'
+                          ? 'Resolved'
+                          : item.sla_status === 'BREACHED'
+                            ? `${item.overdue_hours}h overdue`
+                            : `${item.remaining_hours}h remaining`}
+                      </td>
+                      <td className="px-6 py-3.5 text-right whitespace-nowrap">
+                        <span
+                          className="inline-block type-body-xs px-2.5 py-1"
+                          style={{
+                            borderRadius: 'var(--radius-full)',
+                            backgroundColor: 'var(--color-surface)',
+                            border: '1px solid var(--color-hairline)',
+                            color:
+                              item.sla_status === 'BREACHED' || item.sla_status === 'AT_RISK'
+                                ? 'var(--color-primary)'
+                                : 'var(--color-ink)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {item.sla_status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {grievances.total_pages > 1 && (
+              <div
+                className="flex items-center justify-between px-6 py-3"
+                style={{ backgroundColor: 'var(--color-surface)' }}
+              >
+                <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Page {grievances.page} of {grievances.total_pages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    disabled={grievances.page <= 1}
+                    onClick={() => updateFilter({ page: grievances.page - 1 })}
+                  >
+                    <ChevronLeft size={15} strokeWidth={1.75} aria-hidden="true" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={grievances.page >= grievances.total_pages}
+                    onClick={() => updateFilter({ page: grievances.page + 1 })}
+                  >
+                    Next
+                    <ChevronRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      {/* Escalation History */}
+      <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
+        <div
+          className="flex items-center justify-between px-6 py-4"
+          style={{ borderBottom: '1px solid var(--color-hairline)' }}
+        >
+          <h3 className="type-heading-sm">Recorded Escalation Events</h3>
+          {escalations && (
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+              {escalations.total} events
+            </span>
+          )}
+        </div>
+
+        {!loading && escalations && escalations.items.length === 0 && (
+          <div className="px-6 py-8 text-center">
+            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
+              No SLA escalations recorded yet.
+            </p>
+          </div>
+        )}
+
+        {!loading && escalations && escalations.items.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -69,44 +396,33 @@ export function SlaMonitoringPage() {
                   }}
                 >
                   <th className="type-body-xs px-6 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Category ID
+                    Escalation ID
                   </th>
                   <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Category & Subcategory
+                    Grievance
                   </th>
                   <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Department
-                  </th>
-                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Default Priority
+                    Level
                   </th>
                   <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    SLA Target
+                    Recorded At
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {referenceData.categories.map((cat) => (
-                  <tr key={cat.category_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+                {escalations.items.map((esc) => (
+                  <tr key={esc.escalation_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
                     <td className="px-6 py-3 type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {cat.category_id}
+                      {esc.escalation_id}
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="type-body-sm m-0" style={{ color: 'var(--color-body)', fontWeight: 500 }}>
-                        {cat.category}
-                      </p>
-                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-                        {cat.subcategory}
-                      </p>
+                    <td className="px-4 py-3 type-body-sm" style={{ color: 'var(--color-body)' }}>
+                      {esc.grievance_id}
                     </td>
-                    <td className="px-4 py-3 type-body-sm" style={{ color: 'var(--color-muted)' }}>
-                      {cat.responsible_department}
+                    <td className="px-4 py-3 type-body-xs" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                      {esc.escalation_level}
                     </td>
-                    <td className="px-4 py-3 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {cat.default_priority}
-                    </td>
-                    <td className="px-6 py-3 text-right type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {cat.sla_days} {cat.sla_days === 1 ? 'day' : 'days'}
+                    <td className="px-6 py-3 text-right type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                      {new Date(esc.created_at).toLocaleString()}
                     </td>
                   </tr>
                 ))}

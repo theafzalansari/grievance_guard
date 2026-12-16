@@ -150,3 +150,28 @@ export async function apiPostBinary<TResponse>(
 
   return (await response.json()) as TResponse
 }
+
+export async function apiPatch<TResponse, TBody>(
+  path: string,
+  body: TBody,
+  signal?: AbortSignal,
+): Promise<TResponse> {
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: 'PATCH',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    },
+    signal,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(await parseErrorMessage(response), response.status)
+  }
+
+  return (await response.json()) as TResponse
+}

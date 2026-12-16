@@ -12,6 +12,7 @@ from app.models.grievance import (
     GrievanceStatus,
     GrievanceUrgency,
 )
+from app.schemas.cluster import DuplicateCandidate
 
 
 class LocationSchema(BaseModel):
@@ -164,6 +165,7 @@ class GrievanceResponse(BaseModel):
     submission_date: datetime
     created_at: datetime
     updated_at: datetime
+    potential_duplicates: list[DuplicateCandidate] = Field(default_factory=list)
 
 
 class GrievanceListResponse(BaseModel):

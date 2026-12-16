@@ -1,8 +1,11 @@
 """Business logic service for grievance CRUD and controlled status lifecycle."""
 
+from __future__ import annotations
+
+import logging
 import math
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
@@ -20,6 +23,12 @@ from app.schemas.grievance import (
     GrievanceUpdateRequest,
     LocationSchema,
 )
+
+if TYPE_CHECKING:
+    from app.services.audit_service import AuditService
+    from app.services.cluster_service import ClusterService
+
+logger = logging.getLogger(__name__)
 
 
 class GrievanceNotFoundError(LookupError):
@@ -73,6 +82,7 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         submission_date=submission_date,
         created_at=created_at,
         updated_at=doc["updated_at"],
+        potential_duplicates=doc.get("potential_duplicates", []),
     )
 
 
@@ -83,9 +93,13 @@ class GrievanceService:
         self,
         repository: GrievanceRepository,
         reference_repository: ReferenceRepository | None = None,
+        audit_service: AuditService | None = None,
+        cluster_service: ClusterService | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
+        self._audit = audit_service
+        self._cluster = cluster_service
 
     async def _resolve_category_reference(
         self,
@@ -342,7 +356,45 @@ class GrievanceService:
         )
 
         persisted = await self._repository.create(document.model_dump())
-        return _to_grievance_response(persisted)
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="GRIEVANCE_SUBMITTED",
+                actor_type="citizen",
+                entity_type="grievance",
+                entity_id=grievance_id,
+                metadata={
+                    "category_id": resolved_cat_id,
+                    "department_id": resolved_dept_id,
+                    "language": payload.language,
+                    "status": initial_status,
+                    "is_sensitive": is_sensitive,
+                },
+            )
+            if resolved_dept_id or resolved_dept_name:
+                await self._audit.record_event(
+                    event_type="DEPARTMENT_ROUTING_PERFORMED",
+                    actor_type="system",
+                    entity_type="grievance",
+                    entity_id=grievance_id,
+                    metadata={
+                        "department_id": resolved_dept_id,
+                        "assigned_department": resolved_dept_name,
+                        "routing_decision": routing_decision,
+                    },
+                )
+
+        advisory_duplicates = []
+        if self._cluster is not None:
+            try:
+                advisory_duplicates = await self._cluster.detect_advisory_duplicates(persisted)
+            except Exception as exc:
+                logger.debug("Advisory duplicate check skipped (%s).", type(exc).__name__)
+
+        response = _to_grievance_response(persisted)
+        if advisory_duplicates:
+            response = response.model_copy(update={"potential_duplicates": advisory_duplicates})
+        return response
 
     async def get_grievance(self, grievance_id: str) -> GrievanceResponse:
         """Retrieve a single grievance by grievance_id or raise GrievanceNotFoundError."""
@@ -447,6 +499,15 @@ class GrievanceService:
         updated = await self._repository.update_fields(grievance_id, updates)
         if updated is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="GRIEVANCE_UPDATED",
+                actor_type="officer",
+                entity_type="grievance",
+                entity_id=grievance_id,
+                metadata={"updated_fields": [k for k in updates.keys() if k != "updated_at"]},
+            )
         return _to_grievance_response(updated)
 
     async def update_grievance_status(
@@ -477,4 +538,16 @@ class GrievanceService:
         )
         if updated is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="GRIEVANCE_STATUS_CHANGED",
+                actor_type="officer",
+                entity_type="grievance",
+                entity_id=grievance_id,
+                metadata={
+                    "from_status": current_status,
+                    "to_status": target_status,
+                },
+            )
         return _to_grievance_response(updated)

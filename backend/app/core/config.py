@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     stt_min_duration_seconds: float = Field(default=0.5, ge=0.1, le=5.0)
     stt_timeout_seconds: float = Field(default=45.0, ge=5.0, le=120.0)
 
+    # Phase 8: SLA Intelligence, Duplicate Detection & Incident Clustering
+    sla_at_risk_ratio: float = Field(default=0.75, ge=0.1, le=0.99)
+    sla_at_risk_hours_threshold: float = Field(default=24.0, ge=1.0, le=168.0)
+    cluster_similarity_threshold: float = Field(default=0.78, ge=0.3, le=0.99)
+    duplicate_similarity_threshold: float = Field(default=0.82, ge=0.3, le=0.99)
+    cluster_time_window_days: int = Field(default=30, ge=1, le=365)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

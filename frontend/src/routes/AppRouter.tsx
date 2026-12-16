@@ -1,13 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { MainLayout } from '../layouts/MainLayout'
-import { getPhaseLabel } from '../data/roadmap'
 import { AiOperationsPage } from '../pages/AiOperationsPage'
+import { AuditLogsPage } from '../pages/AuditLogsPage'
 import { DepartmentsPage } from '../pages/DepartmentsPage'
 import { GrievancesPage } from '../pages/GrievancesPage'
 import { HomePage } from '../pages/HomePage'
+import { IncidentClustersPage } from '../pages/IncidentClustersPage'
 import { LandingPage } from '../pages/LandingPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
-import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { SlaMonitoringPage } from '../pages/SlaMonitoringPage'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
@@ -60,11 +60,7 @@ export function AppRouter() {
           path="/app/clusters"
           element={
             <MainLayout>
-              <PlaceholderPage
-                title="Incident Clusters"
-                description="Automated duplicate detection and semantic similarity clustering across historical and active grievances."
-                phaseNote={getPhaseLabel(8)}
-              />
+              <IncidentClustersPage />
             </MainLayout>
           }
         />
@@ -88,11 +84,7 @@ export function AppRouter() {
           path="/app/audit-logs"
           element={
             <MainLayout>
-              <PlaceholderPage
-                title="Audit Logs"
-                description="Persistent immutable audit trail of deterministic policy evaluations, automated routing actions, and human officer interventions."
-                phaseNote={getPhaseLabel(8)}
-              />
+              <AuditLogsPage />
             </MainLayout>
           }
         />

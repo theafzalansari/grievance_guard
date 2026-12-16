@@ -34,6 +34,9 @@ def _matches_query(doc: dict[str, Any], query: dict[str, Any]) -> bool:
                 return False
             if "$lte" in condition and (val is None or val > condition["$lte"]):
                 return False
+        elif isinstance(val, list):
+            if condition not in val:
+                return False
         elif val != condition:
             return False
     return True

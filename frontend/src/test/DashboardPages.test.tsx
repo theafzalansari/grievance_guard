@@ -182,9 +182,9 @@ describe('Dashboard Integration, Status Indicators, and Roadmap Labels', () => {
   it('verifies centralized roadmap labels and AiOperationsPage status', async () => {
     expect(PROJECT_ROADMAP).toHaveLength(9)
     expect(getPhaseLabel(5)).toBe('Phase 5 — Deterministic Policy Engine [COMPLETED]')
-    expect(getPhaseLabel(6)).toBe('Phase 6 — RAG and Precedent Retrieval [PLANNED]')
+    expect(getPhaseLabel(6)).toBe('Phase 6 — RAG and Precedent Retrieval [COMPLETED]')
     expect(getPhaseLabel(8)).toBe(
-      'Phase 8 — SLA Intelligence, Duplicate Clusters and Audit Trail [PLANNED]',
+      'Phase 8 — SLA Intelligence, Duplicate Clusters and Audit Trail [COMPLETED]',
     )
 
     vi.spyOn(healthService, 'fetchHealthStatus').mockResolvedValue({
@@ -220,6 +220,6 @@ describe('Dashboard Integration, Status Indicators, and Roadmap Labels', () => {
     await waitFor(() => {
       expect(screen.getByText('Configured (server-side)')).toBeInTheDocument()
     })
-    expect(screen.getByText(/Phase 6 — RAG and Precedent Retrieval \[PLANNED\]/i)).toBeInTheDocument()
+    expect(screen.getByText(/Phase 6 — RAG and Precedent Retrieval \[COMPLETED\]/i)).toBeInTheDocument()
   })
 })

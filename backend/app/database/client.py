@@ -127,6 +127,29 @@ class DatabaseManager:
         await grievance_history.create_index([("submission_date", DESCENDING)])
         await grievance_history.create_index([("status", ASCENDING)])
 
+        # Phase 8 operational collections
+        sla_escalations = self._database["sla_escalations"]
+        await sla_escalations.create_index(
+            [("grievance_id", ASCENDING), ("escalation_level", ASCENDING)],
+            unique=True,
+        )
+        await sla_escalations.create_index([("created_at", DESCENDING)])
+        await sla_escalations.create_index([("sla_status", ASCENDING)])
+
+        incident_clusters = self._database["incident_clusters"]
+        await incident_clusters.create_index([("cluster_id", ASCENDING)], unique=True)
+        await incident_clusters.create_index([("status", ASCENDING)])
+        await incident_clusters.create_index([("category_id", ASCENDING)])
+        await incident_clusters.create_index([("updated_at", DESCENDING)])
+
+        audit_logs = self._database["audit_logs"]
+        await audit_logs.create_index([("event_id", ASCENDING)], unique=True)
+        await audit_logs.create_index([("event_type", ASCENDING)])
+        await audit_logs.create_index([("actor_type", ASCENDING)])
+        await audit_logs.create_index([("entity_type", ASCENDING)])
+        await audit_logs.create_index([("entity_id", ASCENDING)])
+        await audit_logs.create_index([("timestamp", DESCENDING)])
+
     async def verify_connection(self) -> bool:
         """Actively ping MongoDB, reconnecting if startup was unsuccessful."""
         if self._client is None:

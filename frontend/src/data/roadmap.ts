@@ -6,7 +6,7 @@ export interface RoadmapPhase {
   status: PhaseStatus
 }
 
-export const CURRENT_COMPLETED_PHASE = 5
+export const CURRENT_COMPLETED_PHASE = 8
 
 export const PROJECT_ROADMAP: readonly RoadmapPhase[] = [
   {
@@ -37,17 +37,17 @@ export const PROJECT_ROADMAP: readonly RoadmapPhase[] = [
   {
     phase: 6,
     title: 'RAG and Precedent Retrieval',
-    status: 'PLANNED',
+    status: 'COMPLETED',
   },
   {
     phase: 7,
     title: 'LangGraph Multi-Agent Orchestration',
-    status: 'PLANNED',
+    status: 'COMPLETED',
   },
   {
     phase: 8,
     title: 'SLA Intelligence, Duplicate Clusters and Audit Trail',
-    status: 'PLANNED',
+    status: 'COMPLETED',
   },
   {
     phase: 9,
