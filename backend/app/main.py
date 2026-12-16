@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.agents.observability import shutdown_langfuse
 from app.api.health import router as health_router
 from app.api.router import api_router
 from app.core.config import get_settings
@@ -31,6 +32,7 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        shutdown_langfuse()
         await db_manager.close()
 
 

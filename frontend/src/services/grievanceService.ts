@@ -38,6 +38,8 @@ export interface Grievance {
   affected_population: number | null
   assigned_department: string | null
   status: GrievanceStatus
+  requires_human_review?: boolean
+  routing_decision?: string | null
   is_sensitive: boolean
   identity_hiding_required: boolean
   auto_resolution_allowed: boolean
@@ -69,6 +71,7 @@ export interface GrievanceCreatePayload {
   affected_population?: number | null
   department_id?: string | null
   assigned_department?: string | null
+  analysis_token?: string | null
   is_sensitive?: boolean
   identity_hiding_required?: boolean
   auto_resolution_allowed?: boolean

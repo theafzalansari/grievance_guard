@@ -79,6 +79,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
   const [analyzing, setAnalyzing] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
   const [aiAnalysis, setAiAnalysis] = useState<IntakeAnalyzeResponse | null>(null)
+  const [analysisToken, setAnalysisToken] = useState<string | null>(null)
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<number, string>>({})
 
   const [errors, setErrors] = useState<FormErrors>({})
@@ -120,14 +121,31 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     }
   }, [referenceData.departments, selectedCategoryRecord])
 
+  const invalidateStalePolicyForCategory = (nextCategoryId: string) => {
+    if (!aiAnalysis) return
+    const analyzedCategoryId = aiAnalysis.extracted_fields.category_id ?? ''
+    if (nextCategoryId !== analyzedCategoryId) {
+      setAnalysisToken(null)
+      setAiAnalysis((prev) =>
+        prev
+          ? {
+              ...prev,
+              policy_evaluation: undefined,
+              routing_decision: null,
+              recommended_status: null,
+              analysis_token: null,
+            }
+          : null,
+      )
+    }
+  }
+
   const handleCategoryChange = (newCategoryName: string) => {
     setSelectedCategoryName(newCategoryName)
     const matching = referenceData.categories.filter((c) => c.category === newCategoryName)
-    if (matching.length === 1) {
-      setSelectedCategoryId(matching[0].category_id)
-    } else {
-      setSelectedCategoryId('')
-    }
+    const nextCategoryId = matching.length === 1 ? matching[0].category_id : ''
+    setSelectedCategoryId(nextCategoryId)
+    invalidateStalePolicyForCategory(nextCategoryId)
     setErrors((prev) => ({ ...prev, category: undefined, subcategory: undefined }))
   }
 
@@ -148,6 +166,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
       })
 
       setAiAnalysis(result)
+      setAnalysisToken(result.analysis_token ?? null)
       setOriginalText(result.original_text)
       setClarificationAnswers({})
 
@@ -200,6 +219,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
   const handleRejectAISuggestions = () => {
     const preserved = originalText ?? (naturalComplaint.trim() || description.trim())
     setAiAnalysis(null)
+    setAnalysisToken(null)
     setClarificationAnswers({})
     setTitle('')
     setDescription(preserved)
@@ -301,6 +321,11 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     setErrors({})
 
     try {
+      const validAnalysisToken =
+        analysisToken &&
+        aiAnalysis?.extracted_fields.category_id === selectedCategoryRecord.category_id
+          ? analysisToken
+          : undefined
       const created = await createGrievance({
         title: title.trim(),
         description: description.trim(),
@@ -312,6 +337,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
         subcategory: selectedCategoryRecord.subcategory,
         department_id: resolvedDepartment.department_id,
         assigned_department: resolvedDepartment.department_name,
+        ...(validAnalysisToken ? { analysis_token: validAnalysisToken } : {}),
         location: {
           district: district.trim(),
           taluka: taluka.trim(),
@@ -349,6 +375,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     setDescription('')
     setOriginalText(null)
     setAiAnalysis(null)
+    setAnalysisToken(null)
     setAiError(null)
     setClarificationAnswers({})
     setSelectedCategoryName('')
@@ -1044,7 +1071,9 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                 value={selectedCategoryId}
                                 disabled={!selectedCategoryName}
                                 onChange={(e) => {
-                                  setSelectedCategoryId(e.target.value)
+                                  const nextCatId = e.target.value
+                                  setSelectedCategoryId(nextCatId)
+                                  invalidateStalePolicyForCategory(nextCatId)
                                   setErrors((prev) => ({ ...prev, subcategory: undefined }))
                                 }}
                                 aria-invalid={Boolean(errors.subcategory)}

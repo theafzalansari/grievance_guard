@@ -6,7 +6,12 @@ from typing import Any
 
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
-from app.models.grievance import ALLOWED_STATUS_TRANSITIONS, GrievanceDocument
+from app.models.grievance import ALLOWED_STATUS_TRANSITIONS, GrievanceDocument, GrievanceStatus
+from app.policies.analysis_token import (
+    AnalysisTokenClaims,
+    InvalidAnalysisTokenError,
+    verify_analysis_token,
+)
 from app.schemas.grievance import (
     GrievanceCreateRequest,
     GrievanceListResponse,
@@ -60,6 +65,8 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         priority=doc.get("priority", "medium"),
         affected_population=doc.get("affected_population"),
         status=doc["status"],
+        requires_human_review=bool(doc.get("requires_human_review", False)),
+        routing_decision=doc.get("routing_decision"),
         is_sensitive=bool(doc.get("is_sensitive", False)),
         identity_hiding_required=bool(doc.get("identity_hiding_required", False)),
         auto_resolution_allowed=bool(doc.get("auto_resolution_allowed", False)),
@@ -85,64 +92,221 @@ class GrievanceService:
         category_id: str | None,
         category: str | None,
         subcategory: str | None,
-    ) -> tuple[str | None, str | None, str | None, dict[str, Any] | None]:
-        if category_id and self._reference_repo is not None:
-            cat_doc = await self._reference_repo.get_category_by_id(category_id)
+    ) -> tuple[str | None, str | None, str | None, dict[str, Any] | None, bool, bool]:
+        """Resolve authoritative category metadata; returns `(cat_id, cat_name, subcat, doc, has_conflict, lookup_failed)`."""
+        if self._reference_repo is None:
+            return category_id, category, subcategory, None, False, False
+
+        if category_id:
+            try:
+                cat_doc = await self._reference_repo.get_category_by_id(category_id)
+            except Exception:
+                return (
+                    category_id,
+                    category or "Pending Policy Verification",
+                    subcategory,
+                    None,
+                    False,
+                    True,
+                )
             if cat_doc is None:
                 raise InvalidReferenceError(
                     f"Category ID '{category_id}' does not exist in grievance_categories."
                 )
-            return (
-                category_id,
-                category or cat_doc["category"],
-                subcategory or cat_doc.get("subcategory"),
-                cat_doc,
+            master_cat = str(cat_doc["category"])
+            master_subcat = cat_doc.get("subcategory")
+            has_conflict = bool(
+                category and category.strip().lower() != master_cat.strip().lower()
             )
-        return category_id, category, subcategory, None
+            return category_id, master_cat, master_subcat, cat_doc, has_conflict, False
+
+        if category:
+            try:
+                matches, _ = await self._reference_repo.list_categories(
+                    category=category, page=1, page_size=10
+                )
+            except Exception:
+                return None, category, subcategory, None, False, True
+            if len(matches) == 1:
+                cat_doc = matches[0]
+                return (
+                    str(cat_doc["category_id"]),
+                    str(cat_doc["category"]),
+                    cat_doc.get("subcategory"),
+                    cat_doc,
+                    False,
+                    False,
+                )
+
+        return category_id, category, subcategory, None, False, False
 
     async def _resolve_department_reference(
         self,
         department_id: str | None,
         assigned_department: str | None,
-    ) -> tuple[str | None, str | None]:
-        if department_id and self._reference_repo is not None:
-            dept_doc = await self._reference_repo.get_department_by_id(department_id)
-            if dept_doc is None:
+        *,
+        cat_doc: dict[str, Any] | None = None,
+    ) -> tuple[str | None, str | None, bool]:
+        """Resolve authoritative department metadata; returns `(dept_id, dept_name, has_conflict)`."""
+        has_conflict = False
+        if self._reference_repo is None:
+            return department_id, assigned_department, False
+
+        supplied_dept: dict[str, Any] | None = None
+        dept_lookup_failed = False
+        if department_id:
+            try:
+                supplied_dept = await self._reference_repo.get_department_by_id(department_id)
+            except Exception:
+                supplied_dept = None
+                dept_lookup_failed = True
+            if supplied_dept is None and not dept_lookup_failed:
                 raise InvalidReferenceError(
                     f"Department ID '{department_id}' does not exist in department_directory."
                 )
-            return department_id, assigned_department or dept_doc["department_name"]
-        return department_id, assigned_department
+
+        if cat_doc is not None:
+            master_dept_id = str(cat_doc["responsible_department_id"])
+            master_dept_name = str(cat_doc.get("responsible_department") or "")
+            if department_id and department_id != master_dept_id:
+                has_conflict = True
+            try:
+                dept_doc = (
+                    supplied_dept
+                    if (department_id == master_dept_id and supplied_dept is not None)
+                    else await self._reference_repo.get_department_by_id(master_dept_id)
+                )
+            except Exception:
+                dept_doc = None
+            resolved_name = (
+                str(dept_doc["department_name"])
+                if dept_doc is not None and dept_doc.get("department_name")
+                else master_dept_name
+            )
+            if (
+                assigned_department
+                and resolved_name
+                and assigned_department.strip().lower() != resolved_name.strip().lower()
+            ):
+                has_conflict = True
+            return master_dept_id, resolved_name or None, has_conflict
+
+        if department_id:
+            if supplied_dept is None:
+                return department_id, assigned_department, dept_lookup_failed
+            resolved_name = str(supplied_dept["department_name"])
+            if (
+                assigned_department
+                and assigned_department.strip().lower() != resolved_name.strip().lower()
+            ):
+                has_conflict = True
+            return department_id, resolved_name, has_conflict
+
+        return department_id, assigned_department, False
 
     async def create_grievance(self, payload: GrievanceCreateRequest) -> GrievanceResponse:
-        """Create and persist a new grievance with a unique ID and initial submitted status."""
+        """Create and persist a grievance with authoritative policy flags and routing status."""
         (
             resolved_cat_id,
             resolved_cat,
             resolved_subcat,
             cat_doc,
+            cat_conflict,
+            category_lookup_failed,
         ) = await self._resolve_category_reference(
             payload.category_id, payload.category, payload.subcategory
         )
         if not resolved_cat:
             raise InvalidReferenceError("A valid 'category' or 'category_id' is required.")
 
-        resolved_dept_id, resolved_dept_name = await self._resolve_department_reference(
-            payload.department_id, payload.assigned_department
+        resolved_dept_id, resolved_dept_name, dept_conflict = (
+            await self._resolve_department_reference(
+                payload.department_id,
+                payload.assigned_department,
+                cat_doc=cat_doc,
+            )
         )
+        has_metadata_conflict = cat_conflict or dept_conflict
 
-        # Enforce authoritative category master policy flags on backend
-        is_sensitive = payload.is_sensitive or bool(
-            cat_doc.get("sensitive", False) if cat_doc else False
-        )
-        identity_hiding_required = payload.identity_hiding_required or bool(
-            cat_doc.get("identity_hiding", False) if cat_doc else False
-        )
-        auto_resolution_allowed = (
-            payload.auto_resolution_allowed
-            and bool(cat_doc.get("auto_resolution_allowed", False) if cat_doc else False)
-            and not is_sensitive
-        )
+        complaint_text_for_hash = payload.complaint_text or payload.description
+        token_claims: AnalysisTokenClaims | None = None
+        if payload.analysis_token:
+            token_claims = verify_analysis_token(
+                payload.analysis_token,
+                complaint_text=complaint_text_for_hash,
+                category_id=resolved_cat_id,
+            )
+
+        # Authoritative policy enforcement: master records and signed analysis override client flags.
+        if cat_doc is None or category_lookup_failed:
+            is_sensitive = bool(token_claims.is_sensitive) if token_claims else False
+            identity_hiding_required = (
+                bool(token_claims.identity_hiding_required) if token_claims else False
+            )
+            auto_resolution_allowed = False
+            requires_human_review = True
+            initial_status: GrievanceStatus = (
+                "escalated"
+                if (is_sensitive and token_claims and token_claims.recommended_status == "escalated")
+                else "in_review"
+            )
+            routing_decision = (
+                "sensitive_human_review" if is_sensitive else "mandatory_human_review"
+            )
+        else:
+            raw_sensitive = cat_doc.get("sensitive")
+            uncertain_sensitivity = raw_sensitive is None
+            is_sensitive = bool(raw_sensitive) if raw_sensitive is not None else False
+            identity_hiding_required = bool(cat_doc.get("identity_hiding", False))
+            master_auto_res = bool(cat_doc.get("auto_resolution_allowed", False))
+            default_priority = str(cat_doc.get("default_priority", "MEDIUM")).upper()
+
+            token_forces_review = bool(
+                token_claims
+                and (
+                    token_claims.requires_human_review
+                    or token_claims.is_sensitive
+                    or token_claims.identity_hiding_required
+                )
+            )
+            if (
+                is_sensitive
+                or uncertain_sensitivity
+                or identity_hiding_required
+                or not master_auto_res
+                or has_metadata_conflict
+                or token_forces_review
+            ):
+                requires_human_review = True
+                auto_resolution_allowed = False
+                if is_sensitive or uncertain_sensitivity or (
+                    token_claims and token_claims.routing_decision == "sensitive_human_review"
+                ):
+                    routing_decision = "sensitive_human_review"
+                    initial_status = (
+                        "escalated"
+                        if (
+                            default_priority == "CRITICAL"
+                            or (token_claims and token_claims.recommended_status == "escalated")
+                        )
+                        else "in_review"
+                    )
+                else:
+                    routing_decision = "mandatory_human_review"
+                    initial_status = "in_review"
+            else:
+                requires_human_review = False
+                auto_resolution_allowed = master_auto_res
+                if token_claims is not None:
+                    if token_claims.routing_decision == "clarification_needed":
+                        initial_status = "submitted"
+                        routing_decision = "clarification_needed"
+                    else:
+                        initial_status = "triaged"
+                        routing_decision = "standard_department_routing"
+                else:
+                    initial_status = "submitted"
+                    routing_decision = "standard_submission"
 
         now = datetime.now(timezone.utc)
         grievance_id = await self._repository.generate_unique_grievance_id()
@@ -151,7 +315,7 @@ class GrievanceService:
             grievance_id=grievance_id,
             title=payload.title,
             description=payload.description,
-            complaint_text=payload.complaint_text or payload.description,
+            complaint_text=complaint_text_for_hash,
             attachments=payload.attachments,
             language=payload.language,
             category_id=resolved_cat_id,
@@ -166,7 +330,9 @@ class GrievanceService:
             severity=payload.severity,
             priority=payload.priority,
             affected_population=payload.affected_population,
-            status="submitted",
+            status=initial_status,
+            requires_human_review=requires_human_review,
+            routing_decision=routing_decision,
             is_sensitive=is_sensitive,
             identity_hiding_required=identity_hiding_required,
             auto_resolution_allowed=auto_resolution_allowed,
@@ -236,27 +402,36 @@ class GrievanceService:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
 
         updates = payload.model_dump(exclude_unset=True)
+        cat_doc = None
         if "category_id" in updates or "category" in updates or "subcategory" in updates:
-            cat_id, cat_name, subcat, _cat_doc = await self._resolve_category_reference(
+            (
+                cat_id,
+                cat_name,
+                subcat,
+                cat_doc,
+                _cat_conflict,
+                _lookup_failed,
+            ) = await self._resolve_category_reference(
                 updates.get("category_id"),
                 updates.get("category"),
                 updates.get("subcategory"),
             )
             if "category_id" in updates:
                 updates["category_id"] = cat_id
-                if cat_name and "category" not in updates:
+                if cat_name:
                     updates["category"] = cat_name
-                if subcat and "subcategory" not in updates:
+                if subcat is not None:
                     updates["subcategory"] = subcat
 
         if "department_id" in updates or "assigned_department" in updates:
-            dept_id, dept_name = await self._resolve_department_reference(
+            dept_id, dept_name, _dept_conflict = await self._resolve_department_reference(
                 updates.get("department_id"),
                 updates.get("assigned_department"),
+                cat_doc=cat_doc,
             )
             if "department_id" in updates:
                 updates["department_id"] = dept_id
-                if dept_name and "assigned_department" not in updates:
+                if dept_name:
                     updates["assigned_department"] = dept_name
 
         if "location" in updates and updates["location"] is not None:

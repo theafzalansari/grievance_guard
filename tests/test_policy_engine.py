@@ -14,12 +14,12 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.ai.gemini_client import GeminiClient  # noqa: E402
 from app.ai.intake_schemas import GeminiExtractedPayload  # noqa: E402
-from app.ai.intake_service import AIIntakeService  # noqa: E402
-from app.api.ai_intake import get_ai_intake_service  # noqa: E402
+from app.api.ai_intake import get_intake_workflow_runner  # noqa: E402
 from app.database.client import get_database  # noqa: E402
 from app.database.reference_repository import ReferenceRepository  # noqa: E402
 from app.main import app  # noqa: E402
 from app.policies.engine import DeterministicPolicyEngine  # noqa: E402
+from app.workflows.runner import GrievanceWorkflowRunner  # noqa: E402
 from test_ai_intake import RichInMemoryDatabase  # noqa: E402
 
 
@@ -201,7 +201,7 @@ def test_policy_engine_integration_with_gemini_intake_and_db_failure_fallback() 
     gemini_client = GeminiClient(api_key="AIzaFakeTestKey123", model="gemini-2.5-flash")
     with patch.object(gemini_client, "_get_client", return_value=fake_genai_client):
         app.dependency_overrides[get_database] = lambda: db
-        app.dependency_overrides[get_ai_intake_service] = lambda: AIIntakeService(
+        app.dependency_overrides[get_intake_workflow_runner] = lambda: GrievanceWorkflowRunner(
             gemini_client=gemini_client,
             reference_repository=ReferenceRepository(db),
         )
@@ -228,7 +228,7 @@ def test_policy_engine_integration_with_gemini_intake_and_db_failure_fallback() 
     failing_repo.list_categories = AsyncMock(side_effect=RuntimeError("MongoDB timeout"))
     with patch.object(gemini_client, "_get_client", return_value=fake_genai_client):
         app.dependency_overrides[get_database] = lambda: db
-        app.dependency_overrides[get_ai_intake_service] = lambda: AIIntakeService(
+        app.dependency_overrides[get_intake_workflow_runner] = lambda: GrievanceWorkflowRunner(
             gemini_client=gemini_client,
             reference_repository=failing_repo,
         )
@@ -275,3 +275,54 @@ def test_grievance_creation_enforces_category_master_policy_flags() -> None:
         assert created["auto_resolution_allowed"] is False
     finally:
         app.dependency_overrides.clear()
+
+
+def test_rule_6_missing_info_triggers_clarification_without_human_review() -> None:
+    """Ordinary missing info sets requires_clarification=True without escalating to human review."""
+    engine = DeterministicPolicyEngine()
+    ai_out = _make_ai_output(
+        confidence="high",
+        taluka=None,
+        village_or_city=None,
+        missing_information=["duration"],
+    )
+    result = engine.evaluate(ai_out, _normal_category())
+
+    assert "RULE_6_MISSING_INFORMATION" in result.applied_rules
+    assert result.requires_clarification is True
+    assert result.requires_human_review is False
+    assert result.policy_status == "permitted_for_routing"
+
+
+def test_rule_7_conflicting_metadata_on_normal_category_requires_human_review() -> None:
+    """Genuine category or department metadata mismatch triggers mandatory human review."""
+    engine = DeterministicPolicyEngine()
+    ai_out = _make_ai_output(
+        suggested_category_id="C003",
+        suggested_category_name="Sanitation",
+        suggested_department_id="D002",
+        confidence="high",
+    )
+    result = engine.evaluate(ai_out, _normal_category())
+
+    assert "RULE_7_CONFLICTING_METADATA" in result.applied_rules
+    assert result.requires_human_review is True
+    assert result.auto_resolution_allowed is False
+    assert result.policy_status == "requires_review"
+
+
+def test_uncertain_sensitivity_enforces_mandatory_human_review() -> None:
+    """Uncertain sensitivity triggers RULE_10_UNCERTAIN_SENSITIVITY and forbids auto-resolution."""
+    engine = DeterministicPolicyEngine()
+    result = engine.evaluate(
+        _make_ai_output(),
+        _normal_category(),
+        uncertain_sensitivity=True,
+    )
+
+    assert "RULE_10_UNCERTAIN_SENSITIVITY" in result.applied_rules
+    assert result.requires_human_review is True
+    assert result.auto_resolution_allowed is False
+    assert result.requires_clarification is False
+    assert result.policy_status == "requires_review"
+    assert result.review_priority == "critical"

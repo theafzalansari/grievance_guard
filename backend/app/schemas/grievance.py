@@ -52,6 +52,7 @@ class GrievanceCreateRequest(BaseModel):
     affected_population: int | None = Field(default=None, ge=1, le=10_000_000)
     department_id: str | None = Field(default=None, max_length=32)
     assigned_department: str | None = Field(default=None, max_length=120)
+    analysis_token: str | None = Field(default=None, max_length=2048)
     is_sensitive: bool = False
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False
@@ -71,6 +72,7 @@ class GrievanceCreateRequest(BaseModel):
         "subcategory",
         "department_id",
         "assigned_department",
+        "analysis_token",
     )
     @classmethod
     def strip_optional_text(cls, value: str | None) -> str | None:
@@ -154,6 +156,8 @@ class GrievanceResponse(BaseModel):
     priority: GrievancePriority = "medium"
     affected_population: int | None = None
     status: GrievanceStatus
+    requires_human_review: bool = False
+    routing_decision: str | None = None
     is_sensitive: bool
     identity_hiding_required: bool
     auto_resolution_allowed: bool

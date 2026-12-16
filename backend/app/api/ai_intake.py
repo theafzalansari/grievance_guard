@@ -15,13 +15,16 @@ from app.ai.gemini_client import (
     GeminiUnavailableError,
 )
 from app.ai.intake_schemas import IntakeAnalyzeRequest, IntakeAnalyzeResponse
-from app.ai.intake_service import AIIntakeService
 from app.ai.transcription_schemas import TranscribeResponse
 from app.ai.transcription_service import TranscriptionInputError, TranscriptionService
 from app.core.config import Settings, get_settings
 from app.database.client import get_database
 from app.database.reference_repository import ReferenceRepository
 from app.models.grievance import GrievanceLanguage
+from app.policies.analysis_token import create_analysis_token
+from app.rag.embeddings import GeminiEmbeddingService
+from app.rag.retriever import MongoPrecedentRetriever
+from app.workflows.runner import GrievanceWorkflowRunner
 
 router = APIRouter(prefix="/ai/intake", tags=["ai-intake"])
 
@@ -39,34 +42,62 @@ def _get_singleton_gemini_client(
     )
 
 
-def get_ai_intake_service(
+@lru_cache
+def _get_singleton_embedding_service(
+    api_key: str | None,
+    timeout_seconds: float,
+) -> GeminiEmbeddingService:
+    return GeminiEmbeddingService(
+        api_key=api_key,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def get_intake_workflow_runner(
     database: Any = Depends(get_database),
     settings: Settings = Depends(get_settings),
-) -> AIIntakeService:
-    """Provide an AIIntakeService wired to the singleton GeminiClient and ReferenceRepository."""
+) -> GrievanceWorkflowRunner:
+    """Provide a GrievanceWorkflowRunner wired to Gemini, ReferenceRepository, and RAG."""
     client = _get_singleton_gemini_client(
         settings.gemini_api_key,
         settings.gemini_model,
         settings.gemini_timeout_seconds,
     )
-    return AIIntakeService(
+    retriever: MongoPrecedentRetriever | None = None
+    if settings.rag_enabled:
+        embedding_service = _get_singleton_embedding_service(
+            settings.gemini_api_key,
+            settings.rag_embedding_timeout_seconds,
+        )
+        retriever = MongoPrecedentRetriever(
+            database=database,
+            embedding_service=embedding_service,
+        )
+    return GrievanceWorkflowRunner(
         gemini_client=client,
         reference_repository=ReferenceRepository(database),
+        precedent_retriever=retriever,
     )
 
 
 @router.post(
     "/analyze",
     response_model=IntakeAnalyzeResponse,
-    summary="Analyze natural-language citizen complaint with Gemini (non-persistent)",
+    summary="Analyze natural-language citizen complaint with LangGraph + RAG (non-persistent)",
 )
 async def analyze_citizen_intake(
     payload: IntakeAnalyzeRequest,
-    service: AIIntakeService = Depends(get_ai_intake_service),
+    runner: GrievanceWorkflowRunner = Depends(get_intake_workflow_runner),
+    settings: Settings = Depends(get_settings),
 ) -> IntakeAnalyzeResponse:
     """Extract structured grievance suggestions without creating any database record."""
     try:
-        return await service.analyze_complaint(payload)
+        result = await runner.run(
+            text=payload.text,
+            language=payload.language,
+            channel="api",
+            fallback_on_classification_error=False,
+        )
     except (GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -87,6 +118,32 @@ async def analyze_citizen_intake(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),
         ) from exc
+
+    if result.relevance_status == "irrelevant":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=result.explanation or "Please submit a valid civic grievance.",
+        )
+
+    token = create_analysis_token(
+        original_text=result.original_text,
+        category_id=result.extracted_fields.category_id,
+        department_id=result.extracted_fields.department_id,
+        recommended_status=result.recommended_status,
+        routing_decision=result.routing_decision,
+        requires_human_review=result.requires_human_review,
+        requires_clarification=result.requires_clarification,
+        is_sensitive=result.is_sensitive_category,
+        identity_hiding_required=result.identity_hiding_required,
+        auto_resolution_allowed=result.auto_resolution_allowed,
+        policy_status=(
+            result.policy_evaluation.policy_status
+            if result.policy_evaluation is not None
+            else "skipped"
+        ),
+        ttl_seconds=settings.analysis_token_ttl_seconds,
+    )
+    return result.to_intake_analyze_response(analysis_token=token)
 
 
 def get_transcription_service(
