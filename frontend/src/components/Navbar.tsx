@@ -88,8 +88,19 @@ export function Navbar({ fixed = false }: NavbarProps) {
             ))}
           </div>
 
-          {/* Right: Explore Platform CTA & Mobile Toggle */}
+          {/* Right: Track Grievance, Explore Platform CTA & Mobile Toggle */}
           <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to="/track-grievance"
+              className="hidden sm:inline-flex items-center type-body-sm px-3 no-underline hover:no-underline transition-opacity hover:opacity-70"
+              style={{
+                minHeight: 'var(--target-min-height)',
+                color: 'var(--color-ink)',
+                fontWeight: 500,
+              }}
+            >
+              Track Grievance
+            </Link>
             <Button
               variant="primary"
               onClick={() => navigate('/app/overview')}

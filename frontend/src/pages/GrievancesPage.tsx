@@ -1,14 +1,24 @@
 import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card } from '../components'
 import { useGrievances } from '../hooks/useGrievances'
 import {
   fetchGrievanceById,
+  updateGrievanceStatus,
   type Grievance,
   type GrievanceLanguage,
   type GrievanceStatus,
 } from '../services/grievanceService'
+
+const ALLOWED_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> = {
+  submitted: ['triaged', 'in_review', 'escalated'],
+  triaged: ['in_review', 'escalated', 'resolved'],
+  in_review: ['escalated', 'resolved'],
+  escalated: ['in_review', 'resolved'],
+  resolved: ['closed', 'in_review'],
+  closed: [],
+}
 
 const LANGUAGES: readonly (GrievanceLanguage | '')[] = ['', 'Marathi', 'Hindi', 'English']
 const STATUSES: readonly (GrievanceStatus | '')[] = [
@@ -25,14 +35,27 @@ const PRIORITIES = ['', 'low', 'medium', 'high', 'critical'] as const
 export function GrievancesPage() {
   const navigate = useNavigate()
   const grievances = useGrievances({ page: 1, page_size: 10 })
+  const [searchInput, setSearchInput] = useState('')
 
   const [selectedDetail, setSelectedDetail] = useState<Grievance | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
+  const [statusUpdating, setStatusUpdating] = useState(false)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if ((grievances.filters.search ?? '') !== searchInput) {
+        grievances.updateFilters({ search: searchInput })
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [searchInput, grievances])
 
   const handleViewDetail = async (grievanceId: string) => {
     setDetailLoading(true)
     setDetailError(null)
+    setStatusMessage(null)
     try {
       const detail = await fetchGrievanceById(grievanceId)
       setSelectedDetail(detail)
@@ -40,6 +63,22 @@ export function GrievancesPage() {
       setDetailError(err instanceof Error ? err.message : 'Unable to load grievance details')
     } finally {
       setDetailLoading(false)
+    }
+  }
+
+  const handleStatusTransition = async (grievanceId: string, nextStatus: GrievanceStatus) => {
+    setStatusUpdating(true)
+    setDetailError(null)
+    setStatusMessage(null)
+    try {
+      const updated = await updateGrievanceStatus(grievanceId, nextStatus)
+      setSelectedDetail(updated)
+      setStatusMessage(`Status updated to ${updated.status}.`)
+      grievances.refresh()
+    } catch (err: unknown) {
+      setDetailError(err instanceof Error ? err.message : 'Unable to update grievance status')
+    } finally {
+      setStatusUpdating(false)
     }
   }
 
@@ -56,8 +95,8 @@ export function GrievancesPage() {
               <input
                 type="text"
                 placeholder="e.g. GG-2026-"
-                value={grievances.filters.search ?? ''}
-                onChange={(e) => grievances.updateFilters({ search: e.target.value })}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
                 className="px-3 type-body-sm"
                 style={{
                   minHeight: 'var(--target-min-height)',
@@ -515,6 +554,57 @@ export function GrievancesPage() {
                 <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                   {selectedDetail.is_sensitive ? 'Sensitive · ' : 'Standard · '}
                   {selectedDetail.identity_hiding_required ? 'Identity Protected' : 'Standard Privacy'}
+                </dd>
+              </div>
+              {selectedDetail.potential_duplicates && selectedDetail.potential_duplicates.length > 0 && (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                    Advisory Duplicate Candidates ({selectedDetail.potential_duplicates.length})
+                  </dt>
+                  <dd className="m-0 mt-1.5 flex flex-wrap gap-2">
+                    {selectedDetail.potential_duplicates.map((dup) => (
+                      <span
+                        key={`${dup.source}-${dup.grievance_id}`}
+                        className="type-body-xs px-2.5 py-1"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          border: '1px solid var(--color-hairline)',
+                          borderRadius: 'var(--radius-full)',
+                          color: 'var(--color-ink)',
+                        }}
+                      >
+                        {dup.grievance_id} ({Math.round(dup.similarity_score * 100)}% match)
+                      </span>
+                    ))}
+                  </dd>
+                </div>
+              )}
+              <div className="sm:col-span-2 lg:col-span-3 pt-3" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+                <dt className="type-body-xs mb-2" style={{ color: 'var(--color-muted)' }}>
+                  Officer Status Action (Current: <strong>{selectedDetail.status}</strong>)
+                </dt>
+                <dd className="m-0 flex flex-wrap items-center gap-2">
+                  {ALLOWED_TRANSITIONS[selectedDetail.status].length === 0 ? (
+                    <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                      No further status transitions permitted for closed grievances.
+                    </span>
+                  ) : (
+                    ALLOWED_TRANSITIONS[selectedDetail.status].map((nextStatus) => (
+                      <Button
+                        key={nextStatus}
+                        variant={nextStatus === 'resolved' ? 'primary' : 'secondary'}
+                        disabled={statusUpdating}
+                        onClick={() => handleStatusTransition(selectedDetail.grievance_id, nextStatus)}
+                      >
+                        Mark {nextStatus.replace('_', ' ')}
+                      </Button>
+                    ))
+                  )}
+                  {statusMessage && (
+                    <span className="type-body-xs" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                      {statusMessage}
+                    </span>
+                  )}
                 </dd>
               </div>
             </dl>

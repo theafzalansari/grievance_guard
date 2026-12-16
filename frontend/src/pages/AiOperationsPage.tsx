@@ -74,12 +74,13 @@ export function AiOperationsPage() {
 
       <Card>
         <div className="flex items-center gap-2 mb-2">
-          <Cpu size={18} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-muted)' }} />
-          <h2 className="type-heading-sm">Planned AI Capabilities</h2>
+          <Cpu size={18} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
+          <h2 className="type-heading-sm">Active Orchestration &amp; Intelligence Layers</h2>
         </div>
-        <ul className="m-0 pl-4 flex flex-col gap-1.5 type-body-xs" style={{ color: 'var(--color-muted)' }}>
+        <ul className="m-0 pl-4 flex flex-col gap-1.5 type-body-xs" style={{ color: 'var(--color-body)' }}>
           <li>{getPhaseLabel(6)} — Historical precedent similarity search</li>
           <li>{getPhaseLabel(7)} — Multi-agent routing and LangGraph workflows</li>
+          <li>{getPhaseLabel(8)} — SLA intelligence, duplicate detection, incident clustering &amp; audit trail</li>
         </ul>
       </Card>
     </div>

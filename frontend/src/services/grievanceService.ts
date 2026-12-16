@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from './apiClient'
+import { apiGet, apiPatch, apiPost } from './apiClient'
 import type { GrievanceAttachment } from './imageAttachment'
 
 export type { GrievanceAttachment } from './imageAttachment'
@@ -18,6 +18,15 @@ export interface GrievanceLocation {
   district: string
   taluka: string
   village_or_city: string
+}
+
+export interface DuplicateCandidate {
+  grievance_id: string
+  similarity_score: number
+  source: string
+  title?: string | null
+  category?: string | null
+  status?: string | null
 }
 
 export interface Grievance {
@@ -43,6 +52,7 @@ export interface Grievance {
   is_sensitive: boolean
   identity_hiding_required: boolean
   auto_resolution_allowed: boolean
+  potential_duplicates?: DuplicateCandidate[]
   submission_date?: string
   created_at: string
   updated_at: string
@@ -119,4 +129,16 @@ export async function createGrievance(
   signal?: AbortSignal,
 ): Promise<Grievance> {
   return apiPost<Grievance, GrievanceCreatePayload>('/api/v1/grievances', payload, signal)
+}
+
+export async function updateGrievanceStatus(
+  grievanceId: string,
+  status: GrievanceStatus,
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiPatch<Grievance, { status: GrievanceStatus }>(
+    `/api/v1/grievances/${encodeURIComponent(grievanceId)}/status`,
+    { status },
+    signal,
+  )
 }

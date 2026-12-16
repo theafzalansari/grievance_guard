@@ -37,7 +37,7 @@ export function SettingsPage() {
               AI & Policy Layer
             </dt>
             <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-              Gemini + Deterministic Policy (Phase 4–5 Complete)
+              Gemini + Policy + RAG + LangGraph + SLA &amp; Audit (Phases 4–8 Complete)
             </dd>
           </div>
         </dl>

@@ -24,6 +24,8 @@ const ACTOR_TYPES: readonly (AuditActorType | '')[] = ['', 'system', 'officer', 
 
 export function AuditLogsPage() {
   const [filters, setFilters] = useState<AuditFilters>({ page: 1, page_size: 15 })
+  const [eventTypeInput, setEventTypeInput] = useState('')
+  const [entityIdInput, setEntityIdInput] = useState('')
   const [summary, setSummary] = useState<AuditLogSummary | null>(null)
   const [logs, setLogs] = useState<AuditLogListResponse | null>(null)
   const [selectedEvent, setSelectedEvent] = useState<AuditEvent | null>(null)
@@ -32,21 +34,47 @@ export function AuditLogsPage() {
   const [refreshTick, setRefreshTick] = useState(0)
 
   const refresh = useCallback(() => {
+    setLoading(true)
+    setError(null)
     setRefreshTick((t) => t + 1)
   }, [])
 
+  // Debounce free-text filter inputs to avoid an API call per keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFilters((prev) => {
+        if (prev.event_type === eventTypeInput && prev.entity_id === entityIdInput) {
+          return prev
+        }
+        return {
+          ...prev,
+          event_type: eventTypeInput,
+          entity_id: entityIdInput,
+          page: 1,
+        }
+      })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [eventTypeInput, entityIdInput])
+
+  // Fetch summary only on mount or explicit refresh
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    setError(null)
+    fetchAuditSummary(controller.signal)
+      .then((sumRes) => setSummary(sumRes))
+      .catch(() => {
+        // Table fetch handles primary error banner
+      })
+    return () => controller.abort()
+  }, [refreshTick])
 
-    Promise.all([
-      fetchAuditSummary(controller.signal),
-      fetchAuditLogs(filters, controller.signal),
-    ])
-      .then(([sumRes, logsRes]) => {
-        setSummary(sumRes)
+  useEffect(() => {
+    const controller = new AbortController()
+
+    fetchAuditLogs(filters, controller.signal)
+      .then((logsRes) => {
         setLogs(logsRes)
+        setError(null)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
@@ -139,10 +167,8 @@ export function AuditLogsPage() {
             <input
               type="text"
               placeholder="e.g. GRIEVANCE_SUBMITTED"
-              value={filters.event_type ?? ''}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, event_type: e.target.value, page: 1 }))
-              }
+              value={eventTypeInput}
+              onChange={(e) => setEventTypeInput(e.target.value)}
               className="px-3 type-body-sm"
               style={{
                 minHeight: 'var(--target-min-height)',
@@ -191,10 +217,8 @@ export function AuditLogsPage() {
             <input
               type="text"
               placeholder="e.g. GG-2026-000001"
-              value={filters.entity_id ?? ''}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, entity_id: e.target.value, page: 1 }))
-              }
+              value={entityIdInput}
+              onChange={(e) => setEntityIdInput(e.target.value)}
               className="px-3 type-body-sm"
               style={{
                 minHeight: 'var(--target-min-height)',

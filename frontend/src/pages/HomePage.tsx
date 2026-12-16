@@ -68,7 +68,7 @@ export function HomePage() {
       >
         <div style={{ maxWidth: '680px' }}>
           <p className="type-body-xs m-0 mb-2" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            Marathi · Hindi · English · Phase 5 Policy Engine Active
+            Marathi · Hindi · English · AI Intake, Policy, SLA &amp; Audit Active
           </p>
 
           <h2 id="welcome-heading" className="type-heading-xl">

@@ -38,23 +38,35 @@ export function SlaMonitoringPage() {
   const [refreshTick, setRefreshTick] = useState(0)
 
   const refresh = useCallback(() => {
+    setLoading(true)
+    setError(null)
     setRefreshTick((t) => t + 1)
   }, [])
 
+  // Summary and escalations do not depend on table filters
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    setError(null)
-
     Promise.all([
       fetchSlaSummary(controller.signal),
-      fetchSlaGrievances(filters, controller.signal),
       fetchSlaEscalations(1, 10, controller.signal),
     ])
-      .then(([sumRes, grvRes, escRes]) => {
+      .then(([sumRes, escRes]) => {
         setSummary(sumRes)
-        setGrievances(grvRes)
         setEscalations(escRes)
+      })
+      .catch(() => {
+        // Primary error banner handled by table fetch
+      })
+    return () => controller.abort()
+  }, [refreshTick])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    fetchSlaGrievances(filters, controller.signal)
+      .then((grvRes) => {
+        setGrievances(grvRes)
+        setError(null)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
@@ -68,6 +80,8 @@ export function SlaMonitoringPage() {
   }, [filters, refreshTick])
 
   const updateFilter = (patch: Partial<SlaFilters>) => {
+    setLoading(true)
+    setError(null)
     setFilters((prev) => ({ ...prev, ...patch, page: patch.page ?? 1 }))
   }
 

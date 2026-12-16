@@ -96,3 +96,13 @@ export async function fetchSlaEscalations(
     signal,
   )
 }
+
+export async function fetchSlaGrievanceById(
+  grievanceId: string,
+  signal?: AbortSignal,
+): Promise<SlaGrievanceItem> {
+  return apiGet<SlaGrievanceItem>(
+    `/api/v1/sla/grievances/${encodeURIComponent(grievanceId)}`,
+    signal,
+  )
+}

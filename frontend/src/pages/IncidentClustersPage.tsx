@@ -40,16 +40,19 @@ export function IncidentClustersPage() {
   const [refreshTick, setRefreshTick] = useState(0)
 
   const refresh = useCallback(() => {
+    setLoading(true)
+    setError(null)
     setRefreshTick((t) => t + 1)
   }, [])
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    setError(null)
 
     fetchClusters(filters, controller.signal)
-      .then((res) => setData(res))
+      .then((res) => {
+        setData(res)
+        setError(null)
+      })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
         setError(err instanceof Error ? err.message : 'Unable to load incident clusters')

@@ -1,5 +1,6 @@
 """Business logic service for real-time officer dashboard summary metrics."""
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 from app.database.grievance_repository import GrievanceRepository
@@ -22,13 +23,23 @@ class DashboardService:
 
     async def get_summary(self) -> DashboardSummaryResponse:
         """Compute live dashboard KPIs, department counts, and recent grievances."""
-        status_counts = await self._grievance_repo.get_status_counts()
-        recent_docs = await self._grievance_repo.list_recent(limit=5)
-        dept_counts = await self._grievance_repo.get_department_grievance_counts()
-        ref_counts = await self._reference_repo.get_reference_counts()
+        (
+            status_counts,
+            recent_docs,
+            dept_counts,
+            ref_counts,
+            (categories, _),
+            open_docs,
+        ) = await asyncio.gather(
+            self._grievance_repo.get_status_counts(),
+            self._grievance_repo.list_recent(limit=5),
+            self._grievance_repo.get_department_grievance_counts(),
+            self._reference_repo.get_reference_counts(),
+            self._reference_repo.list_categories(page=1, page_size=100),
+            self._grievance_repo.list_open_for_sla_check(),
+        )
 
         # Basic category-SLA elapsed check (not Phase 8 predictive SLA intelligence)
-        categories, _ = await self._reference_repo.list_categories(page=1, page_size=100)
         sla_days_by_cat = {
             cat["category_id"]: int(cat["sla_days"])
             for cat in categories
@@ -37,7 +48,6 @@ class DashboardService:
 
         now = datetime.now(timezone.utc)
         sla_at_risk = 0
-        open_docs = await self._grievance_repo.list_open_for_sla_check()
         for doc in open_docs:
             cat_id = doc.get("category_id")
             sla_days = sla_days_by_cat.get(cat_id) if isinstance(cat_id, str) else None
