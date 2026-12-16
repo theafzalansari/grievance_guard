@@ -6,10 +6,9 @@ import {
   Layers,
   RefreshCw,
   Sparkles,
-  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, KpiCard } from '../components'
+import { Button, Card, KpiCard, Modal } from '../components'
 import {
   fetchClusterById,
   fetchClusters,
@@ -383,83 +382,112 @@ export function IncidentClustersPage() {
         )}
       </Card>
 
-      {/* Cluster Detail Panel */}
-      {selectedCluster && (
-        <Card aria-label="Cluster detail panel">
-          <div className="flex items-start justify-between gap-4 mb-4">
-            <div>
-              <h3 className="type-heading-sm">
-                Cluster · {selectedCluster.cluster_id}
-              </h3>
-              <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                {selectedCluster.summary}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedCluster(null)}
-              aria-label="Close cluster detail"
-              className="inline-flex items-center justify-center cursor-pointer"
-              style={{
-                minWidth: '36px',
-                minHeight: '36px',
-                borderRadius: 'var(--radius-full)',
-                border: '1px solid var(--color-hairline)',
-                backgroundColor: 'var(--color-canvas)',
-                color: 'var(--color-ink)',
-              }}
+      {/* Cluster Detail Modal */}
+      <Modal
+        open={Boolean(selectedCluster)}
+        onClose={() => setSelectedCluster(null)}
+        title={selectedCluster ? `Cluster · ${selectedCluster.cluster_id}` : 'Cluster Details'}
+        subtitle={selectedCluster?.title}
+        ariaLabel="Cluster detail panel"
+      >
+        {selectedCluster && (
+          <div className="flex flex-col gap-5">
+            <p className="type-body-sm m-0" style={{ color: 'var(--color-body)' }}>
+              {selectedCluster.summary}
+            </p>
+
+            <dl
+              className="m-0 grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2"
+              style={{ borderTop: '1px solid var(--color-hairline)' }}
             >
-              <X size={16} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Category
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {selectedCluster.category}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  District &amp; Location
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {selectedCluster.location.district}
+                  {selectedCluster.location.taluka ? ` / ${selectedCluster.location.taluka}` : ''}
+                  {selectedCluster.location.village_or_city
+                    ? ` · ${selectedCluster.location.village_or_city}`
+                    : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Associated Grievances
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {selectedCluster.grievance_count}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Similarity Score
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {Math.round(selectedCluster.average_similarity * 100)}%
+                </dd>
+              </div>
+            </dl>
 
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-              Update Status:
-            </span>
-            {(['active', 'monitoring', 'resolved', 'archived'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => handleStatusChange(selectedCluster.cluster_id, st)}
-                className="type-body-xs px-3 py-1 cursor-pointer"
-                style={{
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor:
-                    selectedCluster.status === st ? 'var(--color-primary)' : 'var(--color-canvas)',
-                  color:
-                    selectedCluster.status === st ? 'var(--color-on-primary)' : 'var(--color-ink)',
-                  border: '1px solid var(--color-hairline)',
-                  fontWeight: 600,
-                }}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
-
-          <p className="type-body-xs m-0 mb-2" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-            Related Grievance IDs ({selectedCluster.grievance_ids.length})
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {selectedCluster.grievance_ids.map((gid) => (
-              <span
-                key={gid}
-                className="type-body-xs px-3 py-1"
-                style={{
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor: 'var(--color-canvas)',
-                  border: '1px solid var(--color-hairline)',
-                  color: 'var(--color-ink)',
-                  fontWeight: 600,
-                }}
-              >
-                {gid}
+            <div className="flex flex-wrap items-center gap-2 pt-3" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Update Status:
               </span>
-            ))}
+              {(['active', 'monitoring', 'resolved', 'archived'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => handleStatusChange(selectedCluster.cluster_id, st)}
+                  className="type-body-xs px-3 py-1 cursor-pointer"
+                  style={{
+                    borderRadius: 'var(--radius-full)',
+                    backgroundColor:
+                      selectedCluster.status === st ? 'var(--color-primary)' : 'var(--color-surface)',
+                    color:
+                      selectedCluster.status === st ? 'var(--color-on-primary)' : 'var(--color-ink)',
+                    border: '1px solid var(--color-hairline)',
+                    fontWeight: 600,
+                  }}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <p className="type-body-xs m-0 mb-2" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Related Grievance IDs ({selectedCluster.grievance_ids.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {selectedCluster.grievance_ids.map((gid) => (
+                  <span
+                    key={gid}
+                    className="type-body-xs px-3 py-1"
+                    style={{
+                      borderRadius: 'var(--radius-full)',
+                      backgroundColor: 'var(--color-surface)',
+                      border: '1px solid var(--color-hairline)',
+                      color: 'var(--color-ink)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {gid}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
-        </Card>
-      )}
+        )}
+      </Modal>
     </div>
   )
 }

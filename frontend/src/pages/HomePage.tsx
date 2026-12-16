@@ -1,13 +1,18 @@
 import {
+  Activity,
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Database,
   FileText,
   Inbox,
+  Layers,
   MessageSquarePlus,
   RefreshCw,
   Settings,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -17,18 +22,58 @@ import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
 import { fetchAuditLogs, type AuditEvent } from '../services/auditService'
 
+const ACTIVITY_META: Record<string, { label: string; kind: 'submission' | 'ai' | 'sla' | 'cluster' | 'default' }> = {
+  GRIEVANCE_SUBMITTED: { label: 'New citizen grievance submitted', kind: 'submission' },
+  GRIEVANCE_UPDATED: { label: 'Grievance details updated', kind: 'submission' },
+  GRIEVANCE_STATUS_CHANGED: { label: 'Officer updated grievance status', kind: 'submission' },
+  AI_INTAKE_ANALYZED: { label: 'AI intake analysis completed', kind: 'ai' },
+  POLICY_EVALUATED: { label: 'Deterministic policy rules evaluated', kind: 'ai' },
+  SLA_ESCALATION_TRIGGERED: { label: 'SLA escalation threshold triggered', kind: 'sla' },
+  CLUSTER_CREATED: { label: 'New incident cluster detected', kind: 'cluster' },
+  CLUSTER_UPDATED: { label: 'Incident cluster status updated', kind: 'cluster' },
+  CLUSTER_GRIEVANCE_ADDED: { label: 'Grievance linked to incident cluster', kind: 'cluster' },
+}
+
+function getActivityMeta(eventType: string) {
+  return (
+    ACTIVITY_META[eventType] ?? {
+      label: eventType.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()),
+      kind: 'default' as const,
+    }
+  )
+}
+
+function ActivityIcon({ kind }: { kind: 'submission' | 'ai' | 'sla' | 'cluster' | 'default' }) {
+  const style = { color: 'var(--color-primary)', flexShrink: 0 } as const
+  if (kind === 'ai') return <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
+  if (kind === 'sla') return <AlertTriangle size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
+  if (kind === 'cluster') return <Layers size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
+  if (kind === 'submission') return <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
+  return <Activity size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
+}
+
 export function HomePage() {
   const navigate = useNavigate()
   const systemStatus = useSystemStatus()
   const summary = useDashboardSummary()
   const [recentEvents, setRecentEvents] = useState<AuditEvent[]>([])
+  const [activityLoading, setActivityLoading] = useState(true)
+  const [activityError, setActivityError] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     fetchAuditLogs({ page: 1, page_size: 4 }, controller.signal)
-      .then((res) => setRecentEvents(res.items))
-      .catch(() => {
-        if (!controller.signal.aborted) setRecentEvents([])
+      .then((res) => {
+        setRecentEvents(res.items)
+        setActivityError(null)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setRecentEvents([])
+        setActivityError(err instanceof Error ? err.message : 'Unable to load recent activity')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setActivityLoading(false)
       })
     return () => controller.abort()
   }, [])
@@ -36,9 +81,14 @@ export function HomePage() {
   const handleRefreshAll = () => {
     systemStatus.refresh()
     summary.refresh()
+    setActivityLoading(true)
+    setActivityError(null)
     fetchAuditLogs({ page: 1, page_size: 4 })
       .then((res) => setRecentEvents(res.items))
-      .catch(() => {})
+      .catch((err: unknown) =>
+        setActivityError(err instanceof Error ? err.message : 'Unable to load recent activity'),
+      )
+      .finally(() => setActivityLoading(false))
   }
 
   const connectionLabel =
@@ -366,7 +416,26 @@ export function HomePage() {
               Recent audit-trail events
             </p>
 
-            {recentEvents.length === 0 ? (
+            {activityLoading ? (
+              <p className="type-body-xs m-0 py-4" style={{ color: 'var(--color-muted)' }}>
+                Loading operational activity…
+              </p>
+            ) : activityError ? (
+              <div
+                className="py-4 px-4"
+                style={{
+                  backgroundColor: 'var(--color-surface)',
+                  borderRadius: 'var(--radius-xs)',
+                }}
+              >
+                <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  Unable to load activity
+                </p>
+                <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                  {activityError}
+                </p>
+              </div>
+            ) : recentEvents.length === 0 ? (
               <div
                 className="py-6 text-center"
                 style={{
@@ -383,59 +452,93 @@ export function HomePage() {
                 </p>
               </div>
             ) : (
-              <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                {recentEvents.map((ev) => (
-                  <li
-                    key={ev.event_id}
-                    className="pb-2.5"
-                    style={{ borderBottom: '1px solid var(--color-hairline)' }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                        {ev.event_type}
-                      </span>
-                      <span className="type-body-xs" style={{ color: 'var(--color-faint)' }}>
-                        {new Date(ev.timestamp).toLocaleTimeString()}
-                      </span>
-                    </div>
-                    <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
-                      {ev.entity_type} · {ev.entity_id} ({ev.actor_type})
-                    </p>
-                  </li>
-                ))}
+              <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                {recentEvents.map((ev) => {
+                  const meta = getActivityMeta(ev.event_type)
+                  return (
+                    <li key={ev.event_id}>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/app/audit-logs?event_id=${encodeURIComponent(ev.event_id)}`)}
+                        className="w-full text-left flex items-start gap-2.5 p-2.5 cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          border: '1px solid var(--color-hairline)',
+                          borderRadius: 'var(--radius-xs)',
+                        }}
+                      >
+                        <span className="mt-0.5">
+                          <ActivityIcon kind={meta.kind} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="type-body-xs truncate" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                              {meta.label}
+                            </span>
+                            <span className="type-body-xs shrink-0" style={{ color: 'var(--color-faint)' }}>
+                              {new Date(ev.timestamp).toLocaleTimeString()}
+                            </span>
+                          </span>
+                          <span className="block type-body-xs mt-0.5 truncate" style={{ color: 'var(--color-muted)' }}>
+                            {ev.entity_type} · {ev.entity_id} · {ev.actor_type}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </Card>
 
           <Card>
-            <h2 className="type-heading-sm mb-3">Platform Milestones</h2>
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="type-heading-sm">Platform Milestones</h2>
+              <span
+                className="type-body-xs px-2.5 py-0.5"
+                style={{
+                  borderRadius: 'var(--radius-full)',
+                  backgroundColor: 'var(--color-canvas)',
+                  border: '1px solid var(--color-hairline)',
+                  color: 'var(--color-primary)',
+                  fontWeight: 600,
+                }}
+              >
+                {PROJECT_ROADMAP.filter((p) => p.status === 'COMPLETED').length}/{PROJECT_ROADMAP.length} Complete
+              </span>
+            </div>
+            <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
               {PROJECT_ROADMAP.map((phase) => (
                 <li
                   key={phase.phase}
-                  className="flex items-center justify-between gap-2 type-body-xs"
+                  className="flex items-start gap-2.5 pb-2.5"
+                  style={{ borderBottom: '1px solid var(--color-hairline)' }}
                 >
-                  <span style={{ color: 'var(--color-body)' }}>
-                    Phase {phase.phase}: {phase.title}
-                  </span>
-                  <span
-                    className="shrink-0 px-2 py-0.5"
+                  <CheckCircle2
+                    size={15}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="mt-0.5 shrink-0"
                     style={{
-                      borderRadius: 'var(--radius-full)',
-                      backgroundColor: 'var(--color-canvas)',
-                      border: '1px solid var(--color-hairline)',
                       color:
                         phase.status === 'COMPLETED'
                           ? 'var(--color-primary)'
                           : 'var(--color-muted)',
-                      fontWeight: 600,
                     }}
-                  >
-                    {phase.status}
-                  </span>
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                        Phase {phase.phase}: {phase.title}
+                      </span>
+                    </div>
+                    <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                      {phase.description}
+                    </p>
+                  </div>
                 </li>
               ))}
-            </ul>
+            </ol>
           </Card>
         </section>
       </div>

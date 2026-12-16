@@ -5,10 +5,10 @@ import {
   Eye,
   RefreshCw,
   ScrollText,
-  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, KpiCard } from '../components'
+import { useSearchParams } from 'react-router-dom'
+import { Button, Card, KpiCard, Modal } from '../components'
 import {
   fetchAuditEventById,
   fetchAuditLogs,
@@ -23,6 +23,8 @@ import {
 const ACTOR_TYPES: readonly (AuditActorType | '')[] = ['', 'system', 'officer', 'citizen']
 
 export function AuditLogsPage() {
+  const [searchParams] = useSearchParams()
+  const initialEventId = searchParams.get('event_id')
   const [filters, setFilters] = useState<AuditFilters>({ page: 1, page_size: 15 })
   const [eventTypeInput, setEventTypeInput] = useState('')
   const [entityIdInput, setEntityIdInput] = useState('')
@@ -86,6 +88,15 @@ export function AuditLogsPage() {
 
     return () => controller.abort()
   }, [filters, refreshTick])
+
+  useEffect(() => {
+    if (!initialEventId) return
+    const controller = new AbortController()
+    fetchAuditEventById(initialEventId, controller.signal)
+      .then((detail) => setSelectedEvent(detail))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [initialEventId])
 
   const handleInspectEvent = async (eventId: string) => {
     try {
@@ -365,47 +376,74 @@ export function AuditLogsPage() {
         )}
       </Card>
 
-      {selectedEvent && (
-        <section aria-label="Audit event detail panel">
-          <Card>
-            <div className="flex items-start justify-between gap-4 mb-3">
+      <Modal
+        open={Boolean(selectedEvent)}
+        onClose={() => setSelectedEvent(null)}
+        title={selectedEvent?.event_type ?? 'Audit Event'}
+        subtitle={
+          selectedEvent
+            ? `${selectedEvent.event_id} · ${new Date(selectedEvent.timestamp).toLocaleString()}`
+            : undefined
+        }
+        ariaLabel="Audit event detail panel"
+      >
+        {selectedEvent && (
+          <div className="flex flex-col gap-4">
+            <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <h3 className="type-heading-sm">{selectedEvent.event_type}</h3>
-                <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                  {selectedEvent.event_id} · {new Date(selectedEvent.timestamp).toLocaleString()}
-                </p>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Audit Event ID
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {selectedEvent.event_id}
+                </dd>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedEvent(null)}
-                aria-label="Close audit detail"
-                className="inline-flex items-center justify-center cursor-pointer"
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Actor
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {selectedEvent.actor_type}
+                  {selectedEvent.actor_id ? ` (${selectedEvent.actor_id})` : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Associated Entity
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {selectedEvent.entity_type} · {selectedEvent.entity_id}
+                </dd>
+              </div>
+              <div>
+                <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  Timestamp
+                </dt>
+                <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)' }}>
+                  {new Date(selectedEvent.timestamp).toLocaleString()}
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <p className="type-body-xs m-0 mb-1.5" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Event Metadata (JSON)
+              </p>
+              <pre
+                className="type-body-xs m-0 p-3.5 overflow-x-auto"
                 style={{
-                  minWidth: '36px',
-                  minHeight: '36px',
-                  borderRadius: 'var(--radius-full)',
+                  backgroundColor: 'var(--color-surface)',
+                  borderRadius: 'var(--radius-xs)',
                   border: '1px solid var(--color-hairline)',
-                  backgroundColor: 'var(--color-canvas)',
-                  color: 'var(--color-ink)',
+                  color: 'var(--color-body)',
                 }}
               >
-                <X size={16} strokeWidth={1.75} aria-hidden="true" />
-              </button>
+                {JSON.stringify(selectedEvent.metadata, null, 2)}
+              </pre>
             </div>
-            <pre
-              className="type-body-xs m-0 p-3 overflow-x-auto"
-              style={{
-                backgroundColor: 'var(--color-canvas)',
-                borderRadius: 'var(--radius-xs)',
-                border: '1px solid var(--color-hairline)',
-                color: 'var(--color-body)',
-              }}
-            >
-              {JSON.stringify(selectedEvent.metadata, null, 2)}
-            </pre>
-          </Card>
-        </section>
-      )}
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
