@@ -53,6 +53,9 @@ export interface Grievance {
   identity_hiding_required: boolean
   auto_resolution_allowed: boolean
   potential_duplicates?: DuplicateCandidate[]
+  submitted_by_user_id?: string | null
+  assigned_staff_user_id?: string | null
+  resolution_note?: string | null
   submission_date?: string
   created_at: string
   updated_at: string

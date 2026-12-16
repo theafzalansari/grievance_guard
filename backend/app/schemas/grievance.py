@@ -1,6 +1,7 @@
 """Pydantic schemas for grievance API requests and responses."""
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -166,6 +167,10 @@ class GrievanceResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     potential_duplicates: list[DuplicateCandidate] = Field(default_factory=list)
+    submitted_by_user_id: str | None = None
+    assigned_staff_user_id: str | None = None
+    progress_notes: list[dict[str, Any]] = Field(default_factory=list)
+    resolution_note: str | None = None
 
 
 class GrievanceListResponse(BaseModel):

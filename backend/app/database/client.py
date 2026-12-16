@@ -108,6 +108,8 @@ class DatabaseManager:
         await grievances.create_index([("assigned_department", ASCENDING)])
         await grievances.create_index([("department_id", ASCENDING)])
         await grievances.create_index([("priority", ASCENDING)])
+        await grievances.create_index([("submitted_by_user_id", ASCENDING)])
+        await grievances.create_index([("assigned_staff_user_id", ASCENDING)])
 
         departments = self._database["departments"]
         await departments.create_index([("code", ASCENDING)], unique=True)
@@ -149,6 +151,20 @@ class DatabaseManager:
         await audit_logs.create_index([("entity_type", ASCENDING)])
         await audit_logs.create_index([("entity_id", ASCENDING)])
         await audit_logs.create_index([("timestamp", DESCENDING)])
+
+        # Phase 10 authentication & RBAC collections
+        users = self._database["users"]
+        await users.create_index([("user_id", ASCENDING)], unique=True)
+        await users.create_index([("email_normalized", ASCENDING)], unique=True)
+        await users.create_index([("role", ASCENDING)])
+        await users.create_index([("department_id", ASCENDING)])
+        await users.create_index([("is_active", ASCENDING)])
+
+        auth_sessions = self._database["auth_sessions"]
+        await auth_sessions.create_index([("session_id", ASCENDING)], unique=True)
+        await auth_sessions.create_index([("refresh_token_hash", ASCENDING)], unique=True)
+        await auth_sessions.create_index([("user_id", ASCENDING)])
+        await auth_sessions.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
 
     async def verify_connection(self) -> bool:
         """Actively ping MongoDB, reconnecting if startup was unsuccessful."""

@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.api.auth_deps import require_officer_route_access
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
 from app.schemas.audit import (
@@ -15,7 +16,11 @@ from app.schemas.audit import (
 )
 from app.services.audit_service import AuditEventNotFoundError, AuditService
 
-router = APIRouter(prefix="/audit-logs", tags=["audit-logs"])
+router = APIRouter(
+    prefix="/audit-logs",
+    tags=["audit-logs"],
+    dependencies=[Depends(require_officer_route_access)],
+)
 
 
 def get_audit_service(database: Any = Depends(get_database)) -> AuditService:

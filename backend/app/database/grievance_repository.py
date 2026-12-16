@@ -75,11 +75,14 @@ class GrievanceRepository:
         language: str | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
+        submitted_by_user_id: str | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[dict[str, Any]], int]:
         """Return paginated grievances matching MongoDB query filters and total count."""
         query: dict[str, Any] = {}
+        if submitted_by_user_id:
+            query["submitted_by_user_id"] = submitted_by_user_id
         if search:
             query["grievance_id"] = {"$regex": re.escape(search.strip()), "$options": "i"}
         if status:

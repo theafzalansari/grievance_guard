@@ -5,7 +5,7 @@ interface KpiCardProps {
   label: string
   value: string
   caption: string
-  delta: string
+  delta?: string
   icon: LucideIcon
 }
 

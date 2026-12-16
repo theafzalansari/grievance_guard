@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.api.auth_deps import require_officer_route_access
 from app.core.config import Settings, get_settings
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
@@ -44,6 +45,7 @@ def get_sla_service(
     "/summary",
     response_model=SlaSummaryResponse,
     summary="Get real-time SLA compliance summary",
+    dependencies=[Depends(require_officer_route_access)],
 )
 async def get_sla_summary(
     service: SlaService = Depends(get_sla_service),
@@ -56,6 +58,7 @@ async def get_sla_summary(
     "/grievances",
     response_model=SlaGrievanceListResponse,
     summary="List grievances with computed SLA status and deadlines",
+    dependencies=[Depends(require_officer_route_access)],
 )
 async def list_sla_grievances(
     sla_status: SlaStatus | None = Query(default=None),
@@ -79,6 +82,7 @@ async def list_sla_grievances(
     "/escalations",
     response_model=SlaEscalationListResponse,
     summary="List recorded SLA escalation events",
+    dependencies=[Depends(require_officer_route_access)],
 )
 async def list_sla_escalations(
     sla_status: SlaStatus | None = Query(default=None),

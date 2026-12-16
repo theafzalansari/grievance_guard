@@ -1,0 +1,67 @@
+import { BarChart3 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Card, KpiCard } from '../../components'
+import {
+  fetchDepartmentReports,
+  type DepartmentReportsResponse,
+} from '../../services/roleWorkspaceService'
+
+export function DepartmentReportsPage() {
+  const [data, setData] = useState<DepartmentReportsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchDepartmentReports(controller.signal)
+      .then((res) => {
+        setData(res)
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : 'Unable to load department reports')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  return (
+    <div className="flex flex-col gap-6">
+      {error && (
+        <Card surface="canvas">
+          <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{error}</p>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Total Volume" value={data ? String(data.total_volume) : '—'} caption={loading ? 'Loading…' : 'Department total'} icon={BarChart3} />
+        <KpiCard label="Resolved" value={data ? String(data.resolved_count) : '—'} caption="Completed cases" icon={BarChart3} />
+        <KpiCard label="Pending Workload" value={data ? String(data.pending_workload) : '—'} caption="Open cases" icon={BarChart3} />
+        <KpiCard label="SLA Compliance" value={data ? `${data.sla_compliance_percentage}%` : '—'} caption="Non-breached ratio" icon={BarChart3} />
+      </div>
+
+      <Card surface="canvas">
+        <h2 className="type-heading-sm mb-3">Category-wise Distribution</h2>
+        {data && Object.keys(data.category_distribution).length === 0 ? (
+          <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>No category records yet.</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {Object.entries(data?.category_distribution ?? {}).map(([cat, count]) => (
+              <li
+                key={cat}
+                className="flex items-center justify-between py-2"
+                style={{ borderBottom: '1px solid var(--color-hairline)' }}
+              >
+                <span className="type-body-sm" style={{ color: 'var(--color-ink)' }}>{cat}</span>
+                <span className="type-body-sm" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{count}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  )
+}

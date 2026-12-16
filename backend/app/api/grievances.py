@@ -5,12 +5,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.api.auth_deps import get_optional_current_user, require_officer_route_access
 from app.api.clusters import get_cluster_service
 from app.core.config import Settings, get_settings
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
+from app.schemas.auth import UserPublicResponse
 from app.services.audit_service import AuditService
 from app.models.grievance import (
     GrievanceLanguage,
@@ -67,10 +69,14 @@ def _normalize_utc(dt: datetime | None) -> datetime | None:
 async def create_grievance(
     payload: GrievanceCreateRequest,
     service: GrievanceService = Depends(get_grievance_service),
+    current_user: UserPublicResponse | None = Depends(get_optional_current_user),
 ) -> GrievanceResponse:
     """Validate and persist a new grievance with a unique grievance_id."""
     try:
-        return await service.create_grievance(payload)
+        return await service.create_grievance(
+            payload,
+            submitted_by_user_id=current_user.user_id if current_user else None,
+        )
     except (InvalidReferenceError, InvalidAnalysisTokenError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -82,6 +88,7 @@ async def create_grievance(
     "",
     response_model=GrievanceListResponse,
     summary="List grievances with pagination, search, and filtering",
+    dependencies=[Depends(require_officer_route_access)],
 )
 async def list_grievances(
     search: str | None = Query(default=None, min_length=1, max_length=64),
@@ -123,21 +130,34 @@ async def list_grievances(
 async def get_grievance(
     grievance_id: str,
     service: GrievanceService = Depends(get_grievance_service),
+    current_user: UserPublicResponse | None = Depends(get_optional_current_user),
 ) -> GrievanceResponse:
     """Retrieve a single grievance or return 404 if not found."""
     try:
-        return await service.get_grievance(grievance_id)
+        record = await service.get_grievance(grievance_id)
     except GrievanceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    if (
+        current_user is not None
+        and current_user.role == "citizen"
+        and record.submitted_by_user_id
+        and record.submitted_by_user_id != current_user.user_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view this grievance.",
+        )
+    return record
 
 
 @router.patch(
     "/{grievance_id}",
     response_model=GrievanceResponse,
     summary="Partially update permitted grievance fields",
+    dependencies=[Depends(require_officer_route_access)],
 )
 async def update_grievance(
     grievance_id: str,
@@ -163,6 +183,7 @@ async def update_grievance(
     "/{grievance_id}/status",
     response_model=GrievanceResponse,
     summary="Controlled status transition for a grievance",
+    dependencies=[Depends(require_officer_route_access)],
 )
 async def update_grievance_status(
     grievance_id: str,

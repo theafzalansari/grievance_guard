@@ -1,6 +1,8 @@
 import { ArrowRight, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useOptionalAuth } from '../contexts/AuthContext'
+import { getDefaultRouteForRole } from '../services/authService'
 import { Button } from './Button'
 
 const LANDING_LINKS = [
@@ -16,6 +18,7 @@ interface NavbarProps {
 
 export function Navbar({ fixed = false }: NavbarProps) {
   const navigate = useNavigate()
+  const auth = useOptionalAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
@@ -103,10 +106,12 @@ export function Navbar({ fixed = false }: NavbarProps) {
             </Link>
             <Button
               variant="primary"
-              onClick={() => navigate('/app/overview')}
+              onClick={() =>
+                navigate(auth?.user ? getDefaultRouteForRole(auth.user.role) : '/login')
+              }
               className="hidden sm:inline-flex"
             >
-              <span>Explore Platform</span>
+              <span>{auth?.user ? 'My Workspace' : 'Sign In'}</span>
               <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
             </Button>
 

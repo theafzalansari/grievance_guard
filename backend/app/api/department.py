@@ -1,0 +1,245 @@
+"""Department Workspace API endpoints (strictly scoped to user's department)."""
+
+from __future__ import annotations
+
+import math
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict, Field
+from pymongo.asynchronous.database import AsyncDatabase
+
+from app.api.auth_deps import require_department_access
+from app.api.sla import get_sla_service
+from app.database.audit_repository import AuditRepository
+from app.database.auth_repository import AuthRepository
+from app.database.client import get_database
+from app.database.grievance_repository import GrievanceRepository
+from app.models.grievance import ALLOWED_STATUS_TRANSITIONS, GrievanceStatus
+from app.schemas.auth import UserPublicResponse
+from app.schemas.grievance import GrievanceListResponse, GrievanceResponse
+from app.services.audit_service import AuditService
+from app.services.auth_service import to_user_public
+from app.services.grievance_service import _to_grievance_response
+from app.services.sla_service import SlaService
+
+router = APIRouter(prefix="/department", tags=["department"])
+
+
+class DepartmentGrievanceUpdateRequest(BaseModel):
+    """Permitted department workflow update payload (cannot change department_id or policy flags)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: GrievanceStatus | None = None
+    assigned_staff_user_id: str | None = Field(default=None, max_length=64)
+    progress_note: str | None = Field(default=None, min_length=2, max_length=1000)
+    resolution_note: str | None = Field(default=None, min_length=2, max_length=2000)
+
+
+def _resolve_department_scope(user: UserPublicResponse, requested_dept_id: str | None) -> str:
+    if user.role == "admin" and requested_dept_id:
+        return requested_dept_id
+    if not user.department_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No department assigned to this account.",
+        )
+    if requested_dept_id and requested_dept_id != user.department_id and user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-department access is not permitted.",
+        )
+    return user.department_id
+
+
+@router.get("/overview")
+async def get_department_overview(
+    department_id: str | None = Query(default=None),
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    sla_service: SlaService = Depends(get_sla_service),
+) -> dict[str, Any]:
+    dept_id = _resolve_department_scope(user, department_id)
+    repo = GrievanceRepository(database)
+    items, total = await repo.list_grievances(department_id=dept_id, page=1, page_size=200)
+
+    newly_assigned = sum(1 for d in items if d.get("status") in {"submitted", "triaged"})
+    pending_review = sum(1 for d in items if d.get("status") == "in_review")
+    escalated = sum(1 for d in items if d.get("status") == "escalated")
+    resolved = sum(1 for d in items if d.get("status") in {"resolved", "closed"})
+
+    sla_list = await sla_service.list_sla_grievances(department_id=dept_id, page=1, page_size=200)
+    sla_at_risk = sum(1 for s in sla_list.items if s.sla_status == "AT_RISK")
+    overdue = sum(1 for s in sla_list.items if s.sla_status == "BREACHED")
+
+    return {
+        "department_id": dept_id,
+        "department_name": user.department_name,
+        "total_assigned": total,
+        "newly_assigned": newly_assigned,
+        "pending_review": pending_review,
+        "in_progress": pending_review + escalated,
+        "resolved": resolved,
+        "sla_at_risk": sla_at_risk,
+        "overdue": overdue,
+    }
+
+
+@router.get("/grievances", response_model=GrievanceListResponse)
+async def list_department_grievances(
+    search: str | None = Query(default=None),
+    status_filter: GrievanceStatus | None = Query(default=None, alias="status"),
+    priority: str | None = Query(default=None),
+    department_id: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=50),
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> GrievanceListResponse:
+    dept_id = _resolve_department_scope(user, department_id)
+    repo = GrievanceRepository(database)
+    items, total = await repo.list_grievances(
+        search=search,
+        status=status_filter,
+        priority=priority,
+        department_id=dept_id,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
+    return GrievanceListResponse(
+        items=[_to_grievance_response(d) for d in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
+@router.patch("/grievances/{grievance_id}", response_model=GrievanceResponse)
+async def update_department_grievance(
+    grievance_id: str,
+    payload: DepartmentGrievanceUpdateRequest,
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> GrievanceResponse:
+    dept_id = _resolve_department_scope(user, None)
+    repo = GrievanceRepository(database)
+    existing = await repo.get_by_grievance_id(grievance_id)
+    if existing is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
+    if existing.get("department_id") != dept_id and user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot modify grievances assigned to another department.",
+        )
+
+    updates: dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
+
+    if payload.status is not None and payload.status != existing["status"]:
+        allowed = ALLOWED_STATUS_TRANSITIONS.get(existing["status"], frozenset())
+        if payload.status not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot transition from '{existing['status']}' to '{payload.status}'.",
+            )
+        updates["status"] = payload.status
+
+    if payload.assigned_staff_user_id is not None:
+        auth_repo = AuthRepository(database)
+        staff_doc = await auth_repo.get_user_by_id(payload.assigned_staff_user_id)
+        if staff_doc is None or staff_doc.get("department_id") != existing.get("department_id"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Assigned staff must be an active member of this department.",
+            )
+        updates["assigned_staff_user_id"] = payload.assigned_staff_user_id
+
+    if payload.resolution_note is not None:
+        updates["resolution_note"] = payload.resolution_note.strip()
+
+    if payload.progress_note is not None:
+        notes = list(existing.get("progress_notes") or [])
+        notes.append(
+            {
+                "note": payload.progress_note.strip(),
+                "author_name": user.full_name,
+                "author_role": user.role,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        updates["progress_notes"] = notes
+
+    updated_doc = await repo.update_fields(grievance_id, updates)
+    if updated_doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
+
+    audit = AuditService(AuditRepository(database))
+    await audit.record_event(
+        event_type="DEPARTMENT_GRIEVANCE_UPDATED",
+        actor_type="officer",
+        actor_id=user.user_id,
+        entity_type="grievance",
+        entity_id=grievance_id,
+        metadata={
+            "department_id": existing.get("department_id"),
+            "status": updated_doc.get("status"),
+            "assigned_staff_user_id": updated_doc.get("assigned_staff_user_id"),
+        },
+    )
+    return _to_grievance_response(updated_doc)
+
+
+@router.get("/team")
+async def get_department_team(
+    department_id: str | None = Query(default=None),
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> dict[str, Any]:
+    dept_id = _resolve_department_scope(user, department_id)
+    auth_repo = AuthRepository(database)
+    members, total, _ = await auth_repo.list_users(
+        role="department_user",
+        department_id=dept_id,
+        page=1,
+        page_size=100,
+    )
+    return {
+        "department_id": dept_id,
+        "members": [to_user_public(m).model_dump() for m in members],
+        "total": total,
+    }
+
+
+@router.get("/reports")
+async def get_department_reports(
+    department_id: str | None = Query(default=None),
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    sla_service: SlaService = Depends(get_sla_service),
+) -> dict[str, Any]:
+    dept_id = _resolve_department_scope(user, department_id)
+    repo = GrievanceRepository(database)
+    items, total = await repo.list_grievances(department_id=dept_id, page=1, page_size=200)
+    sla_list = await sla_service.list_sla_grievances(department_id=dept_id, page=1, page_size=200)
+
+    resolved_count = sum(1 for d in items if d.get("status") in {"resolved", "closed"})
+    pending_workload = total - resolved_count
+    breached_count = sum(1 for s in sla_list.items if s.sla_status == "BREACHED")
+    compliance = round(((total - breached_count) / total) * 100, 1) if total > 0 else 100.0
+
+    by_category: dict[str, int] = {}
+    for d in items:
+        cat = str(d.get("category") or "Uncategorized")
+        by_category[cat] = by_category.get(cat, 0) + 1
+
+    return {
+        "department_id": dept_id,
+        "total_volume": total,
+        "resolved_count": resolved_count,
+        "pending_workload": pending_workload,
+        "sla_compliance_percentage": compliance,
+        "category_distribution": by_category,
+    }

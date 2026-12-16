@@ -1,6 +1,14 @@
-import { PanelLeftClose, PanelLeftOpen, User, X } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { LogOut, PanelLeftClose, PanelLeftOpen, Shield, User, X } from 'lucide-react'
+import { NavLink, useNavigate } from 'react-router-dom'
+import { useOptionalAuth } from '../contexts/AuthContext'
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM, type NavItem } from '../routes/navigation'
+
+const ADMIN_ACCOUNTS_ITEM: NavItem = {
+  path: '/app/admin/users',
+  label: 'Accounts',
+  description: 'Admin-only user and department account provisioning.',
+  icon: Shield,
+}
 
 interface SidebarProps {
   collapsed: boolean
@@ -65,6 +73,15 @@ export function Sidebar({
   onToggleCollapse,
   onCloseMobile,
 }: SidebarProps) {
+  const auth = useOptionalAuth()
+  const navigate = useNavigate()
+
+  const handleLogout = async () => {
+    if (!auth) return
+    await auth.logout()
+    navigate('/login', { replace: true })
+  }
+
   const desktopWidth = collapsed
     ? 'var(--sidebar-collapsed-width)'
     : 'var(--sidebar-width)'
@@ -191,6 +208,15 @@ export function Sidebar({
                 />
               </li>
             ))}
+            {auth?.user?.role === 'admin' && (
+              <li>
+                <SidebarLink
+                  item={ADMIN_ACCOUNTS_ITEM}
+                  collapsed={isCompact}
+                  onNavigate={onCloseMobile}
+                />
+              </li>
+            )}
           </ul>
         </nav>
 
@@ -228,22 +254,40 @@ export function Sidebar({
               <User size={16} strokeWidth={1.75} />
             </div>
             {!isCompact && (
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p
                   className="type-body-sm m-0 truncate"
                   style={{ color: 'var(--color-ink)', fontWeight: 600 }}
                 >
-                  Officer Workspace
+                  {auth?.user ? auth.user.full_name : 'Officer Workspace'}
                 </p>
                 <p
                   className="type-body-xs m-0 truncate"
                   style={{ color: 'var(--color-muted)' }}
                 >
-                  Authentication pending
+                  {auth?.user ? auth.user.role : 'Role-based access active'}
                 </p>
               </div>
             )}
           </div>
+          {auth?.user && !isCompact && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 type-body-xs cursor-pointer"
+              style={{
+                minHeight: '34px',
+                borderRadius: 'var(--radius-full)',
+                backgroundColor: 'var(--color-canvas)',
+                border: '1px solid var(--color-hairline)',
+                color: 'var(--color-ink)',
+                fontWeight: 600,
+              }}
+            >
+              <LogOut size={13} strokeWidth={1.75} aria-hidden="true" />
+              Sign Out
+            </button>
+          )}
         </div>
       </div>
     )

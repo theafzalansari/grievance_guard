@@ -338,7 +338,7 @@ export function SettingsPage() {
                 Authentication &amp; RBAC
               </dt>
               <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                Pending (Development Mode)
+                Active (Argon2id · HttpOnly Cookies · RBAC)
               </dd>
             </div>
             <div>
@@ -346,7 +346,7 @@ export function SettingsPage() {
                 Officer Workspace Access
               </dt>
               <dd className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)' }}>
-                Open for demonstration
+                Restricted to Officer &amp; Admin roles
               </dd>
             </div>
             <div className="sm:col-span-2">

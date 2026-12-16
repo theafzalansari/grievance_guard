@@ -1,0 +1,314 @@
+import { Eye, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Button, Card, Modal } from '../../components'
+import type { UserProfile } from '../../services/authService'
+import type { Grievance, GrievanceListResponse, GrievanceStatus } from '../../services/grievanceService'
+import {
+  fetchDepartmentGrievances,
+  fetchDepartmentTeam,
+  updateDepartmentGrievance,
+} from '../../services/roleWorkspaceService'
+
+const ALLOWED_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> = {
+  submitted: ['triaged', 'in_review', 'escalated'],
+  triaged: ['in_review', 'escalated', 'resolved'],
+  in_review: ['escalated', 'resolved'],
+  escalated: ['in_review', 'resolved'],
+  resolved: ['closed', 'in_review'],
+  closed: [],
+}
+
+export function DepartmentGrievancesPage() {
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [data, setData] = useState<GrievanceListResponse | null>(null)
+  const [team, setTeam] = useState<UserProfile[]>([])
+  const [selected, setSelected] = useState<Grievance | null>(null)
+  const [staffId, setStaffId] = useState('')
+  const [progressNote, setProgressNote] = useState('')
+  const [resolutionNote, setResolutionNote] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [refreshTick, setRefreshTick] = useState(0)
+
+  const refresh = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    setRefreshTick((t) => t + 1)
+  }, [])
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput), 250)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchDepartmentTeam(controller.signal)
+      .then((res) => setTeam(res.members))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchDepartmentGrievances({ search, status: statusFilter, page: 1, page_size: 20 }, controller.signal)
+      .then((res) => {
+        setData(res)
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : 'Unable to load department grievances')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [search, statusFilter, refreshTick])
+
+  const openModal = (item: Grievance) => {
+    setSelected(item)
+    setStaffId(item.assigned_staff_user_id ?? '')
+    setProgressNote('')
+    setResolutionNote(item.resolution_note ?? '')
+  }
+
+  const handleUpdate = async (e: FormEvent, nextStatus?: GrievanceStatus) => {
+    e.preventDefault()
+    if (!selected) return
+    setSaving(true)
+    setError(null)
+    try {
+      const updated = await updateDepartmentGrievance(selected.grievance_id, {
+        status: nextStatus,
+        assigned_staff_user_id: staffId || undefined,
+        progress_note: progressNote.trim() || undefined,
+        resolution_note: resolutionNote.trim() || undefined,
+      })
+      setSelected(updated)
+      setProgressNote('')
+      refresh()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to update grievance')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 flex-1">
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Search Tracking ID
+              </span>
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="GG-2026-"
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Status
+              </span>
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setLoading(true)
+                  setStatusFilter(e.target.value)
+                }}
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              >
+                <option value="">All Statuses</option>
+                {(['submitted', 'triaged', 'in_review', 'escalated', 'resolved', 'closed'] as const).map((s) => (
+                  <option key={s} value={s}>{s.replace('_', ' ')}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <Button variant="secondary" onClick={refresh}>
+            <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
+      </Card>
+
+      {error && (
+        <Card surface="canvas">
+          <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+            {error}
+          </p>
+        </Card>
+      )}
+
+      <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
+        {loading ? (
+          <p className="type-body-sm px-6 py-8 m-0 text-center" style={{ color: 'var(--color-muted)' }}>
+            Loading department queue…
+          </p>
+        ) : data && data.items.length === 0 ? (
+          <p className="type-body-sm px-6 py-8 m-0 text-center" style={{ color: 'var(--color-muted)' }}>
+            No grievances assigned to this department.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr style={{ backgroundColor: 'var(--color-surface)', borderBottom: '1px solid var(--color-hairline)' }}>
+                  <th className="type-body-xs px-6 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>ID</th>
+                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Title &amp; Category</th>
+                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Priority</th>
+                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Status</th>
+                  <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Manage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data?.items.map((item) => (
+                  <tr key={item.grievance_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+                    <td className="px-6 py-3.5 type-body-xs whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                      {item.grievance_id}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{item.title}</p>
+                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{item.category}</p>
+                    </td>
+                    <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                      {(item.priority ?? 'medium').toUpperCase()}
+                    </td>
+                    <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                      {item.status.replace('_', ' ')}
+                    </td>
+                    <td className="px-6 py-3.5 text-right">
+                      <Button variant="secondary" onClick={() => openModal(item)}>
+                        <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                        Manage
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        title={selected ? `Department Action · ${selected.grievance_id}` : 'Grievance'}
+        subtitle={selected?.title}
+        ariaLabel="Department grievance action modal"
+      >
+        {selected && (
+          <form onSubmit={(e) => handleUpdate(e)} className="flex flex-col gap-4">
+            <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
+              {selected.description}
+            </p>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Assign to Department Staff
+              </span>
+              <select
+                value={staffId}
+                onChange={(e) => setStaffId(e.target.value)}
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              >
+                <option value="">Unassigned</option>
+                {team.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.full_name} ({m.email})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Add Progress Note
+              </span>
+              <textarea
+                rows={2}
+                value={progressNote}
+                onChange={(e) => setProgressNote(e.target.value)}
+                placeholder="Field inspection scheduled or update for citizen..."
+                className="p-3 type-body-sm"
+                style={{
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Resolution Note
+              </span>
+              <textarea
+                rows={2}
+                value={resolutionNote}
+                onChange={(e) => setResolutionNote(e.target.value)}
+                placeholder="Final resolution summary..."
+                className="p-3 type-body-sm"
+                style={{
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <Button type="submit" variant="secondary" disabled={saving}>
+                Save Notes / Assignment
+              </Button>
+              {ALLOWED_TRANSITIONS[selected.status].map((nextStatus) => (
+                <Button
+                  key={nextStatus}
+                  type="button"
+                  variant={nextStatus === 'resolved' ? 'primary' : 'secondary'}
+                  disabled={saving}
+                  onClick={(e) => handleUpdate(e as unknown as FormEvent, nextStatus)}
+                >
+                  Mark {nextStatus.replace('_', ' ')}
+                </Button>
+              ))}
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  )
+}

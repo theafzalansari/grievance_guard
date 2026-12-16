@@ -106,7 +106,11 @@ class InMemoryCollection:
 
         return InsertResult(inserted_id)
 
-    async def find_one(self, query: dict[str, Any]) -> dict[str, Any] | None:
+    async def find_one(
+        self,
+        query: dict[str, Any],
+        projection: dict[str, Any] | None = None,  # noqa: ARG002
+    ) -> dict[str, Any] | None:
         for doc in self._docs:
             if _matches_query(doc, query):
                 return dict(doc)

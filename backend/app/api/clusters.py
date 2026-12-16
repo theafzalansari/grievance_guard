@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.ai_intake import _get_singleton_embedding_service
+from app.api.auth_deps import require_officer_route_access
 from app.core.config import Settings, get_settings
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
@@ -28,7 +29,11 @@ from app.services.cluster_service import (
 )
 from app.services.grievance_service import GrievanceNotFoundError
 
-router = APIRouter(prefix="/clusters", tags=["clusters"])
+router = APIRouter(
+    prefix="/clusters",
+    tags=["clusters"],
+    dependencies=[Depends(require_officer_route_access)],
+)
 
 
 def get_cluster_service(

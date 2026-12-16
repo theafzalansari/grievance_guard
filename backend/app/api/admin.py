@@ -1,0 +1,100 @@
+"""Administrator-only user provisioning and account management API."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from app.api.auth import get_auth_service
+from app.api.auth_deps import require_admin
+from app.database.auth_repository import DuplicateUserEmailError
+from app.schemas.auth import (
+    AdminCreateUserRequest,
+    AdminUpdateUserRequest,
+    AdminUserListResponse,
+    UserPublicResponse,
+    UserRole,
+)
+from app.services.auth_service import (
+    AuthService,
+    InvalidDepartmentReferenceError,
+    UserNotFoundError,
+)
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+@router.get(
+    "/users",
+    response_model=AdminUserListResponse,
+    summary="List platform user accounts (Admin only)",
+)
+async def list_users(
+    role: UserRole | None = Query(default=None),
+    department_id: str | None = Query(default=None),
+    is_active: bool | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: UserPublicResponse = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+) -> AdminUserListResponse:
+    return await service.admin_list_users(
+        role=role,
+        department_id=department_id,
+        is_active=is_active,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post(
+    "/users",
+    response_model=UserPublicResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Provision an officer, department_user, admin, or citizen account (Admin only)",
+)
+async def create_user(
+    payload: AdminCreateUserRequest,
+    admin: UserPublicResponse = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+) -> UserPublicResponse:
+    try:
+        return await service.admin_create_user(payload, admin_user_id=admin.user_id)
+    except DuplicateUserEmailError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    except InvalidDepartmentReferenceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/users/{user_id}",
+    response_model=UserPublicResponse,
+    summary="Update account role, department membership, or active status (Admin only)",
+)
+async def update_user(
+    user_id: str,
+    payload: AdminUpdateUserRequest,
+    admin: UserPublicResponse = Depends(require_admin),
+    service: AuthService = Depends(get_auth_service),
+) -> UserPublicResponse:
+    try:
+        return await service.admin_update_user(
+            target_user_id=user_id,
+            payload=payload,
+            admin_user_id=admin.user_id,
+        )
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except InvalidDepartmentReferenceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc

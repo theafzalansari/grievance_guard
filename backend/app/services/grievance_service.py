@@ -83,6 +83,10 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         created_at=created_at,
         updated_at=doc["updated_at"],
         potential_duplicates=doc.get("potential_duplicates", []),
+        submitted_by_user_id=doc.get("submitted_by_user_id"),
+        assigned_staff_user_id=doc.get("assigned_staff_user_id"),
+        progress_notes=doc.get("progress_notes", []),
+        resolution_note=doc.get("resolution_note"),
     )
 
 
@@ -218,7 +222,12 @@ class GrievanceService:
 
         return department_id, assigned_department, False
 
-    async def create_grievance(self, payload: GrievanceCreateRequest) -> GrievanceResponse:
+    async def create_grievance(
+        self,
+        payload: GrievanceCreateRequest,
+        *,
+        submitted_by_user_id: str | None = None,
+    ) -> GrievanceResponse:
         """Create and persist a grievance with authoritative policy flags and routing status."""
         (
             resolved_cat_id,
@@ -355,12 +364,16 @@ class GrievanceService:
             updated_at=now,
         )
 
-        persisted = await self._repository.create(document.model_dump())
+        doc_payload = document.model_dump()
+        if submitted_by_user_id:
+            doc_payload["submitted_by_user_id"] = submitted_by_user_id
+        persisted = await self._repository.create(doc_payload)
 
         if self._audit is not None:
             await self._audit.record_event(
                 event_type="GRIEVANCE_SUBMITTED",
                 actor_type="citizen",
+                actor_id=submitted_by_user_id,
                 entity_type="grievance",
                 entity_id=grievance_id,
                 metadata={

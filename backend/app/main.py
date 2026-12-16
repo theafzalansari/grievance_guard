@@ -29,6 +29,20 @@ async def lifespan(_app: FastAPI):
             datasets_dir=settings.resolved_datasets_dir,
             enabled=settings.dataset_ingestion_enabled,
         )
+        if settings.initial_admin_email and settings.initial_admin_password:
+            from app.database.auth_repository import AuthRepository
+            from app.database.reference_repository import ReferenceRepository
+            from app.services.auth_service import AuthService
+
+            await AuthService(
+                auth_repository=AuthRepository(db_manager.database),
+                reference_repository=ReferenceRepository(db_manager.database),
+                settings=settings,
+            ).bootstrap_initial_admin(
+                email=settings.initial_admin_email,
+                password=settings.initial_admin_password,
+                full_name=settings.initial_admin_name,
+            )
     try:
         yield
     finally:

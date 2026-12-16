@@ -46,6 +46,12 @@ async function parseErrorMessage(response: Response): Promise<string> {
   return `Request failed with status ${response.status}`
 }
 
+function getCsrfTokenFromCookie(): string | null {
+  if (typeof document === 'undefined') return null
+  const match = document.cookie.match(/(?:^|;\s*)gg_csrf_token=([^;]+)/)
+  return match ? decodeURIComponent(match[1]) : null
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -65,8 +71,24 @@ async function fetchWithTimeout(
     }
   }
 
+  const headers: Record<string, string> = {
+    ...((init.headers as Record<string, string> | undefined) ?? {}),
+  }
+  const method = (init.method ?? 'GET').toUpperCase()
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const csrf = getCsrfTokenFromCookie()
+    if (csrf && !headers['X-CSRF-Token']) {
+      headers['X-CSRF-Token'] = csrf
+    }
+  }
+
   try {
-    return await fetch(url, { ...init, signal: controller.signal })
+    return await fetch(url, {
+      ...init,
+      headers,
+      credentials: 'include',
+      signal: controller.signal,
+    })
   } catch (err: unknown) {
     if (err instanceof DOMException && err.name === 'AbortError' && !externalSignal?.aborted) {
       throw new ApiError('The request timed out. Please check your connection and try again.', 408)

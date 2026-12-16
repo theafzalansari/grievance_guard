@@ -1,0 +1,166 @@
+"""Authenticated Citizen Dashboard API endpoints (strictly scoped to own grievances)."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
+from pymongo.asynchronous.database import AsyncDatabase
+
+from app.api.auth_deps import require_roles
+from app.api.sla import get_sla_service
+from app.database.client import get_database
+from app.database.grievance_repository import GrievanceRepository
+from app.models.grievance import GrievanceStatus
+from app.schemas.auth import UserPublicResponse
+from app.schemas.grievance import GrievanceResponse
+from app.services.grievance_service import _to_grievance_response
+from app.services.sla_service import SlaService
+
+router = APIRouter(prefix="/citizen", tags=["citizen"])
+require_citizen = require_roles("citizen")
+
+
+class CitizenOverviewResponse(BaseModel):
+    total_submitted: int
+    pending_count: int
+    in_progress_count: int
+    resolved_count: int
+    recent_grievances: list[dict[str, Any]]
+
+
+class CitizenGrievanceListResponse(BaseModel):
+    items: list[dict[str, Any]]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+def _to_citizen_safe_grievance(doc: dict[str, Any]) -> dict[str, Any]:
+    """Return citizen-visible grievance fields without internal AI/officer metadata."""
+    resp: GrievanceResponse = _to_grievance_response(doc)
+    return {
+        "grievance_id": resp.grievance_id,
+        "title": resp.title,
+        "description": resp.description,
+        "language": resp.language,
+        "category": resp.category,
+        "subcategory": resp.subcategory,
+        "assigned_department": resp.assigned_department,
+        "location": resp.location.model_dump(),
+        "priority": resp.priority,
+        "status": resp.status,
+        "submission_date": resp.submission_date,
+        "created_at": resp.created_at,
+        "updated_at": resp.updated_at,
+        "progress_notes": resp.progress_notes,
+        "resolution_note": resp.resolution_note,
+    }
+
+
+@router.get("/overview", response_model=CitizenOverviewResponse)
+async def get_citizen_overview(
+    citizen: UserPublicResponse = Depends(require_citizen),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> CitizenOverviewResponse:
+    repo = GrievanceRepository(database)
+    items, total = await repo.list_grievances(
+        submitted_by_user_id=citizen.user_id,
+        page=1,
+        page_size=100,
+    )
+    pending = sum(1 for d in items if d.get("status") in {"submitted", "triaged"})
+    in_progress = sum(1 for d in items if d.get("status") in {"in_review", "escalated"})
+    resolved = sum(1 for d in items if d.get("status") in {"resolved", "closed"})
+    recent = [_to_citizen_safe_grievance(d) for d in items[:5]]
+    return CitizenOverviewResponse(
+        total_submitted=total,
+        pending_count=pending,
+        in_progress_count=in_progress,
+        resolved_count=resolved,
+        recent_grievances=recent,
+    )
+
+
+@router.get("/grievances", response_model=CitizenGrievanceListResponse)
+async def list_my_grievances(
+    search: str | None = Query(default=None),
+    status_filter: GrievanceStatus | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=50),
+    citizen: UserPublicResponse = Depends(require_citizen),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> CitizenGrievanceListResponse:
+    repo = GrievanceRepository(database)
+    items, total = await repo.list_grievances(
+        search=search,
+        status=status_filter,
+        submitted_by_user_id=citizen.user_id,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
+    return CitizenGrievanceListResponse(
+        items=[_to_citizen_safe_grievance(d) for d in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
+@router.get("/grievances/{grievance_id}")
+async def get_my_grievance_detail(
+    grievance_id: str,
+    citizen: UserPublicResponse = Depends(require_citizen),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    sla_service: SlaService = Depends(get_sla_service),
+) -> dict[str, Any]:
+    repo = GrievanceRepository(database)
+    doc = await repo.get_by_grievance_id(grievance_id)
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
+    if doc.get("submitted_by_user_id") != citizen.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only view grievances submitted by your account.",
+        )
+    data = _to_citizen_safe_grievance(doc)
+    try:
+        sla = await sla_service.get_grievance_sla(grievance_id)
+        data["sla"] = {
+            "sla_status": sla.sla_status,
+            "sla_days": sla.sla_days,
+            "due_date": sla.due_date,
+        }
+    except Exception:
+        data["sla"] = None
+    return data
+
+
+@router.get("/notifications")
+async def get_citizen_notifications(
+    citizen: UserPublicResponse = Depends(require_citizen),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> dict[str, Any]:
+    repo = GrievanceRepository(database)
+    items, _ = await repo.list_grievances(
+        submitted_by_user_id=citizen.user_id,
+        page=1,
+        page_size=20,
+    )
+    notifications = [
+        {
+            "grievance_id": d["grievance_id"],
+            "title": d["title"],
+            "status": d["status"],
+            "assigned_department": d.get("assigned_department"),
+            "updated_at": d["updated_at"],
+            "resolution_note": d.get("resolution_note"),
+        }
+        for d in items
+    ]
+    return {"items": notifications, "total": len(notifications)}

@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -60,6 +61,19 @@ class Settings(BaseSettings):
     cluster_similarity_threshold: float = Field(default=0.78, ge=0.3, le=0.99)
     duplicate_similarity_threshold: float = Field(default=0.82, ge=0.3, le=0.99)
     cluster_time_window_days: int = Field(default=30, ge=1, le=365)
+
+    # Phase 10: Authentication, RBAC & Session Security
+    auth_secret_key: str | None = Field(default=None)
+    auth_access_token_ttl_seconds: int = Field(default=900, ge=60, le=7200)
+    auth_refresh_token_ttl_seconds: int = Field(default=604800, ge=3600, le=2592000)
+    auth_cookie_secure: bool = Field(default=False)
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = Field(default="lax")
+    auth_login_rate_limit_max_attempts: int = Field(default=10, ge=3, le=100)
+    auth_login_rate_limit_window_seconds: int = Field(default=300, ge=30, le=3600)
+    auth_required_for_officer_routes: bool = Field(default=True)
+    initial_admin_email: str | None = Field(default=None)
+    initial_admin_password: str | None = Field(default=None)
+    initial_admin_name: str = Field(default="System Administrator")
 
     @property
     def cors_origin_list(self) -> list[str]:
