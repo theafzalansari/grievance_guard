@@ -22,23 +22,23 @@ import { useLanguage } from '../contexts/LanguageContext'
 const TRUST_CAPABILITIES = [
   {
     icon: Languages,
-    label: 'Marathi, Hindi & English',
-    detail: 'Native text and voice intake',
+    labelKey: 'landing.trust1Label',
+    detailKey: 'landing.trust1Detail',
   },
   {
     icon: UserCheck,
-    label: 'Human-in-the-Loop',
-    detail: 'Officers oversee sensitive cases',
+    labelKey: 'landing.trust2Label',
+    detailKey: 'landing.trust2Detail',
   },
   {
     icon: Eye,
-    label: 'Explainable Decisions',
-    detail: 'Transparent reasoning & precedents',
+    labelKey: 'landing.trust3Label',
+    detailKey: 'landing.trust3Detail',
   },
   {
     icon: Scale,
-    label: 'Policy-Controlled Automation',
-    detail: 'Deterministic rules govern routing',
+    labelKey: 'landing.trust4Label',
+    detailKey: 'landing.trust4Detail',
   },
 ] as const
 
@@ -46,83 +46,75 @@ const WORKFLOW_STEPS = [
   {
     step: '01',
     icon: MessageSquarePlus,
-    title: 'Citizen Submission',
-    description: 'Citizens submit complaints in Marathi, Hindi, or English via text or voice.',
+    titleKey: 'landing.step1Title',
+    descKey: 'landing.step1Desc',
   },
   {
     step: '02',
     icon: Cpu,
-    title: 'AI Intake',
-    description: 'AI structures the complaint, detects urgency, and retrieves similar historical cases.',
+    titleKey: 'landing.step2Title',
+    descKey: 'landing.step2Desc',
   },
   {
     step: '03',
     icon: Scale,
-    title: 'Policy Validation',
-    description: 'Deterministic policy rules check eligibility, risk thresholds, and escalation gates.',
+    titleKey: 'landing.step3Title',
+    descKey: 'landing.step3Desc',
   },
   {
     step: '04',
     icon: Building2,
-    title: 'Department Routing',
-    description: 'Permitted actions route cleanly to the responsible municipal or civic department.',
+    titleKey: 'landing.step4Title',
+    descKey: 'landing.step4Desc',
   },
   {
     step: '05',
     icon: CheckCircle2,
-    title: 'Officer Resolution',
-    description: 'Human officers review escalated cases, verify outcomes, and close with an audit trail.',
+    titleKey: 'landing.step5Title',
+    descKey: 'landing.step5Desc',
   },
 ] as const
 
 const CORE_FEATURES = [
   {
     icon: Languages,
-    title: 'Multilingual Complaint Intake',
-    description:
-      'Accepts citizen grievances in Marathi, Hindi, and English through structured text or voice.',
+    titleKey: 'landing.feature1Title',
+    descKey: 'landing.feature1Desc',
   },
   {
     icon: FileSearch,
-    title: 'Similar-Case Retrieval',
-    description:
-      'Finds relevant historical precedents using multilingual semantic search to inform classification.',
+    titleKey: 'landing.feature2Title',
+    descKey: 'landing.feature2Desc',
   },
   {
     icon: Scale,
-    title: 'Deterministic Policy Engine',
-    description:
-      'Evaluates explicit, auditable rules before any automated routing action is permitted.',
+    titleKey: 'landing.feature3Title',
+    descKey: 'landing.feature3Desc',
   },
   {
     icon: UserCheck,
-    title: 'Human Officer Escalation',
-    description:
-      'Routes sensitive, ambiguous, or high-impact grievances directly to authorized officers.',
+    titleKey: 'landing.feature4Title',
+    descKey: 'landing.feature4Desc',
   },
   {
     icon: Clock,
-    title: 'SLA Risk Intelligence',
-    description:
-      'Monitors resolution windows to surface cases approaching escalation deadlines.',
+    titleKey: 'landing.feature5Title',
+    descKey: 'landing.feature5Desc',
   },
   {
     icon: Layers,
-    title: 'Incident Clustering',
-    description:
-      'Groups recurring locality or infrastructure complaints to help departments spot systemic issues.',
+    titleKey: 'landing.feature6Title',
+    descKey: 'landing.feature6Desc',
   },
   {
     icon: GitBranch,
-    title: 'Explainable Decision Cards',
-    description:
-      'Presents classification rationale, matched precedents, and triggered policy rules clearly.',
+    titleKey: 'landing.feature7Title',
+    descKey: 'landing.feature7Desc',
   },
   {
     icon: Lock,
-    title: 'Privacy by Design',
-    description:
-      'Separates citizen-facing intake from internal officer tooling with strict server-side boundaries.',
+    titleKey: 'landing.feature8Title',
+    descKey: 'landing.feature8Desc',
   },
 ] as const
 
@@ -164,7 +156,7 @@ export function LandingPage() {
                   marginBottom: 'var(--space-xs)',
                 }}
               >
-                Multilingual Civic Grievance Redressal
+                {t('landing.heroEyebrow')}
               </p>
 
               <h1
@@ -228,7 +220,7 @@ export function LandingPage() {
               {TRUST_CAPABILITIES.map((item) => {
                 const Icon = item.icon
                 return (
-                  <div key={item.label} className="flex items-start gap-3">
+                  <div key={item.labelKey} className="flex items-start gap-3">
                     <Icon
                       size={20}
                       strokeWidth={1.75}
@@ -240,10 +232,10 @@ export function LandingPage() {
                         className="type-body-sm m-0"
                         style={{ color: 'var(--color-ink)', fontWeight: 600 }}
                       >
-                        {item.label}
+                        {t(item.labelKey)}
                       </p>
                       <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
-                        {item.detail}
+                        {t(item.detailKey)}
                       </p>
                     </div>
                   </div>
@@ -269,14 +261,13 @@ export function LandingPage() {
                 className="type-body-xs m-0 mb-2"
                 style={{ color: 'var(--color-primary)', fontWeight: 600, letterSpacing: '0.04em' }}
               >
-                HOW IT WORKS
+                {t('landing.howItWorksEyebrow')}
               </p>
               <h2 id="how-it-works-heading" className="type-heading-xl">
-                From citizen voice to accountable resolution.
+                {t('landing.howItWorksHeading')}
               </h2>
               <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
-                Every submission moves through a transparent five-stage pipeline combining
-                multilingual AI assistance with deterministic policy verification.
+                {t('landing.howItWorksSubtitle')}
               </p>
             </div>
 
@@ -310,10 +301,10 @@ export function LandingPage() {
                         style={{ color: 'var(--color-ink)', marginBottom: 'var(--space-xs)' }}
                       />
                       <h3 className="type-heading-sm" style={{ marginBottom: 'var(--space-xxs)' }}>
-                        {item.title}
+                        {t(item.titleKey)}
                       </h3>
                       <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-                        {item.description}
+                        {t(item.descKey)}
                       </p>
                     </div>
                   </Card>
@@ -340,10 +331,10 @@ export function LandingPage() {
                 className="type-body-xs m-0 mb-2"
                 style={{ color: 'var(--color-primary)', fontWeight: 600, letterSpacing: '0.04em' }}
               >
-                CORE FEATURES
+                {t('landing.featuresEyebrow')}
               </p>
               <h2 id="features-heading" className="type-heading-xl">
-                Built for civic scale and institutional trust.
+                {t('landing.featuresHeading')}
               </h2>
             </div>
 
@@ -351,7 +342,7 @@ export function LandingPage() {
               {CORE_FEATURES.map((feature) => {
                 const Icon = feature.icon
                 return (
-                  <Card key={feature.title}>
+                  <Card key={feature.titleKey}>
                     <Icon
                       size={20}
                       strokeWidth={1.75}
@@ -359,10 +350,10 @@ export function LandingPage() {
                       style={{ color: 'var(--color-primary)', marginBottom: 'var(--space-xs)' }}
                     />
                     <h3 className="type-heading-sm" style={{ marginBottom: 'var(--space-xxs)' }}>
-                      {feature.title}
+                      {t(feature.titleKey)}
                     </h3>
                     <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-                      {feature.description}
+                      {t(feature.descKey)}
                     </p>
                   </Card>
                 )
@@ -398,40 +389,36 @@ export function LandingPage() {
                     className="type-body-xs"
                     style={{ color: 'var(--color-primary)', fontWeight: 600, letterSpacing: '0.04em' }}
                   >
-                    RESPONSIBLE AI
+                    {t('landing.responsibleEyebrow')}
                   </span>
                 </div>
                 <h2 id="responsible-ai-heading" className="type-heading-xl">
-                  AI assists. Policy and officers decide.
+                  {t('landing.responsibleHeading')}
                 </h2>
                 <p className="type-body-md m-0 mt-3" style={{ color: 'var(--color-muted)' }}>
-                  Public grievance redressal demands accountability. GrievanceGuard strictly
-                  separates probabilistic AI suggestions from deterministic governance rules.
+                  {t('landing.responsibleSubtitle')}
                 </p>
               </div>
 
               <div className="lg:col-span-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Card surface="canvas">
-                  <h3 className="type-heading-sm mb-2">Policy Precedence</h3>
+                  <h3 className="type-heading-sm mb-2">{t('landing.resp1Title')}</h3>
                   <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-                    AI classifications never override deterministic policy rules or statutory
-                    routing constraints.
+                    {t('landing.resp1Desc')}
                   </p>
                 </Card>
 
                 <Card surface="canvas">
-                  <h3 className="type-heading-sm mb-2">No Sensitive Auto-Closure</h3>
+                  <h3 className="type-heading-sm mb-2">{t('landing.resp2Title')}</h3>
                   <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-                    Sensitive, high-risk, or policy-flagged grievances are never automatically
-                    closed without human officer sign-off.
+                    {t('landing.resp2Desc')}
                   </p>
                 </Card>
 
                 <Card surface="canvas">
-                  <h3 className="type-heading-sm mb-2">Full Auditability</h3>
+                  <h3 className="type-heading-sm mb-2">{t('landing.resp3Title')}</h3>
                   <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-                    Every retrieved precedent, policy check, and officer intervention is recorded
-                    for transparent review.
+                    {t('landing.resp3Desc')}
                   </p>
                 </Card>
               </div>
@@ -459,16 +446,15 @@ export function LandingPage() {
             >
               <div style={{ maxWidth: '580px' }}>
                 <h2 id="final-cta-heading" className="type-heading-xl">
-                  Ready to inspect the officer workspace?
+                  {t('landing.finalCtaTitle')}
                 </h2>
                 <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
-                  Explore the GrievanceGuard operations shell, department routing views, and live
-                  service health diagnostics.
+                  {t('landing.finalCtaDesc')}
                 </p>
               </div>
 
-              <Button variant="primary" onClick={() => navigate('/app/overview')}>
-                <span>Open Officer Workspace</span>
+              <Button variant="primary" onClick={() => navigate('/login')}>
+                <span>{t('landing.finalCtaBtn')}</span>
                 <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
               </Button>
             </div>

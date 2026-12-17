@@ -23,17 +23,22 @@ export function StaffLoginPage() {
     setSubmitting(true)
     setError(null)
     try {
-      const user = await login({ email: email.trim(), password })
+      const user = await login({ email: email.trim(), password, portal: 'staff' })
       if (user.role === 'citizen') {
         await logout()
         setError('Citizen accounts must sign in through the Citizen Portal.')
+        return
+      }
+      if (user.role === 'admin') {
+        await logout()
+        setError('Administrator accounts must sign in through the Administrator Portal.')
         return
       }
       const defaultTarget = getDefaultRouteForRole(user.role)
       const canUseFrom =
         fromPath &&
         ((user.role === 'department_user' && fromPath.startsWith('/department')) ||
-          ((user.role === 'officer' || user.role === 'admin') && fromPath.startsWith('/app')))
+          (user.role === 'officer' && fromPath.startsWith('/app')))
       navigate(canUseFrom ? fromPath : defaultTarget, { replace: true })
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.')
@@ -149,7 +154,12 @@ export function StaffLoginPage() {
               <div className="mt-5 flex flex-col gap-2 text-center type-body-xs" style={{ color: 'var(--color-muted)' }}>
                 <p className="m-0">{t('auth.noStaffReg')}</p>
                 <p className="m-0">
-                  <Link to="/citizen/login" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                  <Link to="/admin/login" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                    {t('auth.switchToAdmin')}
+                  </Link>
+                </p>
+                <p className="m-0">
+                  <Link to="/citizen/login" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                     {t('auth.switchToCitizen')}
                   </Link>
                 </p>

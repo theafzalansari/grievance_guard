@@ -2,9 +2,11 @@ import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Mail } from 'lucide-r
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Container, Footer, Navbar } from '../components'
+import { useLanguage } from '../contexts/LanguageContext'
 import { requestPasswordReset } from '../services/authService'
 
 export function ForgotPasswordPage() {
+  const { t } = useLanguage()
   const [email, setEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null)
@@ -39,11 +41,10 @@ export function ForgotPasswordPage() {
             <Card surface="canvas">
               <div className="flex items-center gap-2 mb-2">
                 <Mail size={18} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-                <h1 className="type-heading-lg m-0">Forgot Password</h1>
+                <h1 className="type-heading-lg m-0">{t('auth.forgotTitle')}</h1>
               </div>
               <p className="type-body-sm m-0 mb-5" style={{ color: 'var(--color-muted)' }}>
-                Enter your registered email address and we will send a time-limited password reset
-                link.
+                {t('auth.forgotSubtitle')}
               </p>
 
               {submittedMessage ? (
@@ -68,7 +69,7 @@ export function ForgotPasswordPage() {
                     style={{ color: 'var(--color-primary)', fontWeight: 600 }}
                   >
                     <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Back to Sign In
+                    {t('auth.backToSignIn')}
                   </Link>
                 </div>
               ) : (
@@ -92,7 +93,7 @@ export function ForgotPasswordPage() {
 
                   <label className="flex flex-col gap-1.5">
                     <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Email Address
+                      {t('auth.email')}
                     </span>
                     <input
                       type="email"
@@ -113,7 +114,7 @@ export function ForgotPasswordPage() {
                   </label>
 
                   <Button type="submit" variant="primary" disabled={submitting} className="w-full mt-1">
-                    <span>{submitting ? 'Sending Reset Link…' : 'Send Reset Link'}</span>
+                    <span>{submitting ? t('auth.sendingResetLink') : t('auth.sendResetLink')}</span>
                     <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                   </Button>
 

@@ -2,10 +2,12 @@ import { ShieldAlert } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Container, Footer, Navbar } from '../components'
 import { useAuth } from '../contexts/AuthContext'
+import { useLanguage } from '../contexts/LanguageContext'
 import { getDefaultRouteForRole } from '../services/authService'
 
 export function UnauthorizedPage() {
   const { user, logout } = useAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
 
   return (
@@ -17,20 +19,19 @@ export function UnauthorizedPage() {
             <Card surface="canvas">
               <div className="flex items-center gap-2 mb-2">
                 <ShieldAlert size={20} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-                <h1 className="type-heading-lg m-0">Access Denied</h1>
+                <h1 className="type-heading-lg m-0">{t('errors.unauthorizedTitle')}</h1>
               </div>
               <p className="type-body-sm m-0 mb-5" style={{ color: 'var(--color-muted)' }}>
-                Your account ({user ? user.role : 'guest'}) does not have permission to view this
-                workspace.
+                {t('errors.unauthorizedDesc')} ({user ? user.role : 'guest'})
               </p>
               <div className="flex flex-wrap gap-3">
                 {user ? (
                   <Button variant="primary" onClick={() => navigate(getDefaultRouteForRole(user.role))}>
-                    Go to My Workspace
+                    {t('errors.returnDashboard')}
                   </Button>
                 ) : (
                   <Button variant="primary" onClick={() => navigate('/login')}>
-                    Sign In
+                    {t('nav.signIn')}
                   </Button>
                 )}
                 {user && (
@@ -41,7 +42,7 @@ export function UnauthorizedPage() {
                       navigate('/login')
                     }}
                   >
-                    Sign Out
+                    {t('nav.signOut')}
                   </Button>
                 )}
               </div>

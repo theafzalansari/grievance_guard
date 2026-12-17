@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useLanguage } from '../contexts/LanguageContext'
 import { Button } from './Button'
 import { Container } from './Container'
 
@@ -9,6 +10,7 @@ interface FooterProps {
 
 export function Footer({ variant = 'landing' }: FooterProps) {
   const navigate = useNavigate()
+  const { t } = useLanguage()
 
   if (variant === 'compact') {
     return (
@@ -25,7 +27,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
             <div className="flex items-center gap-2">
               <img src="/images/grievanceguard-icon.svg" alt="" width={18} height={18} />
               <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                © 2026 GrievanceGuard · Multilingual AI Civic Grievance Redressal
+                {t('footer.compactTagline')}
               </span>
             </div>
             <Link
@@ -33,7 +35,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
               className="type-body-xs no-underline hover:underline"
               style={{ color: 'var(--color-muted)' }}
             >
-              Public Overview
+              {t('footer.publicOverview')}
             </Link>
           </div>
         </Container>
@@ -81,13 +83,12 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                 className="type-body-sm m-0"
                 style={{ color: 'var(--color-body)', maxWidth: '380px' }}
               >
-                Multilingual AI civic grievance redressal in Marathi, Hindi, and English.
-                Built with deterministic policy rules and human officer oversight.
+                {t('footer.description')}
               </p>
 
               <div className="pt-1">
-                <Button variant="primary" onClick={() => navigate('/app/overview')}>
-                  <span>Explore Platform</span>
+                <Button variant="primary" onClick={() => navigate('/login')}>
+                  <span>{t('footer.exploreBtn')}</span>
                   <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                 </Button>
               </div>
@@ -105,7 +106,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                     textTransform: 'uppercase',
                   }}
                 >
-                  Product
+                  {t('footer.productCol')}
                 </h2>
                 <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                   <li>
@@ -114,7 +115,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Overview
+                      {t('nav.overview')}
                     </a>
                   </li>
                   <li>
@@ -123,7 +124,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      How It Works
+                      {t('nav.howItWorks')}
                     </a>
                   </li>
                   <li>
@@ -132,7 +133,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Features
+                      {t('nav.features')}
                     </a>
                   </li>
                 </ul>
@@ -148,7 +149,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                     textTransform: 'uppercase',
                   }}
                 >
-                  Platform
+                  {t('footer.platformCol')}
                 </h2>
                 <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                   <li>
@@ -157,7 +158,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Submit a Grievance
+                      {t('footer.submitLink')}
                     </Link>
                   </li>
                   <li>
@@ -166,7 +167,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Officer Dashboard
+                      {t('footer.officerLink')}
                     </Link>
                   </li>
                   <li>
@@ -175,7 +176,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Citizen Intake
+                      {t('footer.intakeLink')}
                     </Link>
                   </li>
                   <li>
@@ -184,7 +185,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      SLA Monitoring
+                      {t('footer.slaLink')}
                     </Link>
                   </li>
                 </ul>
@@ -200,7 +201,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                     textTransform: 'uppercase',
                   }}
                 >
-                  Responsible AI
+                  {t('footer.responsibleCol')}
                 </h2>
                 <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                   <li>
@@ -209,7 +210,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Human Oversight
+                      {t('footer.oversightLink')}
                     </a>
                   </li>
                   <li>
@@ -218,7 +219,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Privacy by Design
+                      {t('footer.privacyLink')}
                     </a>
                   </li>
                   <li>
@@ -227,7 +228,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
                       className="type-body-sm no-underline hover:underline"
                       style={{ color: 'var(--color-body)' }}
                     >
-                      Explainable Decisions
+                      {t('footer.explainableLink')}
                     </a>
                   </li>
                 </ul>
@@ -241,10 +242,10 @@ export function Footer({ variant = 'landing' }: FooterProps) {
             style={{ borderTop: '1px solid var(--color-hairline)' }}
           >
             <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-              © 2026 GrievanceGuard. All rights reserved.
+              {t('footer.copyright')}
             </p>
             <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-              Privacy by Design · Citizen identifiers separated from operational records
+              {t('footer.privacyNotice')}
             </p>
           </div>
         </Container>

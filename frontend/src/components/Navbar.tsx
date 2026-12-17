@@ -125,7 +125,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
               aria-expanded={mobileMenuOpen}
               className="inline-flex md:hidden items-center justify-center cursor-pointer transition-colors"
               style={{
@@ -152,6 +152,12 @@ export function Navbar({ fixed = false }: NavbarProps) {
             className="md:hidden px-4 pb-4 pt-2 flex flex-col gap-1"
             style={{ borderTop: '1px solid var(--color-hairline)' }}
           >
+            <div className="px-3 py-2 flex items-center justify-between">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Language
+              </span>
+              <LanguageSwitcher />
+            </div>
             {LANDING_LINKS.map((link) => (
               <a
                 key={link.href}

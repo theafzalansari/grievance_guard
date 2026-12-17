@@ -22,7 +22,7 @@ export function CitizenLoginPage() {
     setSubmitting(true)
     setError(null)
     try {
-      const user = await login({ email: email.trim(), password })
+      const user = await login({ email: email.trim(), password, portal: 'citizen' })
       if (user.role !== 'citizen') {
         await logout()
         setError('Staff accounts must sign in through the Staff Portal.')
@@ -151,6 +151,11 @@ export function CitizenLoginPage() {
                 <p className="m-0">
                   <Link to="/staff/login" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                     {t('auth.switchToStaff')}
+                  </Link>
+                </p>
+                <p className="m-0">
+                  <Link to="/login" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    {t('auth.allPortals')}
                   </Link>
                 </p>
               </div>

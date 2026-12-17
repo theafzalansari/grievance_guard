@@ -3,9 +3,11 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Card, Container, Footer, Navbar } from '../components'
 import { useAuth } from '../contexts/AuthContext'
+import { useLanguage } from '../contexts/LanguageContext'
 
 export function RegisterPage() {
   const { register } = useAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -43,10 +45,10 @@ export function RegisterPage() {
             <Card surface="canvas">
               <div className="flex items-center gap-2 mb-2">
                 <UserPlus size={18} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-                <h1 className="type-heading-lg m-0">Citizen Registration</h1>
+                <h1 className="type-heading-lg m-0">{t('auth.registerTitle')}</h1>
               </div>
               <p className="type-body-sm m-0 mb-5" style={{ color: 'var(--color-muted)' }}>
-                Create your citizen account to submit, track, and receive updates on your grievances.
+                {t('auth.registerSubtitle')}
               </p>
 
               {error && (
@@ -69,7 +71,7 @@ export function RegisterPage() {
               <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <label className="flex flex-col gap-1.5">
                   <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Full Name
+                    {t('auth.fullName')}
                   </span>
                   <input
                     type="text"
@@ -91,7 +93,7 @@ export function RegisterPage() {
 
                 <label className="flex flex-col gap-1.5">
                   <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Email Address
+                    {t('auth.email')}
                   </span>
                   <input
                     type="email"
@@ -113,7 +115,7 @@ export function RegisterPage() {
 
                 <label className="flex flex-col gap-1.5">
                   <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Phone (Optional)
+                    {t('auth.phone')}
                   </span>
                   <input
                     type="tel"
@@ -133,7 +135,7 @@ export function RegisterPage() {
 
                 <label className="flex flex-col gap-1.5">
                   <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Password (min 8 characters)
+                    {t('auth.password')}
                   </span>
                   <input
                     type="password"
@@ -155,15 +157,14 @@ export function RegisterPage() {
                 </label>
 
                 <Button type="submit" variant="primary" disabled={submitting} className="w-full mt-1">
-                  <span>{submitting ? 'Creating account…' : 'Create Citizen Account'}</span>
+                  <span>{submitting ? t('auth.creatingAccount') : t('auth.registerBtn')}</span>
                   <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                 </Button>
               </form>
 
               <p className="type-body-xs m-0 mt-5 text-center" style={{ color: 'var(--color-muted)' }}>
-                Already registered?{' '}
-                <Link to="/login" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-                  Sign in
+                <Link to="/citizen/login" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                  {t('auth.alreadyHaveAccount')}
                 </Link>
               </p>
             </Card>

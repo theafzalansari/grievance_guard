@@ -33,7 +33,7 @@ describe('Phase 11 Password Recovery UI', () => {
     )
 
     await user.click(screen.getByRole('link', { name: /Forgot password\?/i }))
-    await waitFor(() => expect(screen.getByText('Forgot Password')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Reset Your Password')).toBeInTheDocument())
 
     await user.type(screen.getByPlaceholderText('you@example.com'), 'citizen@example.com')
     await user.click(screen.getByRole('button', { name: /Send Reset Link/i }))

@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { AuthProvider } from '../contexts/AuthContext'
 import { LanguageProvider, useLanguage } from '../contexts/LanguageContext'
+import { formatLocaleNumber, formatPriorityLabel, formatSlaStatusLabel, formatStatusLabel } from '../i18n/formatters'
+import { EN_TRANSLATIONS, TRANSLATIONS, type TranslationKey } from '../i18n/translations'
+import { AdminLoginPage } from '../pages/AdminLoginPage'
 import { CitizenLoginPage } from '../pages/CitizenLoginPage'
+import { LandingPage } from '../pages/LandingPage'
 import { PortalSelectionPage } from '../pages/PortalSelectionPage'
 import { StaffLoginPage } from '../pages/StaffLoginPage'
 import * as authService from '../services/authService'
@@ -26,7 +30,7 @@ describe('Phase 12 Separate Portals & Full EN/HI/MR Translation', () => {
     window.localStorage.clear()
   })
 
-  it('renders PortalSelectionPage with Citizen Login and Staff Login cards', () => {
+  it('renders PortalSelectionPage with Citizen, Staff, and Administrator Portal cards', () => {
     render(
       <MemoryRouter initialEntries={['/login']}>
         <LanguageProvider>
@@ -36,8 +40,10 @@ describe('Phase 12 Separate Portals & Full EN/HI/MR Translation', () => {
     )
 
     expect(screen.getByText('Select Your GrievanceGuard Portal')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Citizen Login/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Staff Login/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Citizen Sign In/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Citizen Registration/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Staff Sign In/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Administrator Sign In/i })).toBeInTheDocument()
   })
 
   it('blocks staff user on CitizenLoginPage and directs to Staff Portal', async () => {
@@ -138,5 +144,107 @@ describe('Phase 12 Separate Portals & Full EN/HI/MR Translation', () => {
     await user.selectOptions(screen.getByLabelText('Website language'), 'mr')
     expect(screen.getByText('प्रत्येक तक्रारीची दखल घेतली गेली पाहिजे.')).toBeInTheDocument()
     expect(window.localStorage.getItem('gg_ui_language_v1')).toBe('mr')
+  })
+
+  it('authenticates admin on AdminLoginPage and rejects non-admin roles', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(authService, 'fetchCurrentUser').mockRejectedValue(new Error('No session'))
+    vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('No session'))
+    const loginSpy = vi.spyOn(authService, 'loginUser').mockResolvedValue({
+      authenticated: true,
+      user: {
+        user_id: 'USR-ADM1',
+        full_name: 'System Admin',
+        email: 'admin@grievanceguard.gov',
+        role: 'admin',
+        is_active: true,
+        created_at: '2026-12-16T08:00:00Z',
+        updated_at: '2026-12-16T08:00:00Z',
+      },
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/admin/login']}>
+        <LanguageProvider>
+          <AuthProvider>
+            <Routes>
+              <Route path="/admin/login" element={<AdminLoginPage />} />
+              <Route path="/app/overview" element={<div>Admin Overview Target</div>} />
+            </Routes>
+          </AuthProvider>
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+
+    await user.type(screen.getByPlaceholderText('admin@grievanceguard.gov'), 'admin@grievanceguard.gov')
+    await user.type(screen.getByPlaceholderText('••••••••'), 'AdminPass123!')
+    const btns = screen.getAllByRole('button', { name: /Sign In/i })
+    await user.click(btns[btns.length - 1])
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin Overview Target')).toBeInTheDocument()
+    })
+    expect(loginSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ portal: 'admin', email: 'admin@grievanceguard.gov' }),
+    )
+  })
+
+  it('translates LandingPage How It Works and Core Features in Hindi and Marathi and persists across remounts', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <LanguageProvider>
+          <LandingPage />
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+
+    // Switch to Hindi
+    await user.selectOptions(screen.getAllByLabelText('Website language')[0], 'hi')
+    expect(screen.getByText('नागरिक की आवाज़ से जवाबदेह समाधान तक।')).toBeInTheDocument()
+    expect(screen.getByText('नागरिक प्रस्तुति')).toBeInTheDocument()
+    expect(screen.getByText('एआई इनटेक')).toBeInTheDocument()
+    expect(screen.getByText('नीति सत्यापन')).toBeInTheDocument()
+    expect(screen.getByText('विभाग रूटिंग')).toBeInTheDocument()
+    expect(screen.getByText('अधिकारी समाधान')).toBeInTheDocument()
+    expect(screen.getByText('नागरिक पैमाने और संस्थागत विश्वास के लिए निर्मित।')).toBeInTheDocument()
+    expect(screen.getByText('बहुभाषी शिकायत इनटेक')).toBeInTheDocument()
+
+    // Switch to Marathi
+    await user.selectOptions(screen.getAllByLabelText('Website language')[0], 'mr')
+    expect(screen.getByText('नागरिकांच्या आवाजापासून उत्तरदायी निराकरणापर्यंत.')).toBeInTheDocument()
+    expect(screen.getByText('नागरिक सादरीकरण')).toBeInTheDocument()
+    expect(screen.getByText('बहुभाषिक तक्रार नोंदणी')).toBeInTheDocument()
+
+    // Remount to confirm persistence
+    unmount()
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <LanguageProvider>
+          <LandingPage />
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('नागरिकांच्या आवाजापासून उत्तरदायी निराकरणापर्यंत.')).toBeInTheDocument()
+  })
+
+  it('passes complete EN/HI/MR translation audit with zero missing keys and localized formatters', () => {
+    const enKeys = Object.keys(EN_TRANSLATIONS) as TranslationKey[]
+    const hiKeys = Object.keys(TRANSLATIONS.hi)
+    const mrKeys = Object.keys(TRANSLATIONS.mr)
+
+    expect(hiKeys.length).toBe(enKeys.length)
+    expect(mrKeys.length).toBe(enKeys.length)
+
+    for (const key of enKeys) {
+      expect(TRANSLATIONS.en[key].trim().length).toBeGreaterThan(0)
+      expect(TRANSLATIONS.hi[key].trim().length).toBeGreaterThan(0)
+      expect(TRANSLATIONS.mr[key].trim().length).toBeGreaterThan(0)
+    }
+
+    expect(formatStatusLabel('under_review', (k) => TRANSLATIONS.hi[k])).toBe('समीक्षाधीन')
+    expect(formatPriorityLabel('high', (k) => TRANSLATIONS.mr[k])).toBe('उच्च')
+    expect(formatSlaStatusLabel('AT_RISK', (k) => TRANSLATIONS.hi[k])).toBe('जोखिम में')
+    expect(formatLocaleNumber(1234, 'en')).toBe('1,234')
   })
 })

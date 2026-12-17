@@ -27,9 +27,12 @@ export interface RegisterPayload {
   phone?: string | null
 }
 
+export type PortalType = 'citizen' | 'staff' | 'admin'
+
 export interface LoginPayload {
   email: string
   password: string
+  portal?: PortalType
 }
 
 export interface UpdateProfilePayload {

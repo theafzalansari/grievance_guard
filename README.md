@@ -107,17 +107,23 @@ npm run lint
 - **Manual Test:** Open `/login`, click **Forgot password?**, submit an active user's email, open the emailed `/reset-password?token=...` link, set a new password (8+ chars, letter + number), and confirm old sessions/password no longer work while the new password signs in.
 - **Limitations:** EmailJS is used exclusively for password-reset emails; account email verification and outbound status emails remain outside scope.
 
-## Portals, Role-Based Dashboards & Multilingual UI (Phase 12)
+## Portals, Role-Based Dashboards & Multilingual UI (Phase 12 & 12.1)
 
-- **Portal Selection:** `http://localhost:5173/login` (or `/portals`)
-- **Citizen Portal:**
-  - Sign In: `/citizen/login` | Register: `/register`
-  - Dashboard: `/citizen/overview`, `/citizen/my-grievances`, `/citizen/submit`, `/citizen/track`, `/citizen/notifications`, `/citizen/profile`
-- **Staff Portal (No Public Registration):**
-  - Sign In: `/staff/login`
-  - Officer Dashboard (`officer`): `/app/overview`, `/app/grievances`, `/app/departments`, `/app/sla`, `/app/clusters`, `/app/ai-operations`, `/app/audit-logs`
-  - Department Dashboard (`department_user`): `/department/overview`, `/department/grievances`, `/department/sla`, `/department/activity`, `/department/team`, `/department/reports`, `/department/profile`
-  - Admin Dashboard (`admin`): Officer routes + `/app/admin/users` (Account Management) + `/app/settings`
-- **Admin Provisioning Workflow:** Bootstrap the first admin via `python -m app.cli.bootstrap_admin --email <email>` (from `backend/`), sign in at `/staff/login`, and provision `officer` or `department_user` accounts at `/app/admin/users`.
-- **Full Website Translation:** Switch UI language between **English**, **हिन्दी (Hindi)**, and **मराठी (Marathi)** from any navbar or dashboard header.
-- **Security & Authorization Notes:** All RBAC, ownership, and `department_id` scoping are enforced server-side in FastAPI and MongoDB queries; frontend route guards are UX-only.
+- **Portal Selection:** `http://localhost:5173/login` (or `/portals`) presents three separate portals:
+  1. **Citizen Portal (`/citizen/login`, `/register`):** Allows `citizen` accounts to sign in, register, reset passwords, submit grievances, and track progress (`/citizen/*`).
+  2. **Staff Portal (`/staff/login`, no public registration):** Authorized sign-in exclusively for `officer` (`/app/*`) and `department_user` (`/department/*`) accounts.
+  3. **Administrator Portal (`/admin/login`, no public registration):** Restricted sign-in exclusively for `admin` accounts (`/app/overview`, `/app/admin/users`, `/app/settings`).
+- **Role Access Matrix (Enforced Server-Side via `POST /api/v1/auth/login` + RBAC Dependencies):**
+  - `citizen` → Citizen Portal only (`/citizen/*`, own grievances only).
+  - `officer` → Staff Portal only (`/app/*` excluding `/app/admin/*` and `/app/settings`).
+  - `department_user` → Staff Portal only (`/department/*`, scoped by `department_id` in MongoDB queries).
+  - `admin` → Administrator Portal only (`/app/*` including `/app/admin/users` and `/app/settings`; denied on Staff Portal with HTTP 403 directing to `/admin/login`).
+- **Admin Provisioning Workflow:** Bootstrap the first admin via `python -m app.cli.bootstrap_admin --email <email>` (from `backend/`), sign in at `/admin/login`, and provision `officer` or `department_user` accounts at `/app/admin/users`.
+- **Translation Architecture & Language Persistence:**
+  - Supported UI languages: **English (`en`)**, **हिन्दी (`hi`)**, and **मराठी (`mr`)**.
+  - Centralized dictionaries in `frontend/src/i18n/translations.ts`, locale-aware date/number/status formatters in `frontend/src/i18n/formatters.ts`, and React context in `frontend/src/contexts/LanguageContext.tsx`.
+  - Language preference is persisted in `localStorage` (`gg_ui_language_v1`) and updates `document.documentElement.lang` immediately without page refresh across all public, portal, and dashboard routes.
+  - Original citizen-submitted grievance text stored in MongoDB is never overwritten or silently altered by UI language selection.
+- **Testing Commands:**
+  - Backend: `.\backend\.venv\Scripts\python.exe -m pytest tests -v`
+  - Frontend: `cd frontend; npx vitest run --maxWorkers=2 --testTimeout=60000; npm run build; npm run lint`

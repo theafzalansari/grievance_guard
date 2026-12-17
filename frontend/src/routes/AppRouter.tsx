@@ -28,6 +28,9 @@ const CitizenLoginPage = lazy(() =>
 const StaffLoginPage = lazy(() =>
   import('../pages/StaffLoginPage').then((m) => ({ default: m.StaffLoginPage })),
 )
+const AdminLoginPage = lazy(() =>
+  import('../pages/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })),
+)
 const ForgotPasswordPage = lazy(() =>
   import('../pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
 )
@@ -158,8 +161,8 @@ export function AppRouter() {
     { label: t('sidebar.deptGrievances'), path: '/department/grievances', icon: <FileText size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.slaMonitoring'), path: '/department/sla', icon: <Clock size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.deptActivity'), path: '/department/activity', icon: <Activity size={17} strokeWidth={1.75} /> },
-    { label: 'Team', path: '/department/team', icon: <Users size={17} strokeWidth={1.75} /> },
-    { label: 'Reports', path: '/department/reports', icon: <BarChart3 size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.deptTeam'), path: '/department/team', icon: <Users size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.deptReports'), path: '/department/reports', icon: <BarChart3 size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.profile'), path: '/department/profile', icon: <User size={17} strokeWidth={1.75} /> },
   ]
 
@@ -173,6 +176,7 @@ export function AppRouter() {
           <Route path="/portals" element={<PortalSelectionPage />} />
           <Route path="/citizen/login" element={<CitizenLoginPage />} />
           <Route path="/staff/login" element={<StaffLoginPage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register" element={<RegisterPage />} />

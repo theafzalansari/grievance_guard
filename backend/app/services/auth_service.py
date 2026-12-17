@@ -41,6 +41,10 @@ class AuthenticationError(ValueError):
     """Raised on invalid credentials, inactive accounts, or invalid tokens."""
 
 
+class PortalAccessError(ValueError):
+    """Raised when an authenticated account attempts to sign in via a disallowed portal."""
+
+
 class PasswordResetTokenError(ValueError):
     """Raised when a password reset token is invalid, expired, or already used."""
 
@@ -184,6 +188,25 @@ class AuthService:
 
         if not user_doc.get("is_active", True):
             raise AuthenticationError("Invalid email or password.")
+
+        if payload.portal is not None:
+            role = user_doc.get("role")
+            if payload.portal == "citizen" and role != "citizen":
+                raise PortalAccessError(
+                    "Citizen Portal is restricted to citizen accounts. Please use the Staff or Administrator Portal."
+                )
+            if payload.portal == "staff" and role not in ("officer", "department_user"):
+                if role == "admin":
+                    raise PortalAccessError(
+                        "Administrator accounts must sign in through the Administrator Portal."
+                    )
+                raise PortalAccessError(
+                    "Citizen accounts must sign in through the Citizen Portal."
+                )
+            if payload.portal == "admin" and role != "admin":
+                raise PortalAccessError(
+                    "Administrator Portal is restricted to authorized system administrators."
+                )
 
         login_rate_limiter.clear(rate_key)
         return await self._issue_session_tokens(user_doc=user_doc)

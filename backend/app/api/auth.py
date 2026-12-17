@@ -35,6 +35,7 @@ from app.services.auth_service import (
     AuthenticationError,
     AuthService,
     PasswordResetTokenError,
+    PortalAccessError,
     RateLimitExceededError,
     UserNotFoundError,
 )
@@ -158,6 +159,11 @@ async def login(
     except RateLimitExceededError as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
+    except PortalAccessError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
     except AuthenticationError as exc:

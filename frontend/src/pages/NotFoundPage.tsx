@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { Container, Footer, Navbar } from '../components'
+import { useLanguage } from '../contexts/LanguageContext'
 
 export function NotFoundPage() {
+  const { t } = useLanguage()
   return (
     <div
       className="flex min-h-screen flex-col"
@@ -12,20 +14,20 @@ export function NotFoundPage() {
         <Container>
           <section style={{ paddingTop: 'var(--space-band)', paddingBottom: 'var(--space-band)' }}>
             <h1 className="type-heading-xl" style={{ marginBottom: 'var(--space-xs)' }}>
-              Page not found
+              {t('errors.notFoundTitle')}
             </h1>
             <p
               className="type-body-md m-0"
               style={{ color: 'var(--color-muted)', marginBottom: 'var(--space-lg)' }}
             >
-              The requested route does not exist in GrievanceGuard.
+              {t('errors.notFoundDesc')}
             </p>
             <div className="flex flex-wrap items-center gap-6">
               <Link to="/" className="type-body-md">
-                Return to Public Home
+                {t('common.backToHome')}
               </Link>
-              <Link to="/app/overview" className="type-body-md">
-                Open Officer Workspace
+              <Link to="/login" className="type-body-md">
+                {t('auth.allPortals')}
               </Link>
             </div>
           </section>

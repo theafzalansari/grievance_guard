@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 UserRole = Literal["citizen", "officer", "department_user", "admin"]
+PortalType = Literal["citizen", "staff", "admin"]
 
 
 def normalize_email(email: str) -> str:
@@ -56,6 +57,7 @@ class LoginRequest(BaseModel):
 
     email: str = Field(..., min_length=5, max_length=254)
     password: str = Field(..., min_length=1, max_length=128)
+    portal: PortalType | None = None
 
     @field_validator("email")
     @classmethod
