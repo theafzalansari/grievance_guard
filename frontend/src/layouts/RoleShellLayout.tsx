@@ -2,7 +2,9 @@ import { LogOut, Menu, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Container, Footer } from '../components'
+import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { useAuth } from '../contexts/AuthContext'
+import { useLanguage } from '../contexts/LanguageContext'
 
 export interface RoleNavItem {
   label: string
@@ -19,6 +21,7 @@ interface RoleShellLayoutProps {
 
 export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShellLayoutProps) {
   const { user, logout } = useAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -206,19 +209,22 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                 </p>
               </div>
             </div>
-            <Link
-              to="/"
-              className="type-body-xs px-3.5 py-1.5 no-underline hover:no-underline"
-              style={{
-                borderRadius: 'var(--radius-full)',
-                backgroundColor: 'var(--color-surface)',
-                border: '1px solid var(--color-hairline)',
-                color: 'var(--color-body)',
-                fontWeight: 600,
-              }}
-            >
-              Public Site
-            </Link>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <LanguageSwitcher />
+              <Link
+                to="/"
+                className="type-body-xs px-3.5 py-1.5 no-underline hover:no-underline"
+                style={{
+                  borderRadius: 'var(--radius-full)',
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid var(--color-hairline)',
+                  color: 'var(--color-body)',
+                  fontWeight: 600,
+                }}
+              >
+                {t('nav.publicSite')}
+              </Link>
+            </div>
           </div>
         </header>
 

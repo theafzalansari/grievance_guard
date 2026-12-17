@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProtectedRoute } from '../components/ProtectedRoute'
 import { AuthProvider } from '../contexts/AuthContext'
+import { LanguageProvider } from '../contexts/LanguageContext'
 import { AdminUsersPage } from '../pages/AdminUsersPage'
+import { CitizenLoginPage } from '../pages/CitizenLoginPage'
 import { CitizenOverviewPage } from '../pages/citizen/CitizenOverviewPage'
 import { DepartmentOverviewPage } from '../pages/department/DepartmentOverviewPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -18,30 +20,32 @@ describe('Phase 10 Authentication, RBAC & Role Dashboards', () => {
     vi.restoreAllMocks()
   })
 
-  it('redirects unauthenticated users from protected route to /login', async () => {
+  it('redirects unauthenticated users from protected citizen route to /citizen/login', async () => {
     vi.spyOn(authService, 'fetchCurrentUser').mockRejectedValue(new Error('Unauthorized'))
     vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('No session'))
 
     render(
-      <MemoryRouter initialEntries={['/citizen/overview']}>
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/citizen/overview"
-              element={
-                <ProtectedRoute allowedRoles={['citizen']}>
-                  <CitizenOverviewPage />
-                </ProtectedRoute>
-              }
-            />
-          </Routes>
-        </AuthProvider>
-      </MemoryRouter>,
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/citizen/overview']}>
+          <AuthProvider>
+            <Routes>
+              <Route path="/citizen/login" element={<CitizenLoginPage />} />
+              <Route
+                path="/citizen/overview"
+                element={
+                  <ProtectedRoute allowedRoles={['citizen']}>
+                    <CitizenOverviewPage />
+                  </ProtectedRoute>
+                }
+              />
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>
+      </LanguageProvider>,
     )
 
     await waitFor(() => {
-      expect(screen.getByText('Sign in to GrievanceGuard')).toBeInTheDocument()
+      expect(screen.getByText('Citizen Portal Sign In')).toBeInTheDocument()
     })
   })
 

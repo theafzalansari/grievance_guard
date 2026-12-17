@@ -106,3 +106,18 @@ npm run lint
 - **Environment Variables (`.env`):** `FRONTEND_BASE_URL`, `EMAILJS_ENABLED`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `EMAILJS_API_URL`, `PASSWORD_RESET_TOKEN_TTL_MINUTES`.
 - **Manual Test:** Open `/login`, click **Forgot password?**, submit an active user's email, open the emailed `/reset-password?token=...` link, set a new password (8+ chars, letter + number), and confirm old sessions/password no longer work while the new password signs in.
 - **Limitations:** EmailJS is used exclusively for password-reset emails; account email verification and outbound status emails remain outside scope.
+
+## Portals, Role-Based Dashboards & Multilingual UI (Phase 12)
+
+- **Portal Selection:** `http://localhost:5173/login` (or `/portals`)
+- **Citizen Portal:**
+  - Sign In: `/citizen/login` | Register: `/register`
+  - Dashboard: `/citizen/overview`, `/citizen/my-grievances`, `/citizen/submit`, `/citizen/track`, `/citizen/notifications`, `/citizen/profile`
+- **Staff Portal (No Public Registration):**
+  - Sign In: `/staff/login`
+  - Officer Dashboard (`officer`): `/app/overview`, `/app/grievances`, `/app/departments`, `/app/sla`, `/app/clusters`, `/app/ai-operations`, `/app/audit-logs`
+  - Department Dashboard (`department_user`): `/department/overview`, `/department/grievances`, `/department/sla`, `/department/activity`, `/department/team`, `/department/reports`, `/department/profile`
+  - Admin Dashboard (`admin`): Officer routes + `/app/admin/users` (Account Management) + `/app/settings`
+- **Admin Provisioning Workflow:** Bootstrap the first admin via `python -m app.cli.bootstrap_admin --email <email>` (from `backend/`), sign in at `/staff/login`, and provision `officer` or `department_user` accounts at `/app/admin/users`.
+- **Full Website Translation:** Switch UI language between **English**, **हिन्दी (Hindi)**, and **मराठी (Marathi)** from any navbar or dashboard header.
+- **Security & Authorization Notes:** All RBAC, ownership, and `department_id` scoping are enforced server-side in FastAPI and MongoDB queries; frontend route guards are UX-only.

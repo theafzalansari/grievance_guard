@@ -34,6 +34,8 @@ def _matches_query(doc: dict[str, Any], query: dict[str, Any]) -> bool:
                 return False
             if "$lte" in condition and (val is None or val > condition["$lte"]):
                 return False
+            if "$in" in condition and val not in condition["$in"]:
+                return False
         elif isinstance(val, list):
             if condition not in val:
                 return False
@@ -119,7 +121,11 @@ class InMemoryCollection:
     async def count_documents(self, query: dict[str, Any]) -> int:
         return sum(1 for doc in self._docs if _matches_query(doc, query))
 
-    def find(self, query: dict[str, Any]) -> InMemoryCursor:
+    def find(
+        self,
+        query: dict[str, Any],
+        projection: dict[str, Any] | None = None,  # noqa: ARG002
+    ) -> InMemoryCursor:
         matched = [dict(doc) for doc in self._docs if _matches_query(doc, query)]
         return InMemoryCursor(matched)
 

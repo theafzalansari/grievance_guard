@@ -2,14 +2,17 @@ import { ArrowRight, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useOptionalAuth } from '../contexts/AuthContext'
+import { useLanguage } from '../contexts/LanguageContext'
+import type { TranslationKey } from '../i18n/translations'
 import { getDefaultRouteForRole } from '../services/authService'
 import { Button } from './Button'
+import { LanguageSwitcher } from './LanguageSwitcher'
 
-const LANDING_LINKS = [
-  { label: 'Overview', href: '#overview' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Features', href: '#features' },
-  { label: 'Responsible AI', href: '#responsible-ai' },
+const LANDING_LINKS: ReadonlyArray<{ key: TranslationKey; href: string }> = [
+  { key: 'nav.overview', href: '#overview' },
+  { key: 'nav.howItWorks', href: '#how-it-works' },
+  { key: 'nav.features', href: '#features' },
+  { key: 'nav.responsibleAi', href: '#responsible-ai' },
 ] as const
 
 interface NavbarProps {
@@ -19,6 +22,7 @@ interface NavbarProps {
 export function Navbar({ fixed = false }: NavbarProps) {
   const navigate = useNavigate()
   const auth = useOptionalAuth()
+  const { t } = useLanguage()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
@@ -86,13 +90,16 @@ export function Navbar({ fixed = false }: NavbarProps) {
                   fontWeight: 500,
                 }}
               >
-                {link.label}
+                {t(link.key)}
               </a>
             ))}
           </div>
 
-          {/* Right: Track Grievance, Explore Platform CTA & Mobile Toggle */}
+          {/* Right: Language, Track Grievance, Sign In CTA & Mobile Toggle */}
           <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:block">
+              <LanguageSwitcher />
+            </div>
             <Link
               to="/track-grievance"
               className="hidden sm:inline-flex items-center type-body-sm px-3 no-underline hover:no-underline transition-opacity hover:opacity-70"
@@ -102,7 +109,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
                 fontWeight: 500,
               }}
             >
-              Track Grievance
+              {t('nav.trackGrievance')}
             </Link>
             <Button
               variant="primary"
@@ -111,7 +118,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
               }
               className="hidden sm:inline-flex"
             >
-              <span>{auth?.user ? 'My Workspace' : 'Sign In'}</span>
+              <span>{auth?.user ? t('nav.myWorkspace') : t('nav.signIn')}</span>
               <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
             </Button>
 
@@ -156,7 +163,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
                   color: 'var(--color-ink)',
                 }}
               >
-                {link.label}
+                {t(link.key)}
               </a>
             ))}
             <div className="pt-2">
@@ -165,10 +172,10 @@ export function Navbar({ fixed = false }: NavbarProps) {
                 className="w-full"
                 onClick={() => {
                   setMobileMenuOpen(false)
-                  navigate('/app/overview')
+                  navigate(auth?.user ? getDefaultRouteForRole(auth.user.role) : '/login')
                 }}
               >
-                <span>Explore Platform</span>
+                <span>{auth?.user ? t('nav.myWorkspace') : t('nav.signIn')}</span>
                 <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
               </Button>
             </div>

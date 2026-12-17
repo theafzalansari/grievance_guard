@@ -5,7 +5,7 @@ import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM, type NavItem } from '../routes/na
 
 const ADMIN_ACCOUNTS_ITEM: NavItem = {
   path: '/app/admin/users',
-  label: 'Accounts',
+  label: 'Account Management',
   description: 'Admin-only user and department account provisioning.',
   icon: Shield,
 }
@@ -225,11 +225,13 @@ export function Sidebar({
           className="px-3 py-3 flex flex-col gap-2"
           style={{ borderTop: '1px solid var(--color-hairline)' }}
         >
-          <SidebarLink
-            item={SETTINGS_NAV_ITEM}
-            collapsed={isCompact}
-            onNavigate={onCloseMobile}
-          />
+          {(auth?.user === undefined || auth?.user === null || auth.user.role === 'admin') && (
+            <SidebarLink
+              item={SETTINGS_NAV_ITEM}
+              collapsed={isCompact}
+              onNavigate={onCloseMobile}
+            />
+          )}
 
           <div
             className="flex items-center gap-3 px-2 py-2"

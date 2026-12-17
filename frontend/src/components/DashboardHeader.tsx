@@ -2,6 +2,7 @@ import { Bell, ExternalLink, Menu, User } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { findNavItemByPath } from '../routes/navigation'
+import { LanguageSwitcher } from './LanguageSwitcher'
 
 interface DashboardHeaderProps {
   onOpenMobileMenu: () => void
@@ -59,8 +60,9 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
           </div>
         </div>
 
-        {/* Right: Public Site Link, Notifications & Profile */}
+        {/* Right: Language, Public Site Link, Notifications & Profile */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0 relative">
+          <LanguageSwitcher />
           <Link
             to="/"
             className="hidden sm:inline-flex items-center gap-1.5 px-3.5 no-underline hover:no-underline"

@@ -184,6 +184,7 @@ async def test_phase11_forgot_and_reset_password_full_lifecycle(caplog: pytest.L
                     )
                     statuses = sorted([r1.status_code, r2.status_code])
                     assert statuses == [200, 400]
+                    winning_password = "NewPass456" if r1.status_code == 200 else "NewPass789"
 
                     # Token 2 cannot be reused again
                     reuse = await client.post(
@@ -209,7 +210,7 @@ async def test_phase11_forgot_and_reset_password_full_lifecycle(caplog: pytest.L
                     assert (
                         await client.post(
                             "/api/v1/auth/login",
-                            json={"email": "priya@example.com", "password": "NewPass456"},
+                            json={"email": "priya@example.com", "password": winning_password},
                         )
                     ).status_code == 200
 
@@ -218,7 +219,7 @@ async def test_phase11_forgot_and_reset_password_full_lifecycle(caplog: pytest.L
             assert raw_token_1 not in all_logs
             assert raw_token_2 not in all_logs
             assert "priv_secret_key_never_log" not in all_logs
-            assert "NewPass456" not in all_logs
+            assert winning_password not in all_logs
     finally:
         app.dependency_overrides.clear()
 

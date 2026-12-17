@@ -1,6 +1,8 @@
 import { apiGet, apiPatch } from './apiClient'
+import type { AuditEvent } from './auditService'
 import type { UserProfile } from './authService'
 import type { Grievance, GrievanceListResponse, GrievanceStatus } from './grievanceService'
+import type { SlaGrievanceListResponse } from './slaService'
 
 export interface CitizenGrievanceSummary {
   grievance_id: string
@@ -147,4 +149,23 @@ export async function fetchDepartmentTeam(
 
 export async function fetchDepartmentReports(signal?: AbortSignal): Promise<DepartmentReportsResponse> {
   return apiGet<DepartmentReportsResponse>('/api/v1/department/reports', signal)
+}
+
+export async function fetchDepartmentSla(
+  params: { sla_status?: string; priority?: string; page?: number; page_size?: number } = {},
+  signal?: AbortSignal,
+): Promise<SlaGrievanceListResponse> {
+  const qs = new URLSearchParams()
+  if (params.sla_status) qs.set('sla_status', params.sla_status)
+  if (params.priority) qs.set('priority', params.priority)
+  if (params.page) qs.set('page', String(params.page))
+  if (params.page_size) qs.set('page_size', String(params.page_size))
+  const q = qs.toString()
+  return apiGet<SlaGrievanceListResponse>(q ? `/api/v1/department/sla?${q}` : '/api/v1/department/sla', signal)
+}
+
+export async function fetchDepartmentActivity(
+  signal?: AbortSignal,
+): Promise<{ department_id: string; items: AuditEvent[]; total: number }> {
+  return apiGet<{ department_id: string; items: AuditEvent[]; total: number }>('/api/v1/department/activity', signal)
 }

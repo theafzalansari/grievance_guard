@@ -19,6 +19,7 @@ from app.database.grievance_repository import GrievanceRepository
 from app.models.grievance import ALLOWED_STATUS_TRANSITIONS, GrievanceStatus
 from app.schemas.auth import UserPublicResponse
 from app.schemas.grievance import GrievanceListResponse, GrievanceResponse
+from app.schemas.sla import SlaGrievanceListResponse, SlaStatus
 from app.services.audit_service import AuditService
 from app.services.auth_service import to_user_public
 from app.services.grievance_service import _to_grievance_response
@@ -243,3 +244,49 @@ async def get_department_reports(
         "sla_compliance_percentage": compliance,
         "category_distribution": by_category,
     }
+
+
+@router.get("/sla", response_model=SlaGrievanceListResponse)
+async def get_department_sla(
+    sla_status: SlaStatus | None = Query(default=None),
+    priority: str | None = Query(default=None),
+    department_id: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    user: UserPublicResponse = Depends(require_department_access),
+    sla_service: SlaService = Depends(get_sla_service),
+) -> SlaGrievanceListResponse:
+    """Return SLA deadlines and statuses strictly scoped to the user's department."""
+    dept_id = _resolve_department_scope(user, department_id)
+    return await sla_service.list_sla_grievances(
+        sla_status=sla_status,
+        department_id=dept_id,
+        priority=priority,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/activity")
+async def get_department_activity(
+    department_id: str | None = Query(default=None),
+    limit: int = Query(default=25, ge=1, le=100),
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> dict[str, Any]:
+    """Return audit activity events strictly scoped to grievances in this department."""
+    dept_id = _resolve_department_scope(user, department_id)
+    repo = GrievanceRepository(database)
+    dept_items, _ = await repo.list_grievances(department_id=dept_id, page=1, page_size=200)
+    dept_gids = [item["grievance_id"] for item in dept_items if "grievance_id" in item]
+    if not dept_gids:
+        return {"department_id": dept_id, "items": [], "total": 0}
+
+    audit_col = database["audit_logs"]
+    cursor = (
+        audit_col.find({"entity_id": {"$in": dept_gids}}, {"_id": 0})
+        .sort("timestamp", -1)
+        .limit(limit)
+    )
+    events = await cursor.to_list(length=limit)
+    return {"department_id": dept_id, "items": events, "total": len(events)}

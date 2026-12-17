@@ -1,22 +1,32 @@
 import {
+  Activity,
   BarChart3,
   Bell,
   Building2,
+  Clock,
   FileText,
   LayoutDashboard,
   MessageSquarePlus,
+  Search,
   User,
   Users,
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from '../components/ProtectedRoute'
+import { useLanguage } from '../contexts/LanguageContext'
 import { MainLayout } from '../layouts/MainLayout'
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout'
 import { LandingPage } from '../pages/LandingPage'
 
-const LoginPage = lazy(() =>
-  import('../pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+const PortalSelectionPage = lazy(() =>
+  import('../pages/PortalSelectionPage').then((m) => ({ default: m.PortalSelectionPage })),
+)
+const CitizenLoginPage = lazy(() =>
+  import('../pages/CitizenLoginPage').then((m) => ({ default: m.CitizenLoginPage })),
+)
+const StaffLoginPage = lazy(() =>
+  import('../pages/StaffLoginPage').then((m) => ({ default: m.StaffLoginPage })),
 )
 const ForgotPasswordPage = lazy(() =>
   import('../pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
@@ -76,6 +86,9 @@ const CitizenGrievancesPage = lazy(() =>
     default: m.CitizenGrievancesPage,
   })),
 )
+const CitizenTrackPage = lazy(() =>
+  import('../pages/citizen/CitizenTrackPage').then((m) => ({ default: m.CitizenTrackPage })),
+)
 const CitizenNotificationsPage = lazy(() =>
   import('../pages/citizen/CitizenNotificationsPage').then((m) => ({
     default: m.CitizenNotificationsPage,
@@ -96,6 +109,16 @@ const DepartmentGrievancesPage = lazy(() =>
     default: m.DepartmentGrievancesPage,
   })),
 )
+const DepartmentSlaPage = lazy(() =>
+  import('../pages/department/DepartmentSlaPage').then((m) => ({
+    default: m.DepartmentSlaPage,
+  })),
+)
+const DepartmentActivityPage = lazy(() =>
+  import('../pages/department/DepartmentActivityPage').then((m) => ({
+    default: m.DepartmentActivityPage,
+  })),
+)
 const DepartmentTeamPage = lazy(() =>
   import('../pages/department/DepartmentTeamPage').then((m) => ({
     default: m.DepartmentTeamPage,
@@ -106,22 +129,6 @@ const DepartmentReportsPage = lazy(() =>
     default: m.DepartmentReportsPage,
   })),
 )
-
-const CITIZEN_NAV: readonly RoleNavItem[] = [
-  { label: 'Overview', path: '/citizen/overview', icon: <LayoutDashboard size={17} strokeWidth={1.75} /> },
-  { label: 'My Grievances', path: '/citizen/my-grievances', icon: <FileText size={17} strokeWidth={1.75} /> },
-  { label: 'Submit Grievance', path: '/citizen/submit', icon: <MessageSquarePlus size={17} strokeWidth={1.75} /> },
-  { label: 'Notifications', path: '/citizen/notifications', icon: <Bell size={17} strokeWidth={1.75} /> },
-  { label: 'Profile', path: '/citizen/profile', icon: <User size={17} strokeWidth={1.75} /> },
-]
-
-const DEPARTMENT_NAV: readonly RoleNavItem[] = [
-  { label: 'Overview', path: '/department/overview', icon: <Building2 size={17} strokeWidth={1.75} /> },
-  { label: 'Grievances', path: '/department/grievances', icon: <FileText size={17} strokeWidth={1.75} /> },
-  { label: 'Team', path: '/department/team', icon: <Users size={17} strokeWidth={1.75} /> },
-  { label: 'Reports', path: '/department/reports', icon: <BarChart3 size={17} strokeWidth={1.75} /> },
-  { label: 'Profile', path: '/department/profile', icon: <User size={17} strokeWidth={1.75} /> },
-]
 
 function RouteFallback() {
   return (
@@ -135,13 +142,37 @@ function RouteFallback() {
 }
 
 export function AppRouter() {
+  const { t } = useLanguage()
+
+  const citizenNav: readonly RoleNavItem[] = [
+    { label: t('sidebar.overview'), path: '/citizen/overview', icon: <LayoutDashboard size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.myGrievances'), path: '/citizen/my-grievances', icon: <FileText size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.submitGrievance'), path: '/citizen/submit', icon: <MessageSquarePlus size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.trackGrievance'), path: '/citizen/track', icon: <Search size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.notifications'), path: '/citizen/notifications', icon: <Bell size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.profile'), path: '/citizen/profile', icon: <User size={17} strokeWidth={1.75} /> },
+  ]
+
+  const departmentNav: readonly RoleNavItem[] = [
+    { label: t('sidebar.overview'), path: '/department/overview', icon: <Building2 size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.deptGrievances'), path: '/department/grievances', icon: <FileText size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.slaMonitoring'), path: '/department/sla', icon: <Clock size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.deptActivity'), path: '/department/activity', icon: <Activity size={17} strokeWidth={1.75} /> },
+    { label: 'Team', path: '/department/team', icon: <Users size={17} strokeWidth={1.75} /> },
+    { label: 'Reports', path: '/department/reports', icon: <BarChart3 size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.profile'), path: '/department/profile', icon: <User size={17} strokeWidth={1.75} /> },
+  ]
+
   return (
     <BrowserRouter>
       <Suspense fallback={<RouteFallback />}>
         <Routes>
-          {/* Public Landing, Auth & Citizen Intake/Tracking */}
+          {/* Public Landing, Portal Selection, Auth & Citizen Intake/Tracking */}
           <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/login" element={<PortalSelectionPage />} />
+          <Route path="/portals" element={<PortalSelectionPage />} />
+          <Route path="/citizen/login" element={<CitizenLoginPage />} />
+          <Route path="/staff/login" element={<StaffLoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register" element={<RegisterPage />} />
@@ -155,7 +186,7 @@ export function AppRouter() {
             path="/citizen/overview"
             element={
               <ProtectedRoute allowedRoles={['citizen']}>
-                <RoleShellLayout title="Citizen Portal" subtitle="Track your submitted grievances" navItems={CITIZEN_NAV}>
+                <RoleShellLayout title="Citizen Portal" subtitle="Track your submitted grievances" navItems={citizenNav}>
                   <CitizenOverviewPage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -165,7 +196,7 @@ export function AppRouter() {
             path="/citizen/my-grievances"
             element={
               <ProtectedRoute allowedRoles={['citizen']}>
-                <RoleShellLayout title="My Grievances" subtitle="Search and inspect your complaints" navItems={CITIZEN_NAV}>
+                <RoleShellLayout title="My Grievances" subtitle="Search and inspect your complaints" navItems={citizenNav}>
                   <CitizenGrievancesPage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -175,8 +206,18 @@ export function AppRouter() {
             path="/citizen/submit"
             element={
               <ProtectedRoute allowedRoles={['citizen']}>
-                <RoleShellLayout title="Submit Grievance" subtitle="Multilingual AI-assisted intake" navItems={CITIZEN_NAV}>
+                <RoleShellLayout title="Submit Grievance" subtitle="Multilingual AI-assisted intake" navItems={citizenNav}>
                   <SubmitGrievancePage embedded />
+                </RoleShellLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/citizen/track"
+            element={
+              <ProtectedRoute allowedRoles={['citizen']}>
+                <RoleShellLayout title="Track Grievance" subtitle="Check live status and SLA timeline" navItems={citizenNav}>
+                  <CitizenTrackPage />
                 </RoleShellLayout>
               </ProtectedRoute>
             }
@@ -185,7 +226,7 @@ export function AppRouter() {
             path="/citizen/notifications"
             element={
               <ProtectedRoute allowedRoles={['citizen']}>
-                <RoleShellLayout title="Notifications" subtitle="Status and resolution updates" navItems={CITIZEN_NAV}>
+                <RoleShellLayout title="Notifications" subtitle="Status and resolution updates" navItems={citizenNav}>
                   <CitizenNotificationsPage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -195,7 +236,7 @@ export function AppRouter() {
             path="/citizen/profile"
             element={
               <ProtectedRoute allowedRoles={['citizen']}>
-                <RoleShellLayout title="Profile" subtitle="Manage your citizen account" navItems={CITIZEN_NAV}>
+                <RoleShellLayout title="Profile" subtitle="Manage your citizen account" navItems={citizenNav}>
                   <RoleProfilePage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -208,7 +249,7 @@ export function AppRouter() {
             path="/department/overview"
             element={
               <ProtectedRoute allowedRoles={['department_user', 'admin']}>
-                <RoleShellLayout title="Department Workspace" subtitle="Scoped workload and SLA queue" navItems={DEPARTMENT_NAV}>
+                <RoleShellLayout title="Department Workspace" subtitle="Scoped workload and SLA queue" navItems={departmentNav}>
                   <DepartmentOverviewPage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -218,8 +259,28 @@ export function AppRouter() {
             path="/department/grievances"
             element={
               <ProtectedRoute allowedRoles={['department_user', 'admin']}>
-                <RoleShellLayout title="Department Grievances" subtitle="Assign staff and record resolution notes" navItems={DEPARTMENT_NAV}>
+                <RoleShellLayout title="Department Grievances" subtitle="Assign staff and record resolution notes" navItems={departmentNav}>
                   <DepartmentGrievancesPage />
+                </RoleShellLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/department/sla"
+            element={
+              <ProtectedRoute allowedRoles={['department_user', 'admin']}>
+                <RoleShellLayout title="Department SLA Monitoring" subtitle="Deadlines scoped to your department" navItems={departmentNav}>
+                  <DepartmentSlaPage />
+                </RoleShellLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/department/activity"
+            element={
+              <ProtectedRoute allowedRoles={['department_user', 'admin']}>
+                <RoleShellLayout title="Department Activity" subtitle="Department-scoped audit events" navItems={departmentNav}>
+                  <DepartmentActivityPage />
                 </RoleShellLayout>
               </ProtectedRoute>
             }
@@ -228,7 +289,7 @@ export function AppRouter() {
             path="/department/team"
             element={
               <ProtectedRoute allowedRoles={['department_user', 'admin']}>
-                <RoleShellLayout title="Department Team" subtitle="Active department staff directory" navItems={DEPARTMENT_NAV}>
+                <RoleShellLayout title="Department Team" subtitle="Active department staff directory" navItems={departmentNav}>
                   <DepartmentTeamPage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -238,7 +299,7 @@ export function AppRouter() {
             path="/department/reports"
             element={
               <ProtectedRoute allowedRoles={['department_user', 'admin']}>
-                <RoleShellLayout title="Department Reports" subtitle="Volume, SLA compliance, and categories" navItems={DEPARTMENT_NAV}>
+                <RoleShellLayout title="Department Reports" subtitle="Volume, SLA compliance, and categories" navItems={departmentNav}>
                   <DepartmentReportsPage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -248,7 +309,7 @@ export function AppRouter() {
             path="/department/profile"
             element={
               <ProtectedRoute allowedRoles={['department_user', 'admin']}>
-                <RoleShellLayout title="Profile" subtitle="Department account details" navItems={DEPARTMENT_NAV}>
+                <RoleShellLayout title="Profile" subtitle="Department account details" navItems={departmentNav}>
                   <RoleProfilePage />
                 </RoleShellLayout>
               </ProtectedRoute>
@@ -342,7 +403,7 @@ export function AppRouter() {
           <Route
             path="/app/settings"
             element={
-              <ProtectedRoute allowedRoles={['officer', 'admin']}>
+              <ProtectedRoute allowedRoles={['admin', 'officer']}>
                 <MainLayout>
                   <SettingsPage />
                 </MainLayout>

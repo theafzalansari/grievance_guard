@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Container, Footer, Navbar } from '../components'
+import { useLanguage } from '../contexts/LanguageContext'
 
 const TRUST_CAPABILITIES = [
   {
@@ -127,6 +128,7 @@ const CORE_FEATURES = [
 
 export function LandingPage() {
   const navigate = useNavigate()
+  const { t } = useLanguage()
 
   return (
     <div
@@ -169,7 +171,7 @@ export function LandingPage() {
                 className="type-display-md"
                 style={{ marginBottom: 'var(--space-sm)' }}
               >
-                Every Grievance Deserves to Be Heard.
+                {t('landing.heroTitle')}
               </h1>
 
               <p
@@ -180,20 +182,17 @@ export function LandingPage() {
                   maxWidth: '580px',
                 }}
               >
-                GrievanceGuard empowers citizens to submit complaints in Marathi, Hindi, and
-                English. AI structures intake and retrieves historical precedents, while
-                deterministic policy rules and human officers retain full control over
-                sensitive decisions.
+                {t('landing.heroSubtitle')}
               </p>
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="primary" onClick={() => navigate('/submit-grievance')}>
-                  <span>Submit a Grievance</span>
+                  <span>{t('landing.ctaSubmit')}</span>
                   <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                 </Button>
 
-                <Button variant="secondary" onClick={() => navigate('/app/overview')}>
-                  <span>Explore the Platform</span>
+                <Button variant="secondary" onClick={() => navigate('/login')}>
+                  <span>{t('landing.ctaPortals')}</span>
                 </Button>
 
                 <a
@@ -206,7 +205,7 @@ export function LandingPage() {
                     fontWeight: 500,
                   }}
                 >
-                  How It Works
+                  {t('landing.ctaHowItWorks')}
                 </a>
               </div>
             </div>
