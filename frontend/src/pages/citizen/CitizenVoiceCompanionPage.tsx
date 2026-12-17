@@ -426,8 +426,29 @@ export function CitizenVoiceCompanionPage() {
             )}
 
             {isRecording && (
-              <span role="status" className="type-body-xs" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-                {t('voice.listening')}
+              <span
+                role="status"
+                className="inline-flex items-center gap-2 px-3 py-1.5 type-body-xs"
+                style={{
+                  borderRadius: 'var(--radius-full)',
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid var(--color-primary)',
+                  color: 'var(--color-primary)',
+                  fontWeight: 600,
+                }}
+              >
+                <span
+                  className="inline-flex items-center justify-center rounded-full animate-pulse"
+                  style={{
+                    width: '26px',
+                    height: '26px',
+                    backgroundColor: 'var(--color-primary)',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  <Mic size={14} strokeWidth={2} aria-hidden="true" />
+                </span>
+                <span>{t('voice.listening')}</span>
               </span>
             )}
             {isTranscribing && (
@@ -644,6 +665,77 @@ export function CitizenVoiceCompanionPage() {
             </div>
           </div>
         </Card>
+      )}
+
+      {/* Big Centered Active Microphone Popup while Speaking */}
+      {isRecording && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('voice.listening')}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{
+            backgroundColor: 'rgba(29, 29, 31, 0.42)',
+            backdropFilter: 'blur(8px)',
+          }}
+        >
+          <div
+            className="w-full max-w-sm flex flex-col items-center text-center p-8 gap-5"
+            style={{
+              backgroundColor: 'var(--color-canvas)',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--color-hairline)',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.16)',
+            }}
+          >
+            <span
+              className="type-body-xs px-3 py-1"
+              style={{
+                borderRadius: 'var(--radius-full)',
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-hairline)',
+                color: 'var(--color-muted)',
+                fontWeight: 600,
+              }}
+            >
+              {language}
+            </span>
+
+            <div className="relative flex items-center justify-center my-2">
+              <span
+                aria-hidden="true"
+                className="absolute rounded-full animate-ping"
+                style={{
+                  width: '108px',
+                  height: '108px',
+                  backgroundColor: 'rgba(0, 113, 227, 0.18)',
+                }}
+              />
+              <span
+                className="relative inline-flex items-center justify-center rounded-full"
+                style={{
+                  width: '88px',
+                  height: '88px',
+                  backgroundColor: 'var(--color-primary)',
+                  color: '#FFFFFF',
+                }}
+              >
+                <Mic size={38} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+            </div>
+
+            <div>
+              <h3 className="type-heading-md m-0" style={{ color: 'var(--color-ink)' }}>
+                {t('voice.listening')}
+              </h3>
+            </div>
+
+            <Button variant="primary" onClick={stopRecording} className="w-full">
+              <Square size={15} strokeWidth={1.75} aria-hidden="true" />
+              <span>{t('voice.stopRecordBtn')}</span>
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   )
