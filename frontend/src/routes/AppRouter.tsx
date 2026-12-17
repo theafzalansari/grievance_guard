@@ -18,6 +18,12 @@ import { LandingPage } from '../pages/LandingPage'
 const LoginPage = lazy(() =>
   import('../pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 )
+const ForgotPasswordPage = lazy(() =>
+  import('../pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+)
+const ResetPasswordPage = lazy(() =>
+  import('../pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+)
 const RegisterPage = lazy(() =>
   import('../pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
 )
@@ -136,6 +142,8 @@ export function AppRouter() {
           {/* Public Landing, Auth & Citizen Intake/Tracking */}
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route path="/submit-grievance" element={<SubmitGrievancePage />} />

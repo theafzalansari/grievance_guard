@@ -166,6 +166,13 @@ class DatabaseManager:
         await auth_sessions.create_index([("user_id", ASCENDING)])
         await auth_sessions.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
 
+        # Phase 11 password recovery tokens
+        password_reset_tokens = self._database["password_reset_tokens"]
+        await password_reset_tokens.create_index([("token_id", ASCENDING)], unique=True)
+        await password_reset_tokens.create_index([("token_hash", ASCENDING)], unique=True)
+        await password_reset_tokens.create_index([("user_id", ASCENDING)])
+        await password_reset_tokens.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
+
     async def verify_connection(self) -> bool:
         """Actively ping MongoDB, reconnecting if startup was unsuccessful."""
         if self._client is None:

@@ -124,3 +124,17 @@ export async function updateAdminUser(
     payload,
   )
 }
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return apiPost<{ message: string }, { email: string }>('/api/v1/auth/forgot-password', { email })
+}
+
+export async function confirmPasswordReset(
+  token: string,
+  new_password: string,
+): Promise<{ message: string }> {
+  return apiPost<{ message: string }, { token: string; new_password: string }>(
+    '/api/v1/auth/reset-password',
+    { token, new_password },
+  )
+}

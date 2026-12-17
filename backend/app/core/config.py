@@ -75,6 +75,19 @@ class Settings(BaseSettings):
     initial_admin_password: str | None = Field(default=None)
     initial_admin_name: str = Field(default="System Administrator")
 
+    # Phase 11: Password Recovery & EmailJS Integration
+    frontend_base_url: str = Field(default="http://localhost:5173")
+    emailjs_enabled: bool = Field(default=False)
+    emailjs_service_id: str | None = Field(default=None)
+    emailjs_template_id: str | None = Field(default=None)
+    emailjs_public_key: str | None = Field(default=None)
+    emailjs_private_key: str | None = Field(default=None)
+    emailjs_api_url: str = Field(default="https://api.emailjs.com/api/v1.0/email/send")
+    emailjs_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    password_reset_token_ttl_minutes: int = Field(default=30, ge=5, le=120)
+    password_reset_rate_limit_max_attempts: int = Field(default=5, ge=2, le=50)
+    password_reset_rate_limit_window_seconds: int = Field(default=900, ge=60, le=3600)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

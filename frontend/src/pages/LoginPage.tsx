@@ -109,9 +109,18 @@ export function LoginPage() {
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                    Password
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      Password
+                    </span>
+                    <Link
+                      to="/forgot-password"
+                      className="type-body-xs"
+                      style={{ color: 'var(--color-primary)', fontWeight: 600 }}
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
                   <input
                     type="password"
                     required

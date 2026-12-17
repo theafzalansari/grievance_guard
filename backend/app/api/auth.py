@@ -21,8 +21,12 @@ from app.database.client import get_database
 from app.database.reference_repository import ReferenceRepository
 from app.schemas.auth import (
     AuthResponse,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
     UpdateProfileRequest,
     UserPublicResponse,
 )
@@ -30,9 +34,11 @@ from app.services.audit_service import AuditService
 from app.services.auth_service import (
     AuthenticationError,
     AuthService,
+    PasswordResetTokenError,
     RateLimitExceededError,
     UserNotFoundError,
 )
+from app.services.emailjs_service import EmailJSService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -47,6 +53,12 @@ def get_auth_service(
         settings=settings,
         audit_service=AuditService(AuditRepository(database)),
     )
+
+
+def get_emailjs_service(
+    settings: Settings = Depends(get_settings),
+) -> EmailJSService:
+    return EmailJSService(settings)
 
 
 def _set_auth_cookies(
@@ -245,3 +257,58 @@ async def update_me(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/forgot-password",
+    response_model=ForgotPasswordResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Request a password reset email",
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    service: AuthService = Depends(get_auth_service),
+    email_service: EmailJSService = Depends(get_emailjs_service),
+) -> ForgotPasswordResponse:
+    """Send a password-reset email for active accounts without revealing email existence."""
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        await service.request_password_reset(
+            email=payload.email,
+            client_ip=client_ip,
+            email_service=email_service,
+        )
+    except RateLimitExceededError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
+
+    return ForgotPasswordResponse(
+        message="If an active account with that email exists, a password reset link has been sent."
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=ResetPasswordResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Reset password using a single-use recovery token",
+)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    service: AuthService = Depends(get_auth_service),
+) -> ResetPasswordResponse:
+    """Validate and consume a reset token, update Argon2id password, and revoke sessions."""
+    try:
+        await service.reset_password(payload)
+    except PasswordResetTokenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return ResetPasswordResponse(
+        message="Your password has been reset. Please sign in with your new password."
+    )

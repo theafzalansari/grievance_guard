@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -25,15 +26,23 @@ from app.schemas.auth import (
     AdminUserListResponse,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     UpdateProfileRequest,
     UserPublicResponse,
     normalize_email,
 )
 from app.services.audit_service import AuditService
+from app.services.emailjs_service import EmailJSConfigError, EmailJSDeliveryError, EmailJSService
+
+logger = logging.getLogger(__name__)
 
 
 class AuthenticationError(ValueError):
     """Raised on invalid credentials, inactive accounts, or invalid tokens."""
+
+
+class PasswordResetTokenError(ValueError):
+    """Raised when a password reset token is invalid, expired, or already used."""
 
 
 class RateLimitExceededError(ValueError):
@@ -430,3 +439,108 @@ class AuthService:
         except DuplicateUserEmailError:
             return None
         return to_user_public(created)
+
+    async def request_password_reset(
+        self,
+        *,
+        email: str,
+        client_ip: str = "unknown",
+        email_service: EmailJSService | None = None,
+    ) -> None:
+        """Initiate password reset safely without enumerating accounts or leaking tokens."""
+        email_norm = normalize_email(email)
+        ip_key = f"pwdreset:ip:{client_ip}"
+        email_key = f"pwdreset:email:{email_norm}"
+
+        max_attempts = self._settings.password_reset_rate_limit_max_attempts
+        window_s = self._settings.password_reset_rate_limit_window_seconds
+        if not login_rate_limiter.check_allowed(ip_key, max_attempts=max_attempts, window_seconds=window_s):
+            raise RateLimitExceededError("Too many password reset requests. Please try again later.")
+        if not login_rate_limiter.check_allowed(email_key, max_attempts=max_attempts, window_seconds=window_s):
+            raise RateLimitExceededError("Too many password reset requests. Please try again later.")
+
+        login_rate_limiter.record_failure(ip_key, window_seconds=window_s)
+        login_rate_limiter.record_failure(email_key, window_seconds=window_s)
+
+        user_doc = await self._repo.get_user_by_email(email_norm)
+        if user_doc is None or not user_doc.get("is_active", True):
+            return
+
+        await self._repo.invalidate_user_reset_tokens(user_doc["user_id"])
+
+        now = datetime.now(timezone.utc)
+        ttl_minutes = self._settings.password_reset_token_ttl_minutes
+        token_id = f"RST-{secrets.token_hex(8).upper()}"
+        raw_token = secrets.token_urlsafe(48)
+        token_hash = hash_token(raw_token)
+        expires_at = now + timedelta(minutes=ttl_minutes)
+
+        await self._repo.create_password_reset_token(
+            {
+                "token_id": token_id,
+                "user_id": user_doc["user_id"],
+                "token_hash": token_hash,
+                "created_at": now,
+                "expires_at": expires_at,
+                "used_at": None,
+                "invalidated_at": None,
+            }
+        )
+
+        base_url = self._settings.frontend_base_url.rstrip("/")
+        reset_link = f"{base_url}/reset-password?token={raw_token}"
+        sender = email_service or EmailJSService(self._settings)
+
+        try:
+            await sender.send_password_reset_email(
+                to_email=user_doc["email"],
+                user_name=user_doc["full_name"],
+                reset_link=reset_link,
+                expiry_minutes=ttl_minutes,
+            )
+        except (EmailJSConfigError, EmailJSDeliveryError) as exc:
+            await self._repo.invalidate_reset_token_by_id(token_id)
+            logger.warning("Password reset email delivery failed (%s); token invalidated.", type(exc).__name__)
+            return
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="PASSWORD_RESET_REQUESTED",
+                actor_type="system",
+                actor_id=user_doc["user_id"],
+                entity_type="user",
+                entity_id=user_doc["user_id"],
+                metadata={"token_id": token_id},
+            )
+
+    async def reset_password(self, payload: ResetPasswordRequest) -> None:
+        """Consume a valid single-use reset token, update Argon2id password, and revoke sessions."""
+        now = datetime.now(timezone.utc)
+        token_hash = hash_token(payload.token.strip())
+        consumed = await self._repo.consume_password_reset_token_atomically(
+            token_hash=token_hash,
+            now=now,
+        )
+        if consumed is None:
+            raise PasswordResetTokenError("This password reset link is invalid or has expired.")
+
+        user_doc = await self._repo.get_user_by_id(consumed["user_id"])
+        if user_doc is None or not user_doc.get("is_active", True):
+            raise PasswordResetTokenError("This password reset link is invalid or has expired.")
+
+        await self._repo.update_user(
+            user_doc["user_id"],
+            {"password_hash": hash_password(payload.new_password)},
+        )
+        await self._repo.revoke_all_user_sessions(user_doc["user_id"])
+        await self._repo.invalidate_user_reset_tokens(user_doc["user_id"])
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="PASSWORD_RESET_COMPLETED",
+                actor_type="system",
+                actor_id=user_doc["user_id"],
+                entity_type="user",
+                entity_id=user_doc["user_id"],
+                metadata={"token_id": consumed.get("token_id")},
+            )

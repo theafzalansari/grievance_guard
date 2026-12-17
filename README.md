@@ -96,3 +96,13 @@ npm run lint
 - [Design System](docs/DESIGN_SYSTEM.md)
 - [API Contract](docs/API_CONTRACT.md)
 - [Development Plan](docs/DEVELOPMENT_PLAN.md)
+- [Hackathon Demo Script](docs/DEMO_SCRIPT.md)
+
+## Password Recovery & EmailJS (Phase 11)
+
+- **Flow:** `/forgot-password` -> `POST /api/v1/auth/forgot-password` -> EmailJS REST API (`https://api.emailjs.com/api/v1.0/email/send`) -> `/reset-password?token=...` -> `POST /api/v1/auth/reset-password`.
+- **Token Security:** Cryptographically random tokens (`secrets.token_urlsafe(48)`) are hashed with SHA-256 before persistence in `password_reset_tokens` (TTL 30 minutes), invalidated on re-request or EmailJS delivery failure, and atomically consumed via `find_one_and_update`.
+- **Session & Password Hardening:** Passwords are updated using Argon2id, and all existing `auth_sessions` refresh sessions for the user are revoked upon reset.
+- **Environment Variables (`.env`):** `FRONTEND_BASE_URL`, `EMAILJS_ENABLED`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `EMAILJS_API_URL`, `PASSWORD_RESET_TOKEN_TTL_MINUTES`.
+- **Manual Test:** Open `/login`, click **Forgot password?**, submit an active user's email, open the emailed `/reset-password?token=...` link, set a new password (8+ chars, letter + number), and confirm old sessions/password no longer work while the new password signs in.
+- **Limitations:** EmailJS is used exclusively for password-reset emails; account email verification and outbound status emails remain outside scope.

@@ -161,3 +161,55 @@ class AdminUserListResponse(BaseModel):
     page: int
     page_size: int
     total_pages: int
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Password recovery initiation payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(..., min_length=5, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        cleaned = normalize_email(v)
+        if "@" not in cleaned or "." not in cleaned.split("@", 1)[-1]:
+            raise ValueError("Please provide a valid email address.")
+        return cleaned
+
+
+class ForgotPasswordResponse(BaseModel):
+    """Generic non-enumerating password recovery response."""
+
+    message: str
+
+
+class ResetPasswordRequest(BaseModel):
+    """Password reset completion payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(..., min_length=16, max_length=256)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("token")
+    @classmethod
+    def clean_token(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 16:
+            raise ValueError("Reset token is invalid.")
+        return cleaned
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password_strength(cls, v: str) -> str:
+        if not any(ch.isalpha() for ch in v) or not any(ch.isdigit() for ch in v):
+            raise ValueError("Password must be at least 8 characters and include a letter and a number.")
+        return v
+
+
+class ResetPasswordResponse(BaseModel):
+    """Password reset confirmation response."""
+
+    message: str

@@ -6,7 +6,7 @@ import math
 from datetime import datetime, timezone
 from typing import Any
 
-from pymongo import DESCENDING
+from pymongo import DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
@@ -16,11 +16,12 @@ class DuplicateUserEmailError(ValueError):
 
 
 class AuthRepository:
-    """Data-access layer for 'users' and 'auth_sessions' collections."""
+    """Data-access layer for 'users', 'auth_sessions', and 'password_reset_tokens'."""
 
     def __init__(self, database: AsyncDatabase[dict[str, Any]]) -> None:
         self._users = database["users"]
         self._sessions = database["auth_sessions"]
+        self._reset_tokens = database["password_reset_tokens"]
 
     async def create_user(self, doc: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -113,4 +114,42 @@ class AuthRepository:
         await self._sessions.update_many(
             {"user_id": user_id, "revoked_at": None},
             {"$set": {"revoked_at": datetime.now(timezone.utc)}},
+        )
+
+    # --- Password Reset Tokens ---
+
+    async def create_password_reset_token(self, doc: dict[str, Any]) -> dict[str, Any]:
+        await self._reset_tokens.insert_one(doc)
+        return doc
+
+    async def invalidate_user_reset_tokens(self, user_id: str) -> None:
+        now = datetime.now(timezone.utc)
+        await self._reset_tokens.update_many(
+            {"user_id": user_id, "used_at": None, "invalidated_at": None},
+            {"$set": {"invalidated_at": now}},
+        )
+
+    async def invalidate_reset_token_by_id(self, token_id: str) -> None:
+        now = datetime.now(timezone.utc)
+        await self._reset_tokens.update_one(
+            {"token_id": token_id, "used_at": None, "invalidated_at": None},
+            {"$set": {"invalidated_at": now}},
+        )
+
+    async def consume_password_reset_token_atomically(
+        self,
+        *,
+        token_hash: str,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        """Atomically mark a single valid, unexpired reset token as used."""
+        return await self._reset_tokens.find_one_and_update(
+            {
+                "token_hash": token_hash,
+                "used_at": None,
+                "invalidated_at": None,
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"used_at": now}},
+            return_document=ReturnDocument.AFTER,
         )
