@@ -1,6 +1,7 @@
 """FastAPI application entrypoint for GrievanceGuard."""
 
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,10 +16,17 @@ from app.database.grievance_repository import DuplicateGrievanceIdError
 from app.services.dataset_ingestion import run_startup_dataset_ingestion
 
 
+logger = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Initialize MongoDB connection, run dataset ingestion, and close on shutdown."""
     settings = get_settings()
+    if settings.voice_companion_enabled and not (settings.groq_api_key and settings.groq_api_key.strip()):
+        logger.warning(
+            "Voice Companion is enabled, but GROQ_API_KEY is not configured; Groq STT and chat endpoints will return 503."
+        )
     connected = await db_manager.connect(
         uri=settings.mongodb_uri,
         database_name=settings.mongodb_database,

@@ -197,3 +197,30 @@ export async function apiPatch<TResponse, TBody>(
 
   return (await response.json()) as TResponse
 }
+
+export async function apiPostForBlob<TBody>(
+  path: string,
+  body: TBody,
+  signal?: AbortSignal,
+  timeoutMs: number = 30000,
+): Promise<Blob> {
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'audio/mpeg, application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    },
+    signal,
+    timeoutMs,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(await parseErrorMessage(response), response.status)
+  }
+
+  return response.blob()
+}

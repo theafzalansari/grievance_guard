@@ -88,6 +88,16 @@ class Settings(BaseSettings):
     password_reset_rate_limit_max_attempts: int = Field(default=5, ge=2, le=50)
     password_reset_rate_limit_window_seconds: int = Field(default=900, ge=60, le=3600)
 
+    # Voice Companion USP: Groq STT & Conversational AI + Edge TTS
+    groq_api_key: str | None = Field(default=None)
+    groq_chat_model: str = Field(default="openai/gpt-oss-120b")
+    groq_stt_model: str = Field(default="whisper-large-v3-turbo")
+    voice_companion_enabled: bool = Field(default=True)
+    voice_tts_provider: str = Field(default="edge_tts")
+    groq_timeout_seconds: float = Field(default=30.0, ge=5.0, le=120.0)
+    voice_rate_limit_max_attempts: int = Field(default=30, ge=5, le=200)
+    voice_rate_limit_window_seconds: int = Field(default=60, ge=10, le=600)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

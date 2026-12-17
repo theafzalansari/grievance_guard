@@ -7,6 +7,7 @@ import {
   FileText,
   LayoutDashboard,
   MessageSquarePlus,
+  Mic,
   Search,
   User,
   Users,
@@ -92,6 +93,11 @@ const CitizenGrievancesPage = lazy(() =>
 const CitizenTrackPage = lazy(() =>
   import('../pages/citizen/CitizenTrackPage').then((m) => ({ default: m.CitizenTrackPage })),
 )
+const CitizenVoiceCompanionPage = lazy(() =>
+  import('../pages/citizen/CitizenVoiceCompanionPage').then((m) => ({
+    default: m.CitizenVoiceCompanionPage,
+  })),
+)
 const CitizenNotificationsPage = lazy(() =>
   import('../pages/citizen/CitizenNotificationsPage').then((m) => ({
     default: m.CitizenNotificationsPage,
@@ -151,6 +157,7 @@ export function AppRouter() {
     { label: t('sidebar.overview'), path: '/citizen/overview', icon: <LayoutDashboard size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.myGrievances'), path: '/citizen/my-grievances', icon: <FileText size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.submitGrievance'), path: '/citizen/submit', icon: <MessageSquarePlus size={17} strokeWidth={1.75} /> },
+    { label: t('sidebar.voiceCompanion'), path: '/citizen/voice-companion', icon: <Mic size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.trackGrievance'), path: '/citizen/track', icon: <Search size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.notifications'), path: '/citizen/notifications', icon: <Bell size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.profile'), path: '/citizen/profile', icon: <User size={17} strokeWidth={1.75} /> },
@@ -212,6 +219,16 @@ export function AppRouter() {
               <ProtectedRoute allowedRoles={['citizen']}>
                 <RoleShellLayout title="Submit Grievance" subtitle="Multilingual AI-assisted intake" navItems={citizenNav}>
                   <SubmitGrievancePage embedded />
+                </RoleShellLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/citizen/voice-companion"
+            element={
+              <ProtectedRoute allowedRoles={['citizen']}>
+                <RoleShellLayout title="Voice Companion" subtitle="Multilingual Groq STT, AI & Edge TTS" navItems={citizenNav}>
+                  <CitizenVoiceCompanionPage />
                 </RoleShellLayout>
               </ProtectedRoute>
             }
