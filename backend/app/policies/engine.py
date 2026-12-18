@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from app.policies.schemas import PolicyEvaluationResult, PolicyStatus, ReviewPriority
+from app.services.priority_service import PriorityScoringService
 
 if TYPE_CHECKING:
     from app.ai.intake_schemas import GeminiExtractedPayload
@@ -241,6 +242,13 @@ class DeterministicPolicyEngine:
                 "Standard routing criteria met; citizen confirmation is still required before submission."
             )
 
+        priority_eval = PriorityScoringService().evaluate(
+            severity=getattr(ai_output, "severity", None),
+            urgency=getattr(ai_output, "urgency", None),
+            affected_population=getattr(ai_output, "affected_population", None),
+        )
+        applied_rules.append("RULE_10_HOLISTIC_PRIORITY")
+
         return PolicyEvaluationResult(
             policy_status=policy_status,
             requires_human_review=requires_human_review,
@@ -252,4 +260,7 @@ class DeterministicPolicyEngine:
             applied_rules=applied_rules,
             review_priority=review_priority,
             category_id=cat_id,
+            priority_score=priority_eval.priority_score,
+            priority_band=priority_eval.priority_band,
+            priority_explanation=priority_eval.model_dump(mode="json"),
         )

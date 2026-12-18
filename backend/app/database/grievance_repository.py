@@ -87,6 +87,9 @@ class GrievanceRepository:
         department: str | None = None,
         priority: str | None = None,
         language: str | None = None,
+        taluka: str | None = None,
+        sla_risk: str | None = None,
+        sort_by: str | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
         submitted_by_user_id: str | None = None,
@@ -113,6 +116,13 @@ class GrievanceRepository:
             query["priority"] = priority
         if language:
             query["language"] = language
+        if taluka:
+            query["broad_location_taluka"] = {
+                "$regex": f"^{re.escape(taluka.strip())}$",
+                "$options": "i",
+            }
+        if sla_risk:
+            query["sla_prediction.risk_classification"] = sla_risk
         if date_from is not None or date_to is not None:
             date_filter: dict[str, Any] = {}
             if date_from is not None:
@@ -123,12 +133,16 @@ class GrievanceRepository:
 
         total = await self._collection.count_documents(query)
         skip = (page - 1) * page_size
+        sort_spec: list[tuple[str, int]] | str = (
+            [("priority_score", DESCENDING), ("created_at", DESCENDING)]
+            if sort_by == "priority_score"
+            else "created_at"
+        )
         cursor = (
             self._collection.find(query)
-            .sort("created_at", DESCENDING)
-            .skip(skip)
-            .limit(page_size)
+            .sort(sort_spec, DESCENDING) if isinstance(sort_spec, str) else self._collection.find(query).sort(sort_spec)
         )
+        cursor = cursor.skip(skip).limit(page_size)
         items = await cursor.to_list(length=page_size)
         return items, int(total)
 

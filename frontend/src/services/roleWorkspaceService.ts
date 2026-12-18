@@ -156,13 +156,27 @@ export async function disputeCitizenResolution(
 }
 
 export async function fetchDepartmentGrievances(
-  params: { search?: string; status?: string; priority?: string; page?: number; page_size?: number } = {},
+  params: {
+    search?: string
+    status?: string
+    priority?: string
+    category_id?: string
+    taluka?: string
+    sla_risk?: string
+    sort_by?: 'created_at' | 'priority_score' | ''
+    page?: number
+    page_size?: number
+  } = {},
   signal?: AbortSignal,
 ): Promise<GrievanceListResponse> {
   const qs = new URLSearchParams()
   if (params.search?.trim()) qs.set('search', params.search.trim())
   if (params.status) qs.set('status', params.status)
   if (params.priority) qs.set('priority', params.priority)
+  if (params.category_id?.trim()) qs.set('category_id', params.category_id.trim())
+  if (params.taluka?.trim()) qs.set('taluka', params.taluka.trim())
+  if (params.sla_risk) qs.set('sla_risk', params.sla_risk)
+  if (params.sort_by) qs.set('sort_by', params.sort_by)
   if (params.page) qs.set('page', String(params.page))
   if (params.page_size) qs.set('page_size', String(params.page_size))
   const q = qs.toString()

@@ -24,6 +24,8 @@ export function DepartmentGrievancesPage() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [slaRiskFilter, setSlaRiskFilter] = useState('')
+  const [sortBy, setSortBy] = useState<'created_at' | 'priority_score' | ''>('priority_score')
   const [data, setData] = useState<GrievanceListResponse | null>(null)
   const [team, setTeam] = useState<UserProfile[]>([])
   const [selected, setSelected] = useState<Grievance | null>(null)
@@ -56,7 +58,10 @@ export function DepartmentGrievancesPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchDepartmentGrievances({ search, status: statusFilter, page: 1, page_size: 20 }, controller.signal)
+    fetchDepartmentGrievances(
+      { search, status: statusFilter, sla_risk: slaRiskFilter, sort_by: sortBy, page: 1, page_size: 20 },
+      controller.signal,
+    )
       .then((res) => {
         setData(res)
         setError(null)
@@ -69,7 +74,7 @@ export function DepartmentGrievancesPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [search, statusFilter, refreshTick])
+  }, [search, statusFilter, slaRiskFilter, sortBy, refreshTick])
 
   const openModal = (item: Grievance) => {
     setSelected(item)
@@ -147,6 +152,54 @@ export function DepartmentGrievancesPage() {
                 {(['submitted', 'triaged', 'in_review', 'escalated', 'resolved', 'closed'] as const).map((s) => (
                   <option key={s} value={s}>{s.replace('_', ' ')}</option>
                 ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                SLA Risk
+              </span>
+              <select
+                value={slaRiskFilter}
+                onChange={(e) => {
+                  setLoading(true)
+                  setSlaRiskFilter(e.target.value)
+                }}
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              >
+                <option value="">All SLA Risks</option>
+                <option value="ON_TRACK">ON_TRACK</option>
+                <option value="AT_RISK">AT_RISK</option>
+                <option value="BREACHED">BREACHED</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Sort Queue
+              </span>
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setLoading(true)
+                  setSortBy(e.target.value as 'created_at' | 'priority_score' | '')
+                }}
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              >
+                <option value="priority_score">Highest Priority Score</option>
+                <option value="">Newest First</option>
               </select>
             </label>
           </div>

@@ -9,6 +9,11 @@ from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
 from app.database.sla_repository import SlaRepository
 from app.schemas.sla import (
+    HistoricalValidationResponse,
+    SlaAlertListResponse,
+    SlaAlertResponse,
+    SlaAlertTier,
+    SlaBatchEvaluationResponse,
     SlaEscalationListResponse,
     SlaEscalationResponse,
     SlaGrievanceDetail,
@@ -19,6 +24,12 @@ from app.schemas.sla import (
 from app.services.audit_service import AuditService
 from app.services.grievance_service import GrievanceNotFoundError
 from app.services.notification_service import NotificationService
+from app.services.predictive_sla_service import (
+    HistoricalDurationPredictor,
+    evaluate_predictive_sla,
+    validate_time_holdout,
+)
+from app.services.priority_service import PriorityScoringService
 
 
 def _as_utc(value: Any) -> datetime | None:
@@ -44,6 +55,22 @@ def _to_escalation_response(doc: dict[str, Any]) -> SlaEscalationResponse:
     )
 
 
+def _to_alert_response(doc: dict[str, Any]) -> SlaAlertResponse:
+    return SlaAlertResponse(
+        alert_id=doc["alert_id"],
+        grievance_id=doc["grievance_id"],
+        alert_tier=doc["alert_tier"],
+        risk_classification=doc["risk_classification"],
+        category_id=doc.get("category_id"),
+        department_id=doc.get("department_id"),
+        assigned_department=doc.get("assigned_department"),
+        explanation=str(doc.get("explanation", "")),
+        active=bool(doc.get("active", True)),
+        created_at=doc["created_at"],
+        updated_at=doc["updated_at"],
+    )
+
+
 class SlaService:
     """Evaluates grievance SLA deadlines against grievance_categories.sla_days."""
 
@@ -55,16 +82,70 @@ class SlaService:
         sla_repository: SlaRepository,
         audit_service: AuditService | None = None,
         notification_service: NotificationService | None = None,
+        database: Any = None,
         at_risk_ratio: float = 0.75,
         at_risk_hours_threshold: float = 24.0,
+        early_warning_ratio: float = 0.65,
+        high_risk_ratio: float = 0.85,
+        min_samples_taluka: int = 3,
+        min_samples_district: int = 5,
+        min_samples_category: int = 5,
+        model_version: str = "hist-median-v1",
+        priority_version: str = "holistic-v1",
     ) -> None:
         self._grievance_repo = grievance_repository
         self._reference_repo = reference_repository
         self._sla_repo = sla_repository
         self._audit = audit_service
         self._notifications = notification_service
+        self._database = database
         self._at_risk_ratio = at_risk_ratio
         self._at_risk_hours = at_risk_hours_threshold
+        self._early_warning_ratio = early_warning_ratio
+        self._high_risk_ratio = high_risk_ratio
+        self._min_samples_taluka = min_samples_taluka
+        self._min_samples_district = min_samples_district
+        self._min_samples_category = min_samples_category
+        self._model_version = model_version
+        self._priority_service = PriorityScoringService(version=priority_version)
+        self._cached_predictor: HistoricalDurationPredictor | None = None
+        self._cached_history_rows: list[dict[str, Any]] | None = None
+
+    async def _load_history_records(self) -> list[dict[str, Any]]:
+        if self._cached_history_rows is not None:
+            return self._cached_history_rows
+        if self._database is None:
+            return []
+        try:
+            cursor = self._database["grievance_history"].find(
+                {},
+                {
+                    "status": 1,
+                    "category_id": 1,
+                    "broad_location_taluka": 1,
+                    "district": 1,
+                    "submission_date": 1,
+                    "resolution_date": 1,
+                },
+            )
+            rows = await cursor.to_list(length=5000)
+            self._cached_history_rows = rows
+            return rows
+        except Exception:
+            return []
+
+    async def _load_predictor(self) -> HistoricalDurationPredictor:
+        if self._cached_predictor is not None:
+            return self._cached_predictor
+        rows = await self._load_history_records()
+        self._cached_predictor = HistoricalDurationPredictor(
+            rows,
+            min_samples_taluka=self._min_samples_taluka,
+            min_samples_district=self._min_samples_district,
+            min_samples_category=self._min_samples_category,
+            model_version=self._model_version,
+        )
+        return self._cached_predictor
 
     async def _load_sla_days_map(self) -> dict[str, int]:
         categories, _ = await self._reference_repo.list_categories(page=1, page_size=100)
@@ -82,13 +163,37 @@ class SlaService:
         *,
         sla_days_map: dict[str, int],
         now: datetime | None = None,
+        predictor: HistoricalDurationPredictor | None = None,
     ) -> SlaGrievanceDetail:
-        """Deterministically calculate SLA metrics for a grievance document."""
+        """Deterministically calculate SLA metrics and predictive risk for a grievance document."""
         current_time = now or datetime.now(timezone.utc)
         grievance_status = str(doc.get("status", "submitted"))
         category_id = doc.get("category_id")
         sla_days = sla_days_map.get(category_id) if isinstance(category_id, str) else None
         submitted_at = _as_utc(doc.get("submission_date")) or _as_utc(doc.get("created_at"))
+        location = doc.get("location") if isinstance(doc.get("location"), dict) else {}
+        taluka = doc.get("broad_location_taluka") or location.get("taluka")
+        priority_eval = self._priority_service.evaluate_document(doc, now=current_time)
+        priority_score = doc.get("priority_score") if isinstance(doc.get("priority_score"), int) else priority_eval.priority_score
+        priority_band = str(doc.get("priority_band") or priority_eval.priority_band)
+
+        active_predictor = predictor or HistoricalDurationPredictor(
+            [],
+            min_samples_taluka=self._min_samples_taluka,
+            min_samples_district=self._min_samples_district,
+            min_samples_category=self._min_samples_category,
+            model_version=self._model_version,
+        )
+        pred = evaluate_predictive_sla(
+            doc,
+            predictor=active_predictor,
+            sla_days=sla_days,
+            now=current_time,
+            early_warning_ratio=self._early_warning_ratio,
+            at_risk_ratio=self._at_risk_ratio,
+            high_risk_ratio=self._high_risk_ratio,
+            at_risk_hours_threshold=self._at_risk_hours,
+        )
 
         if grievance_status in {"resolved", "closed"}:
             due_date = (
@@ -108,7 +213,10 @@ class SlaService:
                 category=doc["category"],
                 department_id=doc.get("department_id"),
                 assigned_department=doc.get("assigned_department"),
+                broad_location_taluka=taluka,
                 priority=str(doc.get("priority", "medium")),
+                priority_score=priority_score,
+                priority_band=priority_band,
                 grievance_status=grievance_status,
                 sla_days=sla_days,
                 submission_timestamp=submitted_at,
@@ -118,6 +226,12 @@ class SlaService:
                 overdue_hours=0.0,
                 sla_status="RESOLVED",
                 policy_available=sla_days is not None,
+                predicted_remaining_hours=0.0,
+                risk_classification="RESOLVED",
+                risk_explanation=pred.risk_explanation,
+                prediction_model_version=pred.model_version,
+                prediction_evaluated_at=pred.evaluated_at,
+                latest_alert_at=_as_utc(doc.get("latest_sla_alert_at")),
             )
 
         if submitted_at is None or sla_days is None:
@@ -128,7 +242,10 @@ class SlaService:
                 category=doc["category"],
                 department_id=doc.get("department_id"),
                 assigned_department=doc.get("assigned_department"),
+                broad_location_taluka=taluka,
                 priority=str(doc.get("priority", "medium")),
+                priority_score=priority_score,
+                priority_band=priority_band,
                 grievance_status=grievance_status,
                 sla_days=sla_days,
                 submission_timestamp=submitted_at,
@@ -138,6 +255,11 @@ class SlaService:
                 overdue_hours=0.0,
                 sla_status="ON_TRACK",
                 policy_available=False,
+                risk_classification="ON_TRACK",
+                risk_explanation=pred.risk_explanation,
+                prediction_model_version=pred.model_version,
+                prediction_evaluated_at=pred.evaluated_at,
+                latest_alert_at=_as_utc(doc.get("latest_sla_alert_at")),
             )
 
         due_date = submitted_at + timedelta(days=sla_days)
@@ -152,6 +274,7 @@ class SlaService:
         elif (
             delta_hours <= self._at_risk_hours
             or elapsed_hours >= total_hours * self._at_risk_ratio
+            or pred.risk_classification == "AT_RISK"
         ):
             sla_status = "AT_RISK"
             remaining_hours = round(delta_hours, 2)
@@ -168,7 +291,10 @@ class SlaService:
             category=doc["category"],
             department_id=doc.get("department_id"),
             assigned_department=doc.get("assigned_department"),
+            broad_location_taluka=taluka,
             priority=str(doc.get("priority", "medium")),
+            priority_score=priority_score,
+            priority_band=priority_band,
             grievance_status=grievance_status,
             sla_days=sla_days,
             submission_timestamp=submitted_at,
@@ -178,6 +304,21 @@ class SlaService:
             overdue_hours=overdue_hours,
             sla_status=sla_status,
             policy_available=True,
+            predicted_duration_hours=pred.predicted_duration_hours,
+            predicted_completion_date=pred.predicted_completion_date,
+            predicted_remaining_hours=pred.predicted_remaining_hours,
+            historical_median_hours=pred.historical_median_hours,
+            historical_p25_hours=pred.historical_p25_hours,
+            historical_p75_hours=pred.historical_p75_hours,
+            historical_sample_count=pred.historical_sample_count,
+            historical_ratio_to_sla=pred.historical_ratio_to_sla,
+            prediction_grouping_level=pred.prediction_grouping_level,
+            prediction_confidence=pred.prediction_confidence,
+            risk_classification=sla_status,
+            risk_explanation=pred.risk_explanation,
+            prediction_model_version=pred.model_version,
+            prediction_evaluated_at=pred.evaluated_at,
+            latest_alert_at=_as_utc(doc.get("latest_sla_alert_at")),
         )
 
     async def _maybe_record_escalation(self, detail: SlaGrievanceDetail) -> None:
@@ -270,6 +411,7 @@ class SlaService:
         sync_escalations: bool = True,
     ) -> list[SlaGrievanceDetail]:
         sla_map = await self._load_sla_days_map()
+        predictor = await self._load_predictor()
         docs, _ = await self._grievance_repo.list_grievances(
             department_id=department_id,
             priority=priority,
@@ -279,7 +421,9 @@ class SlaService:
         now = datetime.now(timezone.utc)
         results: list[SlaGrievanceDetail] = []
         for doc in docs:
-            detail = self.evaluate_grievance_sla(doc, sla_days_map=sla_map, now=now)
+            detail = self.evaluate_grievance_sla(
+                doc, sla_days_map=sla_map, now=now, predictor=predictor
+            )
             if sync_escalations:
                 await self._maybe_record_escalation(detail)
             results.append(detail)
@@ -344,7 +488,8 @@ class SlaService:
         if doc is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
         sla_map = await self._load_sla_days_map()
-        detail = self.evaluate_grievance_sla(doc, sla_days_map=sla_map)
+        predictor = await self._load_predictor()
+        detail = self.evaluate_grievance_sla(doc, sla_days_map=sla_map, predictor=predictor)
         await self._maybe_record_escalation(detail)
         return detail
 
@@ -372,4 +517,225 @@ class SlaService:
             page=page,
             page_size=page_size,
             total_pages=total_pages,
+        )
+
+    async def sync_grievance_prediction_and_alerts(
+        self,
+        doc: dict[str, Any],
+        *,
+        sla_days_map: dict[str, int] | None = None,
+        predictor: HistoricalDurationPredictor | None = None,
+        now: datetime | None = None,
+    ) -> dict[str, int]:
+        """Re-evaluate predictive SLA + priority for one grievance, persist changes, and sync alerts."""
+        current_time = now or datetime.now(timezone.utc)
+        sla_map = sla_days_map if sla_days_map is not None else await self._load_sla_days_map()
+        active_predictor = predictor if predictor is not None else await self._load_predictor()
+
+        sla_days = sla_map.get(doc.get("category_id")) if isinstance(doc.get("category_id"), str) else None
+        pred = evaluate_predictive_sla(
+            doc,
+            predictor=active_predictor,
+            sla_days=sla_days,
+            now=current_time,
+            early_warning_ratio=self._early_warning_ratio,
+            at_risk_ratio=self._at_risk_ratio,
+            high_risk_ratio=self._high_risk_ratio,
+            at_risk_hours_threshold=self._at_risk_hours,
+        )
+        priority_eval = self._priority_service.evaluate_document(doc, now=current_time)
+
+        prediction_snapshot = {
+            "risk_classification": pred.risk_classification,
+            "predicted_duration_hours": pred.predicted_duration_hours,
+            "predicted_completion_date": pred.predicted_completion_date,
+            "predicted_remaining_hours": pred.predicted_remaining_hours,
+            "historical_median_hours": pred.historical_median_hours,
+            "historical_p25_hours": pred.historical_p25_hours,
+            "historical_p75_hours": pred.historical_p75_hours,
+            "historical_sample_count": pred.historical_sample_count,
+            "historical_ratio_to_sla": pred.historical_ratio_to_sla,
+            "prediction_grouping_level": pred.prediction_grouping_level,
+            "prediction_confidence": pred.prediction_confidence,
+            "risk_explanation": pred.risk_explanation,
+            "model_version": pred.model_version,
+            "evaluated_at": pred.evaluated_at,
+        }
+
+        updates: dict[str, Any] = {
+            "priority_score": priority_eval.priority_score,
+            "priority_band": priority_eval.priority_band,
+            "priority_explanation": priority_eval.model_dump(mode="json"),
+            "sla_prediction": prediction_snapshot,
+        }
+
+        alerts_created = 0
+        alerts_updated = 0
+        alerts_cleared = 0
+        escalations_created = 0
+
+        if pred.alert_tier is not None and str(doc.get("status")) not in {"resolved", "closed"}:
+            alert_doc = {
+                "alert_id": f"ALT-{current_time.year}-{uuid.uuid4().hex[:10].upper()}",
+                "grievance_id": doc["grievance_id"],
+                "alert_tier": pred.alert_tier,
+                "risk_classification": pred.risk_classification,
+                "category_id": doc.get("category_id"),
+                "department_id": doc.get("department_id"),
+                "assigned_department": doc.get("assigned_department"),
+                "explanation": pred.risk_explanation,
+                "active": True,
+                "created_at": current_time,
+                "updated_at": current_time,
+            }
+            persisted_alert, created, updated = await self._sla_repo.upsert_active_alert(alert_doc)
+            if created:
+                alerts_created += 1
+                updates["latest_sla_alert_at"] = current_time
+            elif updated:
+                alerts_updated += 1
+                updates["latest_sla_alert_at"] = current_time
+
+            if created or updated:
+                if self._audit is not None:
+                    await self._audit.record_event(
+                        event_type="SLA_ALERT_CREATED" if created else "SLA_ALERT_UPDATED",
+                        actor_type="system",
+                        entity_type="grievance",
+                        entity_id=doc["grievance_id"],
+                        metadata={
+                            "alert_id": persisted_alert["alert_id"],
+                            "alert_tier": pred.alert_tier,
+                            "risk_classification": pred.risk_classification,
+                            "grouping_level": pred.prediction_grouping_level,
+                            "sample_count": pred.historical_sample_count,
+                            "predicted_duration_hours": pred.predicted_duration_hours,
+                            "priority_score": priority_eval.priority_score,
+                            "model_version": pred.model_version,
+                        },
+                    )
+                if self._notifications is not None:
+                    try:
+                        # In-app only to assigned officer and department staff (never citizens)
+                        await self._notifications.notify_sla_risk(
+                            grievance_id=doc["grievance_id"],
+                            sla_status=pred.risk_classification if pred.risk_classification in {"AT_RISK", "BREACHED"} else "AT_RISK",
+                            department_id=doc.get("department_id"),
+                            assigned_department=doc.get("assigned_department"),
+                            overdue_hours=0.0,
+                        )
+                    except Exception:
+                        pass
+        else:
+            cleared = await self._sla_repo.clear_alerts_for_grievance(
+                doc["grievance_id"], cleared_at=current_time
+            )
+            alerts_cleared += cleared
+
+        if pred.risk_classification in {"AT_RISK", "BREACHED"}:
+            detail = self.evaluate_grievance_sla(
+                doc, sla_days_map=sla_map, now=current_time, predictor=active_predictor
+            )
+            esc_doc = {
+                "escalation_id": f"ESC-{current_time.year}-{uuid.uuid4().hex[:10].upper()}",
+                "grievance_id": detail.grievance_id,
+                "escalation_level": detail.sla_status,
+                "sla_status": detail.sla_status,
+                "category_id": detail.category_id,
+                "department_id": detail.department_id,
+                "assigned_department": detail.assigned_department,
+                "due_date": detail.due_date,
+                "overdue_hours": detail.overdue_hours,
+                "created_at": current_time,
+            }
+            _, esc_created = await self._sla_repo.record_escalation_if_absent(esc_doc)
+            if esc_created:
+                escalations_created += 1
+
+        try:
+            await self._grievance_repo.update_fields(doc["grievance_id"], updates)
+        except Exception:
+            pass
+
+        return {
+            "alerts_created": alerts_created,
+            "alerts_updated": alerts_updated,
+            "alerts_cleared": alerts_cleared,
+            "escalations_created": escalations_created,
+        }
+
+    async def run_batch_predictive_evaluation(self) -> SlaBatchEvaluationResponse:
+        """Batch-evaluate active grievances, persist predictions, and emit idempotent proactive alerts."""
+        now = datetime.now(timezone.utc)
+        sla_map = await self._load_sla_days_map()
+        predictor = await self._load_predictor()
+        docs, _ = await self._grievance_repo.list_grievances(page=1, page_size=500)
+
+        evaluated = 0
+        alerts_created = 0
+        alerts_updated = 0
+        alerts_cleared = 0
+        escalations_created = 0
+
+        for doc in docs:
+            if str(doc.get("status")) in {"resolved", "closed"}:
+                cleared = await self._sla_repo.clear_alerts_for_grievance(
+                    doc["grievance_id"], cleared_at=now
+                )
+                alerts_cleared += cleared
+                continue
+            evaluated += 1
+            counts = await self.sync_grievance_prediction_and_alerts(
+                doc, sla_days_map=sla_map, predictor=predictor, now=now
+            )
+            alerts_created += counts["alerts_created"]
+            alerts_updated += counts["alerts_updated"]
+            alerts_cleared += counts["alerts_cleared"]
+            escalations_created += counts["escalations_created"]
+
+        return SlaBatchEvaluationResponse(
+            evaluated_count=evaluated,
+            alerts_created=alerts_created,
+            alerts_updated=alerts_updated,
+            alerts_cleared=alerts_cleared,
+            escalations_created=escalations_created,
+            model_version=self._model_version,
+            evaluated_at=now,
+        )
+
+    async def list_alerts(
+        self,
+        *,
+        active_only: bool = True,
+        department_id: str | None = None,
+        grievance_id: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> SlaAlertListResponse:
+        """Return paginated proactive SLA alerts."""
+        docs, total = await self._sla_repo.list_alerts(
+            active_only=active_only,
+            department_id=department_id,
+            grievance_id=grievance_id,
+            page=page,
+            page_size=page_size,
+        )
+        total_pages = math.ceil(total / page_size) if total > 0 else 0
+        return SlaAlertListResponse(
+            items=[_to_alert_response(doc) for doc in docs],
+            total=total,
+            page=page,
+            page_size=page_size,
+            total_pages=total_pages,
+        )
+
+    async def get_validation_metrics(self) -> HistoricalValidationResponse:
+        """Run chronological holdout validation on the loaded historical dataset."""
+        rows = await self._load_history_records()
+        return validate_time_holdout(
+            rows,
+            min_samples_taluka=self._min_samples_taluka,
+            min_samples_district=self._min_samples_district,
+            min_samples_category=self._min_samples_category,
+            model_version=self._model_version,
         )

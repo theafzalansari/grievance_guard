@@ -106,11 +106,27 @@ export function DepartmentSlaPage() {
                       {item.grievance_id}
                     </td>
                     <td className="px-4 py-3.5">
-                      <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{item.title}</p>
-                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{item.category}</p>
+                      <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 500 }}>
+                        {item.title}
+                      </p>
+                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+                        {item.category}
+                        {typeof item.priority_score === 'number' ? ` · Priority ${item.priority_score}/125` : ''}
+                      </p>
+                      {item.risk_explanation && (
+                        <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                          {item.risk_explanation}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                      {item.due_date ? new Date(item.due_date).toLocaleDateString() : '—'}
+                      <div>{item.due_date ? new Date(item.due_date).toLocaleDateString() : '—'}</div>
+                      {item.predicted_completion_date && (
+                        <div className="mt-0.5">
+                          Pred: {new Date(item.predicted_completion_date).toLocaleDateString()}
+                          {item.prediction_confidence ? ` (${item.prediction_confidence})` : ''}
+                        </div>
+                      )}
                     </td>
                     <td className="px-6 py-3.5 text-right type-body-xs" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
                       {item.sla_status}

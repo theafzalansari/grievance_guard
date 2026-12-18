@@ -247,6 +247,80 @@ export function GrievancesPage() {
                 }}
               />
             </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Taluka
+              </span>
+              <input
+                type="text"
+                placeholder={t('predictive.talukaFilterPlaceholder')}
+                value={grievances.filters.taluka ?? ''}
+                onChange={(e) => grievances.updateFilters({ taluka: e.target.value })}
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                {t('predictive.slaRisk')}
+              </span>
+              <select
+                aria-label="Filter SLA Risk"
+                value={grievances.filters.sla_risk ?? ''}
+                onChange={(e) =>
+                  grievances.updateFilters({
+                    sla_risk: e.target.value as 'ON_TRACK' | 'AT_RISK' | 'BREACHED' | '',
+                  })
+                }
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              >
+                <option value="">{t('predictive.riskFilterAll')}</option>
+                <option value="ON_TRACK">{t('predictive.riskOnTrack')}</option>
+                <option value="AT_RISK">{t('predictive.riskAtRisk')}</option>
+                <option value="BREACHED">{t('predictive.riskBreached')}</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                Sort Queue
+              </span>
+              <select
+                aria-label="Sort Queue"
+                value={grievances.filters.sort_by ?? ''}
+                onChange={(e) =>
+                  grievances.updateFilters({
+                    sort_by: e.target.value as 'created_at' | 'priority_score' | '',
+                  })
+                }
+                className="px-3 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              >
+                <option value="">{t('priority.sortNewest')}</option>
+                <option value="priority_score">{t('priority.sortHighest')}</option>
+              </select>
+            </label>
           </div>
 
           <div className="shrink-0">
@@ -537,6 +611,60 @@ export function GrievancesPage() {
                     <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-body)' }}>
                       {selectedDetail.dispute_explanation}
                     </p>
+                  )}
+                </div>
+              )}
+              {(selectedDetail.priority_explanation || selectedDetail.sla_prediction) && (
+                <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {selectedDetail.priority_explanation && (
+                    <div
+                      className="p-3.5"
+                      style={{
+                        backgroundColor: 'var(--color-surface)',
+                        border: '1px solid var(--color-hairline)',
+                        borderRadius: 'var(--radius-xs)',
+                      }}
+                    >
+                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                        {t('priority.scoreTitle')} · {selectedDetail.priority_explanation.priority_score}/125 ({selectedDetail.priority_explanation.priority_band.toUpperCase()})
+                      </p>
+                      <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                        {selectedDetail.priority_explanation.explanation_text}
+                      </p>
+                      <p className="type-body-xs m-0 mt-1.5" style={{ color: 'var(--color-muted)' }}>
+                        {t('priority.severity')}: {selectedDetail.priority_explanation.severity_score}/5 · {t('priority.urgency')}: {selectedDetail.priority_explanation.urgency_score}/5 · {t('priority.affectedPopulation')}: {selectedDetail.priority_explanation.affected_population_score}/5
+                      </p>
+                    </div>
+                  )}
+                  {selectedDetail.sla_prediction && (
+                    <div
+                      className="p-3.5"
+                      style={{
+                        backgroundColor: 'var(--color-surface)',
+                        border: '1px solid var(--color-hairline)',
+                        borderRadius: 'var(--radius-xs)',
+                      }}
+                    >
+                      <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                        {t('predictive.slaRisk')}: {selectedDetail.sla_prediction.risk_classification}
+                        {selectedDetail.sla_prediction.prediction_confidence
+                          ? ` (${selectedDetail.sla_prediction.prediction_confidence.toUpperCase()})`
+                          : ''}
+                      </p>
+                      {selectedDetail.sla_prediction.risk_explanation && (
+                        <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                          {selectedDetail.sla_prediction.risk_explanation}
+                        </p>
+                      )}
+                      <p className="type-body-xs m-0 mt-1.5" style={{ color: 'var(--color-muted)' }}>
+                        {selectedDetail.sla_prediction.predicted_completion_date
+                          ? `${t('predictive.predictedCompletion')}: ${new Date(selectedDetail.sla_prediction.predicted_completion_date).toLocaleDateString()}`
+                          : ''}
+                        {selectedDetail.latest_sla_alert_at
+                          ? ` · ${t('predictive.latestAlert')}: ${new Date(selectedDetail.latest_sla_alert_at).toLocaleDateString()}`
+                          : ''}
+                      </p>
+                    </div>
                   )}
                 </div>
               )}

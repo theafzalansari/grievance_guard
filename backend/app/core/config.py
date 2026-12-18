@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     # Phase 8: SLA Intelligence, Duplicate Detection & Incident Clustering
     sla_at_risk_ratio: float = Field(default=0.75, ge=0.1, le=0.99)
     sla_at_risk_hours_threshold: float = Field(default=24.0, ge=1.0, le=168.0)
+    # Phase 15: Predictive SLA Intelligence & Holistic Priority Engine
+    sla_prediction_min_samples_taluka: int = Field(default=3, ge=1, le=100)
+    sla_prediction_min_samples_district: int = Field(default=5, ge=1, le=100)
+    sla_prediction_min_samples_category: int = Field(default=5, ge=1, le=100)
+    sla_early_warning_ratio: float = Field(default=0.65, ge=0.1, le=0.99)
+    sla_high_risk_ratio: float = Field(default=0.85, ge=0.1, le=0.99)
+    sla_prediction_model_version: str = Field(default="hist-median-v1")
+    priority_scoring_version: str = Field(default="holistic-v1")
+    sla_scheduler_enabled: bool = Field(default=True)
+    sla_scheduler_interval_seconds: int = Field(default=300, ge=30, le=86400)
     cluster_similarity_threshold: float = Field(default=0.78, ge=0.3, le=0.99)
     duplicate_similarity_threshold: float = Field(default=0.82, ge=0.3, le=0.99)
     cluster_time_window_days: int = Field(default=30, ge=1, le=365)

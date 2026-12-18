@@ -129,3 +129,9 @@ class GrievanceDocument(BaseModel):
     reopened_count: int = 0
     reopened_at: datetime | None = None
     escalation_reason: str | None = None
+    # Phase 15: Holistic Priority & Predictive SLA Intelligence
+    priority_score: int | None = None
+    priority_band: GrievancePriority | None = None
+    priority_explanation: dict[str, object] | None = None
+    sla_prediction: dict[str, object] | None = None
+    latest_sla_alert_at: datetime | None = None

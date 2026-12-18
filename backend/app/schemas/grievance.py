@@ -234,6 +234,11 @@ class GrievanceResponse(BaseModel):
     reopened_count: int = 0
     reopened_at: datetime | None = None
     escalation_reason: str | None = None
+    priority_score: int | None = None
+    priority_band: GrievancePriority | None = None
+    priority_explanation: dict[str, Any] | None = None
+    sla_prediction: dict[str, Any] | None = None
+    latest_sla_alert_at: datetime | None = None
 
 
 class GrievanceListResponse(BaseModel):

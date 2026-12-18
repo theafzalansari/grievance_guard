@@ -1,6 +1,7 @@
 """FastAPI application entrypoint for GrievanceGuard."""
 
 from contextlib import asynccontextmanager
+import asyncio
 import logging
 
 from fastapi import FastAPI, Request, status
@@ -51,9 +52,32 @@ async def lifespan(_app: FastAPI):
                 password=settings.initial_admin_password,
                 full_name=settings.initial_admin_name,
             )
+    scheduler_task: asyncio.Task[None] | None = None
+    if connected and settings.sla_scheduler_enabled:
+        from app.api.sla import get_sla_service
+
+        async def _sla_scheduler_loop() -> None:
+            while True:
+                try:
+                    await asyncio.sleep(settings.sla_scheduler_interval_seconds)
+                    service = get_sla_service(database=db_manager.database, settings=settings)
+                    await service.run_batch_predictive_evaluation()
+                except asyncio.CancelledError:
+                    break
+                except Exception as exc:
+                    logger.warning("SLA background scheduler iteration failed: %s", type(exc).__name__)
+
+        scheduler_task = asyncio.create_task(_sla_scheduler_loop())
+
     try:
         yield
     finally:
+        if scheduler_task is not None:
+            scheduler_task.cancel()
+            try:
+                await scheduler_task
+            except asyncio.CancelledError:
+                pass
         shutdown_langfuse()
         await db_manager.close()
 

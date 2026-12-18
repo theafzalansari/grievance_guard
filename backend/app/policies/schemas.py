@@ -1,6 +1,6 @@
 """Typed schemas for the deterministic policy evaluation engine."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -26,3 +26,6 @@ class PolicyEvaluationResult(BaseModel):
     applied_rules: list[str] = Field(default_factory=list)
     review_priority: ReviewPriority = "standard"
     category_id: str | None = None
+    priority_score: int | None = None
+    priority_band: Literal["low", "medium", "high", "critical"] | None = None
+    priority_explanation: dict[str, Any] | None = None

@@ -79,6 +79,41 @@ export interface Grievance {
   reopened_count?: number
   reopened_at?: string | null
   escalation_reason?: string | null
+  priority_score?: number | null
+  priority_band?: 'low' | 'medium' | 'high' | 'critical' | null
+  priority_explanation?: {
+    severity_input?: string | null
+    severity_score: number
+    severity_reason: string
+    urgency_input?: string | null
+    urgency_score: number
+    urgency_reason: string
+    affected_population_input?: number | null
+    affected_population_score: number
+    affected_population_reason: string
+    priority_score: number
+    priority_band: 'low' | 'medium' | 'high' | 'critical'
+    explanation_text: string
+    calculation_version: string
+    calculated_at: string
+    has_missing_or_estimated_inputs: boolean
+    missing_or_estimated_fields?: string[]
+  } | null
+  sla_prediction?: {
+    risk_classification: 'ON_TRACK' | 'AT_RISK' | 'BREACHED' | 'RESOLVED'
+    predicted_duration_hours?: number | null
+    predicted_completion_date?: string | null
+    predicted_remaining_hours?: number | null
+    historical_median_hours?: number | null
+    historical_sample_count?: number
+    historical_ratio_to_sla?: number | null
+    prediction_grouping_level?: string | null
+    prediction_confidence?: 'high' | 'medium' | 'low' | null
+    risk_explanation?: string | null
+    model_version?: string | null
+    evaluated_at?: string | null
+  } | null
+  latest_sla_alert_at?: string | null
   submission_date?: string
   created_at: string
   updated_at: string
@@ -120,6 +155,9 @@ export interface GrievanceFilters {
   department?: string
   priority?: 'low' | 'medium' | 'high' | 'critical' | ''
   language?: GrievanceLanguage | ''
+  taluka?: string
+  sla_risk?: 'ON_TRACK' | 'AT_RISK' | 'BREACHED' | ''
+  sort_by?: 'created_at' | 'priority_score' | ''
   page?: number
   page_size?: number
 }
@@ -135,6 +173,9 @@ export async function fetchGrievances(
   if (filters.department?.trim()) params.set('department', filters.department.trim())
   if (filters.priority) params.set('priority', filters.priority)
   if (filters.language) params.set('language', filters.language)
+  if (filters.taluka?.trim()) params.set('taluka', filters.taluka.trim())
+  if (filters.sla_risk) params.set('sla_risk', filters.sla_risk)
+  if (filters.sort_by) params.set('sort_by', filters.sort_by)
   if (filters.page) params.set('page', String(filters.page))
   if (filters.page_size) params.set('page_size', String(filters.page_size))
 

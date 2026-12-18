@@ -9,15 +9,19 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, KpiCard } from '../components'
 import {
+  fetchSlaAlerts,
   fetchSlaEscalations,
   fetchSlaGrievances,
   fetchSlaSummary,
+  triggerSlaBatchEvaluation,
+  type SlaAlertListResponse,
   type SlaEscalationListResponse,
   type SlaFilters,
   type SlaGrievanceListResponse,
   type SlaStatus,
   type SlaSummary,
 } from '../services/slaService'
+import { useLanguage } from '../contexts/LanguageContext'
 
 const SLA_STATUSES: readonly (SlaStatus | '')[] = [
   '',
@@ -29,10 +33,14 @@ const SLA_STATUSES: readonly (SlaStatus | '')[] = [
 const PRIORITIES = ['', 'low', 'medium', 'high', 'critical'] as const
 
 export function SlaMonitoringPage() {
+  const { t } = useLanguage()
   const [filters, setFilters] = useState<SlaFilters>({ page: 1, page_size: 10 })
   const [summary, setSummary] = useState<SlaSummary | null>(null)
   const [grievances, setGrievances] = useState<SlaGrievanceListResponse | null>(null)
   const [escalations, setEscalations] = useState<SlaEscalationListResponse | null>(null)
+  const [alerts, setAlerts] = useState<SlaAlertListResponse | null>(null)
+  const [evaluating, setEvaluating] = useState(false)
+  const [evalMessage, setEvalMessage] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
@@ -43,7 +51,23 @@ export function SlaMonitoringPage() {
     setRefreshTick((t) => t + 1)
   }, [])
 
-  // Summary and escalations do not depend on table filters
+  const handleRunPredictiveCheck = async () => {
+    setEvaluating(true)
+    setEvalMessage(null)
+    try {
+      const res = await triggerSlaBatchEvaluation()
+      setEvalMessage(
+        `Evaluated ${res.evaluated_count} active cases: ${res.alerts_created} new alerts, ${res.alerts_updated} updated.`,
+      )
+      refresh()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to run predictive evaluation')
+    } finally {
+      setEvaluating(false)
+    }
+  }
+
+  // Summary and escalations do not depend on table filters or alerts
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([
@@ -56,6 +80,18 @@ export function SlaMonitoringPage() {
       })
       .catch(() => {
         // Primary error banner handled by table fetch
+      })
+    return () => controller.abort()
+  }, [refreshTick])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.resolve(fetchSlaAlerts?.(1, 10, controller.signal))
+      .then((alertRes) => {
+        if (alertRes) setAlerts(alertRes)
+      })
+      .catch(() => {
+        // Non-blocking proactive alerts panel
       })
     return () => controller.abort()
   }, [refreshTick])
@@ -161,6 +197,54 @@ export function SlaMonitoringPage() {
           icon={CheckCircle2}
         />
       </div>
+
+      {/* Predictive Evaluation & Proactive Alerts */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="type-heading-sm m-0">{t('predictive.proactiveAlerts')}</h3>
+            <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+              {alerts ? `${alerts.total} active predictive alerts` : 'Evaluate historical SLA risk across active cases'}
+            </p>
+          </div>
+          <Button variant="secondary" disabled={evaluating} onClick={handleRunPredictiveCheck}>
+            <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
+            {evaluating ? 'Evaluating…' : t('predictive.runEvaluation')}
+          </Button>
+        </div>
+        {evalMessage && (
+          <p className="type-body-xs m-0 mt-3" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+            {evalMessage}
+          </p>
+        )}
+        {alerts && alerts.items.length > 0 && (
+          <div className="mt-4 flex flex-col gap-2">
+            {alerts.items.slice(0, 5).map((al) => (
+              <div
+                key={al.alert_id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                style={{
+                  borderRadius: 'var(--radius-xs)',
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid var(--color-hairline)',
+                }}
+              >
+                <div>
+                  <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                    {al.grievance_id} · {al.alert_tier}
+                  </span>
+                  <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                    {al.explanation}
+                  </p>
+                </div>
+                <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                  {new Date(al.updated_at).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       {/* Filters */}
       <Card>
@@ -310,17 +394,45 @@ export function SlaMonitoringPage() {
                         </p>
                         <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
                           {item.assigned_department || 'Unassigned'} · {item.priority.toUpperCase()}
+                          {typeof item.priority_score === 'number' ? ` (${item.priority_score}/125)` : ''}
                         </p>
+                        {item.risk_explanation && (
+                          <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                            {item.risk_explanation}
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 type-body-xs whitespace-nowrap" style={{ color: 'var(--color-body)' }}>
-                        {item.due_date ? new Date(item.due_date).toLocaleString() : '—'}
+                        <div>{item.due_date ? new Date(item.due_date).toLocaleString() : '—'}</div>
+                        {item.predicted_completion_date && (
+                          <div className="mt-1" style={{ color: 'var(--color-muted)' }}>
+                            {t('predictive.predictedCompletion')}: {new Date(item.predicted_completion_date).toLocaleDateString()}
+                          </div>
+                        )}
+                        {item.prediction_confidence && (
+                          <div className="mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                            {t('predictive.confidence')}: {item.prediction_confidence.toUpperCase()} ({item.historical_sample_count ?? 0} cases)
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 type-body-xs whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                        {item.sla_status === 'RESOLVED'
-                          ? 'Resolved'
-                          : item.sla_status === 'BREACHED'
-                            ? `${item.overdue_hours}h overdue`
-                            : `${item.remaining_hours}h remaining`}
+                        <div>
+                          {item.sla_status === 'RESOLVED'
+                            ? 'Resolved'
+                            : item.sla_status === 'BREACHED'
+                              ? `${item.overdue_hours}h overdue`
+                              : `${item.remaining_hours}h remaining`}
+                        </div>
+                        {typeof item.predicted_remaining_hours === 'number' && item.sla_status !== 'RESOLVED' && (
+                          <div className="mt-1 font-normal" style={{ color: 'var(--color-muted)' }}>
+                            {t('predictive.remainingEst')}: {item.predicted_remaining_hours}h
+                          </div>
+                        )}
+                        {item.latest_alert_at && (
+                          <div className="mt-0.5 font-normal" style={{ color: 'var(--color-primary)' }}>
+                            {t('predictive.latestAlert')}: {new Date(item.latest_alert_at).toLocaleDateString()}
+                          </div>
+                        )}
                       </td>
                       <td className="px-6 py-3.5 text-right whitespace-nowrap">
                         <span

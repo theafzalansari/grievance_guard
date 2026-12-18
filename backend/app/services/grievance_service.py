@@ -28,6 +28,8 @@ from app.schemas.grievance import (
     ProposeResolutionRequest,
 )
 
+from app.services.priority_service import PriorityScoringService
+
 if TYPE_CHECKING:
     from app.services.audit_service import AuditService
     from app.services.cluster_service import ClusterService
@@ -114,7 +116,27 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         reopened_count=int(doc.get("reopened_count", 0)),
         reopened_at=doc.get("reopened_at"),
         escalation_reason=doc.get("escalation_reason"),
+        **_extract_priority_and_sla_fields(doc),
     )
+
+
+def _extract_priority_and_sla_fields(doc: dict[str, Any]) -> dict[str, Any]:
+    if isinstance(doc.get("priority_score"), int) and doc.get("priority_explanation"):
+        return {
+            "priority_score": doc.get("priority_score"),
+            "priority_band": doc.get("priority_band"),
+            "priority_explanation": doc.get("priority_explanation"),
+            "sla_prediction": doc.get("sla_prediction"),
+            "latest_sla_alert_at": doc.get("latest_sla_alert_at"),
+        }
+    evaluated = PriorityScoringService().evaluate_document(doc)
+    return {
+        "priority_score": evaluated.priority_score,
+        "priority_band": evaluated.priority_band,
+        "priority_explanation": evaluated.model_dump(mode="json"),
+        "sla_prediction": doc.get("sla_prediction"),
+        "latest_sla_alert_at": doc.get("latest_sla_alert_at"),
+    }
 
 
 class GrievanceService:
@@ -364,6 +386,12 @@ class GrievanceService:
 
         now = datetime.now(timezone.utc)
         grievance_id = await self._repository.generate_unique_grievance_id()
+        priority_eval = PriorityScoringService().evaluate(
+            severity=payload.severity,
+            urgency=payload.urgency,
+            affected_population=payload.affected_population,
+            now=now,
+        )
 
         document = GrievanceDocument(
             grievance_id=grievance_id,
@@ -384,6 +412,9 @@ class GrievanceService:
             severity=payload.severity,
             priority=payload.priority,
             affected_population=payload.affected_population,
+            priority_score=priority_eval.priority_score,
+            priority_band=priority_eval.priority_band,
+            priority_explanation=priority_eval.model_dump(mode="json"),
             status=initial_status,
             requires_human_review=requires_human_review,
             routing_decision=routing_decision,
@@ -413,6 +444,8 @@ class GrievanceService:
                     "language": payload.language,
                     "status": initial_status,
                     "is_sensitive": is_sensitive,
+                    "priority_score": priority_eval.priority_score,
+                    "priority_band": priority_eval.priority_band,
                 },
             )
             if resolved_dept_id or resolved_dept_name:
@@ -427,6 +460,15 @@ class GrievanceService:
                         "routing_decision": routing_decision,
                     },
                 )
+
+        if self._sla is not None:
+            try:
+                await self._sla.sync_grievance_prediction_and_alerts(persisted, now=now)
+                refreshed_doc = await self._repository.get_by_grievance_id(grievance_id)
+                if refreshed_doc is not None:
+                    persisted = refreshed_doc
+            except Exception as exc:
+                logger.debug("Initial predictive SLA sync skipped (%s).", type(exc).__name__)
 
         advisory_duplicates = []
         if self._cluster is not None:
@@ -466,6 +508,9 @@ class GrievanceService:
         department: str | None = None,
         priority: str | None = None,
         language: str | None = None,
+        taluka: str | None = None,
+        sla_risk: str | None = None,
+        sort_by: str | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
         page: int = 1,
@@ -481,6 +526,9 @@ class GrievanceService:
             department=department,
             priority=priority,
             language=language,
+            taluka=taluka,
+            sla_risk=sla_risk,
+            sort_by=sort_by,
             date_from=date_from,
             date_to=date_to,
             page=page,
@@ -546,11 +594,37 @@ class GrievanceService:
         if "description" in updates and "complaint_text" not in updates:
             updates["complaint_text"] = updates["description"]
 
+        if any(k in updates for k in ("severity", "urgency", "affected_population")):
+            merged_for_priority = {**existing, **updates}
+            priority_eval = PriorityScoringService().evaluate_document(merged_for_priority)
+            updates["priority_score"] = priority_eval.priority_score
+            updates["priority_band"] = priority_eval.priority_band
+            updates["priority_explanation"] = priority_eval.model_dump(mode="json")
+
         updates["updated_at"] = datetime.now(timezone.utc)
 
         updated = await self._repository.update_fields(grievance_id, updates)
         if updated is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+
+        if self._sla is not None and any(
+            k in updates
+            for k in (
+                "category_id",
+                "location",
+                "department_id",
+                "severity",
+                "urgency",
+                "affected_population",
+            )
+        ):
+            try:
+                await self._sla.sync_grievance_prediction_and_alerts(updated)
+                refreshed = await self._repository.get_by_grievance_id(grievance_id)
+                if refreshed is not None:
+                    updated = refreshed
+            except Exception as exc:
+                logger.debug("Predictive SLA re-evaluation skipped (%s).", type(exc).__name__)
 
         if self._audit is not None:
             await self._audit.record_event(
@@ -609,6 +683,11 @@ class GrievanceService:
                     "to_status": target_status,
                 },
             )
+        if self._sla is not None:
+            try:
+                await self._sla.sync_grievance_prediction_and_alerts(updated)
+            except Exception as exc:
+                logger.debug("Predictive SLA status re-evaluation skipped (%s).", type(exc).__name__)
         if self._notifications is not None:
             try:
                 if target_status == "escalated":
