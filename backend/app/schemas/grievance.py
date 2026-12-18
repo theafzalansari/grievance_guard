@@ -55,6 +55,8 @@ class GrievanceCreateRequest(BaseModel):
     department_id: str | None = Field(default=None, max_length=32)
     assigned_department: str | None = Field(default=None, max_length=120)
     analysis_token: str | None = Field(default=None, max_length=2048)
+    trace_id: str | None = Field(default=None, max_length=128)
+    ai_provenance: dict[str, Any] | None = Field(default=None)
     is_sensitive: bool = False
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False

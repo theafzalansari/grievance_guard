@@ -55,6 +55,7 @@ class GrievanceWorkflowResult(BaseModel):
     error_type: str | None = None
     execution_trace: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    trace_id: str | None = None
 
     def to_intake_analyze_response(
         self,
@@ -97,6 +98,7 @@ class GrievanceWorkflowResult(BaseModel):
             recommended_status=self.recommended_status,
             analysis_token=analysis_token,
             policy_evaluation=self.policy_evaluation,
+            trace_id=getattr(self, "trace_id", None),
         )
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.agents.contracts import PrecedentRetrieverProtocol
-from app.agents.observability import observe_safe_step, update_safe_observation
+from app.agents.observability import extract_current_trace_id, observe_safe_step, update_safe_observation
 from app.ai.gemini_client import GeminiClient
 from app.database.reference_repository import ReferenceRepository
 from app.models.grievance import GrievanceLanguage
@@ -85,6 +85,9 @@ class GrievanceWorkflowRunner:
             result = final_state.get("workflow_result")
             if result is None:
                 raise RuntimeError("Workflow completed without producing a workflow_result.")
+            result_trace_id = extract_current_trace_id(lf_client)
+            if result_trace_id:
+                object.__setattr__(result, "trace_id", result_trace_id)
 
             update_safe_observation(
                 lf_client,

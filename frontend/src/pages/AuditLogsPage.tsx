@@ -20,7 +20,7 @@ import {
   type AuditLogSummary,
 } from '../services/auditService'
 
-const ACTOR_TYPES: readonly (AuditActorType | '')[] = ['', 'system', 'officer', 'citizen']
+const ACTOR_TYPES: readonly (AuditActorType | '')[] = ['', 'AI_SYSTEM', 'system', 'officer', 'citizen']
 
 export function AuditLogsPage() {
   const [searchParams] = useSearchParams()

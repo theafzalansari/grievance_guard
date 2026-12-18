@@ -348,3 +348,36 @@ async def get_department_activity(
     )
     events = await cursor.to_list(length=limit)
     return {"department_id": dept_id, "items": events, "total": len(events)}
+
+
+@router.get("/grievances/{grievance_id}/explainability")
+async def get_department_grievance_explainability(
+    grievance_id: str,
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+):
+    """Return Glass-Box Case Card strictly scoped to the user's department."""
+    from app.database.action_repository import ActionRepository
+    from app.database.audit_repository import AuditRepository
+    from app.database.sla_repository import SlaRepository
+    from app.services.explainability_service import ExplainabilityService
+
+    dept_id = _resolve_department_scope(user, None)
+    repo = GrievanceRepository(database)
+    existing = await repo.get_by_grievance_id(grievance_id)
+    if existing is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
+    if existing.get("department_id") != dept_id and user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-department explainability access is not permitted.",
+        )
+    service = ExplainabilityService(
+        grievance_repository=repo,
+        audit_repository=AuditRepository(database),
+        action_repository=ActionRepository(database),
+        sla_repository=SlaRepository(database),
+        settings=settings,
+    )
+    return await service.get_case_card(grievance_id)

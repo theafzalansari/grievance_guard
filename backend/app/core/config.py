@@ -109,6 +109,15 @@ class Settings(BaseSettings):
     voice_rate_limit_max_attempts: int = Field(default=30, ge=5, le=200)
     voice_rate_limit_window_seconds: int = Field(default=60, ge=10, le=600)
 
+    # Phase 16: Agentic Action Layer & Outgoing Webhooks
+    webhooks_enabled: bool = Field(default=False)
+    webhook_endpoint_url: str | None = Field(default=None)
+    webhook_signing_secret: str | None = Field(default=None)
+    webhook_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
+    webhook_max_retries: int = Field(default=2, ge=0, le=5)
+    langfuse_project_id: str | None = Field(default=None)
+    langfuse_public_traces_enabled: bool = Field(default=False)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

@@ -96,3 +96,4 @@ class IntakeAnalyzeResponse(BaseModel):
     recommended_status: GrievanceStatus | None = None
     analysis_token: str | None = None
     policy_evaluation: PolicyEvaluationResult | None = None
+    trace_id: str | None = None

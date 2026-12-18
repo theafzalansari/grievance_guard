@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-AuditActorType = Literal["system", "officer", "citizen"]
+AuditActorType = Literal["AI_SYSTEM", "system", "officer", "citizen"]
 
 
 class AuditEventResponse(BaseModel):
@@ -15,11 +15,26 @@ class AuditEventResponse(BaseModel):
     event_type: str
     actor_type: AuditActorType
     actor_id: str | None = None
+    actor_role: str | None = None
+    action: str | None = None
     entity_type: str
     entity_id: str
+    grievance_id: str | None = None
+    model_provider: str | None = None
+    model_name: str | None = None
+    model_version: str | None = None
+    confidence: str | float | None = None
+    reasoning_summary: str | None = None
+    policy_rule_id: str | None = None
+    policy_rule_version: str | None = None
+    previous_state: str | None = None
+    new_state: str | None = None
     timestamp: datetime
     metadata: dict[str, Any] = Field(default_factory=dict)
     correlation_id: str | None = None
+    trace_id: str | None = None
+    action_result: str | None = None
+    action_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class AuditLogListResponse(BaseModel):

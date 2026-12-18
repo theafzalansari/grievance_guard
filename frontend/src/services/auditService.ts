@@ -1,6 +1,6 @@
 import { apiGet } from './apiClient'
 
-export type AuditActorType = 'system' | 'officer' | 'citizen'
+export type AuditActorType = 'AI_SYSTEM' | 'system' | 'officer' | 'citizen'
 
 export interface AuditEvent {
   event_id: string

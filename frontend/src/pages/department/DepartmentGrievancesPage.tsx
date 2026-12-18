@@ -1,6 +1,7 @@
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Card, Modal } from '../../components'
+import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
 import type { UserProfile } from '../../services/authService'
 import type { Grievance, GrievanceListResponse, GrievanceStatus } from '../../services/grievanceService'
 import {
@@ -278,6 +279,7 @@ export function DepartmentGrievancesPage() {
       >
         {selected && (
           <form onSubmit={(e) => handleUpdate(e)} className="flex flex-col gap-4">
+            <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="department" />
             <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
               {selected.description}
             </p>

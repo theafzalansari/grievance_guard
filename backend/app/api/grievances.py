@@ -9,10 +9,16 @@ from app.api.auth_deps import get_optional_current_user, require_officer_route_a
 from app.api.clusters import get_cluster_service
 from app.api.sla import get_sla_service
 from app.core.config import Settings, get_settings
+from app.database.action_repository import ActionRepository
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
+from app.database.sla_repository import SlaRepository
+from app.schemas.observability import ActionLogListResponse, ActionLogResponse, GlassBoxCaseCardResponse
+from app.services.action_dispatcher import ActionDispatcher
+from app.services.explainability_service import ExplainabilityService
+from app.services.webhook_service import WebhookService
 from app.schemas.auth import UserPublicResponse
 from app.services.audit_service import AuditService
 from app.models.grievance import (
@@ -50,6 +56,13 @@ def get_grievance_service(
     cluster_service = get_cluster_service(database=database, settings=settings)
     notification_service = NotificationService(database=database, settings=settings)
     sla_service = get_sla_service(database=database, settings=settings)
+    action_repo = ActionRepository(database)
+    webhook_service = WebhookService(action_repository=action_repo, settings=settings)
+    action_dispatcher = ActionDispatcher(
+        action_repository=action_repo,
+        audit_service=audit_service,
+        webhook_service=webhook_service,
+    )
     return GrievanceService(
         repository=GrievanceRepository(database),
         reference_repository=ReferenceRepository(database),
@@ -57,6 +70,7 @@ def get_grievance_service(
         cluster_service=cluster_service,
         notification_service=notification_service,
         sla_service=sla_service,
+        action_dispatcher=action_dispatcher,
     )
 
 
@@ -236,3 +250,52 @@ async def propose_grievance_resolution(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (InvalidStatusTransitionError, ConflictStateError) as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{grievance_id}/explainability",
+    response_model=GlassBoxCaseCardResponse,
+    summary="Get Glass-Box AI & Policy Explainability Case Card for a grievance",
+    dependencies=[Depends(require_officer_route_access)],
+)
+async def get_grievance_explainability(
+    grievance_id: str,
+    database: Any = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+) -> GlassBoxCaseCardResponse:
+    service = ExplainabilityService(
+        grievance_repository=GrievanceRepository(database),
+        audit_repository=AuditRepository(database),
+        action_repository=ActionRepository(database),
+        sla_repository=SlaRepository(database),
+        settings=settings,
+    )
+    try:
+        return await service.get_case_card(grievance_id)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{grievance_id}/actions",
+    response_model=ActionLogListResponse,
+    summary="Get paginated action log history for a grievance",
+    dependencies=[Depends(require_officer_route_access)],
+)
+async def list_grievance_actions(
+    grievance_id: str,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    database: Any = Depends(get_database),
+) -> ActionLogListResponse:
+    import math
+    repo = ActionRepository(database)
+    items, total = await repo.list_actions(grievance_id=grievance_id, page=page, page_size=page_size)
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
+    return ActionLogListResponse(
+        items=[ActionLogResponse(**item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )

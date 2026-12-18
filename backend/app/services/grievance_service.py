@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -31,6 +32,7 @@ from app.schemas.grievance import (
 from app.services.priority_service import PriorityScoringService
 
 if TYPE_CHECKING:
+    from app.services.action_dispatcher import ActionDispatcher
     from app.services.audit_service import AuditService
     from app.services.cluster_service import ClusterService
     from app.services.notification_service import NotificationService
@@ -150,6 +152,7 @@ class GrievanceService:
         cluster_service: ClusterService | None = None,
         notification_service: NotificationService | None = None,
         sla_service: SlaService | None = None,
+        action_dispatcher: ActionDispatcher | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
@@ -157,6 +160,7 @@ class GrievanceService:
         self._cluster = cluster_service
         self._notifications = notification_service
         self._sla = sla_service
+        self._actions = action_dispatcher
 
     async def _resolve_category_reference(
         self,
@@ -426,7 +430,13 @@ class GrievanceService:
             updated_at=now,
         )
 
+        correlation_id = f"CORR-{uuid.uuid4().hex[:12].upper()}"
         doc_payload = document.model_dump()
+        doc_payload["correlation_id"] = correlation_id
+        if payload.trace_id:
+            doc_payload["langfuse_trace_id"] = payload.trace_id
+        if payload.ai_provenance:
+            doc_payload["ai_provenance"] = payload.ai_provenance
         if submitted_by_user_id:
             doc_payload["submitted_by_user_id"] = submitted_by_user_id
         persisted = await self._repository.create(doc_payload)
@@ -438,6 +448,9 @@ class GrievanceService:
                 actor_id=submitted_by_user_id,
                 entity_type="grievance",
                 entity_id=grievance_id,
+                correlation_id=correlation_id,
+                trace_id=payload.trace_id,
+                new_state=initial_status,
                 metadata={
                     "category_id": resolved_cat_id,
                     "department_id": resolved_dept_id,
@@ -448,18 +461,106 @@ class GrievanceService:
                     "priority_band": priority_eval.priority_band,
                 },
             )
+            ai_prov = payload.ai_provenance if isinstance(payload.ai_provenance, dict) else {}
+            if ai_prov.get("intake_executed") or token_claims is not None:
+                await self._audit.record_event(
+                    event_type="CATEGORY_CLASSIFIED",
+                    actor_type="AI_SYSTEM",
+                    entity_type="grievance",
+                    entity_id=grievance_id,
+                    correlation_id=correlation_id,
+                    trace_id=payload.trace_id,
+                    model_provider=ai_prov.get("model_provider"),
+                    model_name=ai_prov.get("model_name"),
+                    confidence=ai_prov.get("confidence"),
+                    reasoning_summary=ai_prov.get("ai_summary") or "AI-assisted category intake classification.",
+                    new_state=resolved_cat_id,
+                    metadata={
+                        "category": resolved_cat,
+                        "detected_language": ai_prov.get("detected_language") or payload.language,
+                    },
+                )
+            rag_prov = ai_prov.get("rag") if isinstance(ai_prov.get("rag"), dict) else None
+            if rag_prov and rag_prov.get("executed"):
+                await self._audit.record_event(
+                    event_type="RAG_PRECEDENTS_RETRIEVED",
+                    actor_type="AI_SYSTEM",
+                    entity_type="grievance",
+                    entity_id=grievance_id,
+                    correlation_id=correlation_id,
+                    trace_id=payload.trace_id,
+                    reasoning_summary=f"Retrieved {rag_prov.get('similar_cases_count', 0)} similar historical cases.",
+                    metadata=rag_prov,
+                )
+            policy_rule = (
+                "RULE_1_SENSITIVE_HUMAN_REVIEW"
+                if is_sensitive
+                else ("RULE_9_HUMAN_OVERSIGHT" if requires_human_review else "RULE_10_STANDARD_ROUTING")
+            )
+            await self._audit.record_event(
+                event_type="POLICY_EVALUATED",
+                actor_type="AI_SYSTEM",
+                entity_type="grievance",
+                entity_id=grievance_id,
+                correlation_id=correlation_id,
+                trace_id=payload.trace_id,
+                policy_rule_id=policy_rule,
+                policy_rule_version="policy-v1",
+                reasoning_summary=f"Deterministic policy evaluated routing_decision={routing_decision}, priority={priority_eval.priority_score}/125.",
+                new_state=initial_status,
+                metadata={
+                    "routing_decision": routing_decision,
+                    "requires_human_review": requires_human_review,
+                    "is_sensitive": is_sensitive,
+                    "priority_score": priority_eval.priority_score,
+                },
+            )
             if resolved_dept_id or resolved_dept_name:
                 await self._audit.record_event(
                     event_type="DEPARTMENT_ROUTING_PERFORMED",
-                    actor_type="system",
+                    actor_type="AI_SYSTEM",
                     entity_type="grievance",
                     entity_id=grievance_id,
+                    correlation_id=correlation_id,
+                    trace_id=payload.trace_id,
+                    policy_rule_id=policy_rule,
+                    new_state=resolved_dept_id or resolved_dept_name,
+                    action_result="assigned",
                     metadata={
                         "department_id": resolved_dept_id,
                         "assigned_department": resolved_dept_name,
                         "routing_decision": routing_decision,
                     },
                 )
+
+        if self._actions is not None:
+            try:
+                await self._actions.dispatch(
+                    event_type="GRIEVANCE_SUBMITTED",
+                    grievance_id=grievance_id,
+                    actor_type="citizen",
+                    actor_id=submitted_by_user_id,
+                    correlation_id=correlation_id,
+                    trace_id=payload.trace_id,
+                    payload={"status": initial_status, "category_id": resolved_cat_id},
+                )
+                if resolved_dept_id or resolved_dept_name:
+                    await self._actions.dispatch(
+                        event_type="DEPARTMENT_ASSIGNED",
+                        grievance_id=grievance_id,
+                        actor_type="AI_SYSTEM",
+                        correlation_id=correlation_id,
+                        trace_id=payload.trace_id,
+                        policy_rule_id="RULE_DEPARTMENT_ROUTING",
+                        reasoning_summary=f"Routed to {resolved_dept_name or resolved_dept_id} via {routing_decision}.",
+                        payload={
+                            "department_id": resolved_dept_id,
+                            "assigned_department": resolved_dept_name,
+                            "status": initial_status,
+                        },
+                    )
+            except Exception as exc:
+                logger.debug("Action dispatch skipped (%s).", type(exc).__name__)
 
         if self._sla is not None:
             try:
@@ -792,6 +893,25 @@ class GrievanceService:
             except Exception as exc:
                 logger.warning("Resolution proposal notification skipped (%s).", type(exc).__name__)
 
+        if self._actions is not None:
+            try:
+                await self._actions.dispatch(
+                    event_type="RESOLUTION_PROPOSED",
+                    grievance_id=grievance_id,
+                    actor_type="officer",
+                    actor_id=actor.user_id,
+                    correlation_id=f"RES-{attempt_number}",
+                    trace_id=existing.get("langfuse_trace_id"),
+                    reasoning_summary=f"Resolution proposal #{attempt_number} submitted for citizen confirmation.",
+                    payload={
+                        "status": "pending_citizen_confirmation",
+                        "attempt_number": attempt_number,
+                        "department_id": updated.get("department_id"),
+                    },
+                )
+            except Exception as exc:
+                logger.debug("Resolution action dispatch skipped (%s).", type(exc).__name__)
+
         return _to_grievance_response(updated)
 
     async def citizen_confirm_resolution(
@@ -950,5 +1070,24 @@ class GrievanceService:
                 )
             except Exception as exc:
                 logger.warning("Dispute notification skipped (%s).", type(exc).__name__)
+
+        if self._actions is not None:
+            try:
+                await self._actions.dispatch(
+                    event_type="CITIZEN_DISPUTED",
+                    grievance_id=grievance_id,
+                    actor_type="citizen",
+                    actor_id=citizen.user_id,
+                    correlation_id=f"DISP-{reopened_count}",
+                    trace_id=existing.get("langfuse_trace_id"),
+                    reasoning_summary="Citizen disputed proposed resolution; grievance reopened and escalated.",
+                    payload={
+                        "status": "escalated",
+                        "reopened_count": reopened_count,
+                        "department_id": updated.get("department_id"),
+                    },
+                )
+            except Exception as exc:
+                logger.debug("Dispute action dispatch skipped (%s).", type(exc).__name__)
 
         return _to_grievance_response(updated)

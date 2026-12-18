@@ -176,6 +176,47 @@ def update_safe_observation(
         logger.debug("Langfuse observation update skipped (%s).", type(exc).__name__)
 
 
+def extract_current_trace_id(client: Any | None) -> str | None:
+    """Safely read the active Langfuse trace ID if supported and active."""
+    if client is None:
+        return None
+    try:
+        getter = getattr(client, "get_current_trace_id", None)
+        if callable(getter):
+            val = getter()
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    except Exception:
+        return None
+    return None
+
+
+def build_langfuse_trace_url(
+    trace_id: str | None,
+    *,
+    host: str | None = None,
+    project_id: str | None = None,
+    enabled: bool = True,
+) -> str | None:
+    """Construct a valid Langfuse trace URL only when trace_id and host are configured."""
+    if not enabled or not trace_id or not trace_id.strip():
+        return None
+    settings = get_settings()
+    if not settings.langfuse_enabled:
+        return None
+    if is_placeholder_langfuse_key(settings.langfuse_public_key) or is_placeholder_langfuse_key(
+        settings.langfuse_secret_key
+    ):
+        return None
+    base = (host or settings.langfuse_host or "").strip().rstrip("/")
+    if not base.startswith(("https://", "http://")):
+        return None
+    proj = (project_id or settings.langfuse_project_id or "").strip()
+    if proj:
+        return f"{base}/project/{proj}/traces/{trace_id.strip()}"
+    return f"{base}/trace/{trace_id.strip()}"
+
+
 def shutdown_langfuse() -> None:
     """Safely flush and shut down the cached Langfuse client if initialized."""
     try:

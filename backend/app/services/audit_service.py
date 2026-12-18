@@ -68,11 +68,26 @@ def _to_audit_response(doc: dict[str, Any]) -> AuditEventResponse:
         event_type=doc["event_type"],
         actor_type=doc["actor_type"],
         actor_id=doc.get("actor_id"),
+        actor_role=doc.get("actor_role"),
+        action=doc.get("action") or doc["event_type"],
         entity_type=doc["entity_type"],
         entity_id=doc["entity_id"],
+        grievance_id=doc.get("grievance_id") or (doc["entity_id"] if doc.get("entity_type") == "grievance" else None),
+        model_provider=doc.get("model_provider"),
+        model_name=doc.get("model_name"),
+        model_version=doc.get("model_version"),
+        confidence=doc.get("confidence"),
+        reasoning_summary=doc.get("reasoning_summary"),
+        policy_rule_id=doc.get("policy_rule_id"),
+        policy_rule_version=doc.get("policy_rule_version"),
+        previous_state=doc.get("previous_state"),
+        new_state=doc.get("new_state"),
         timestamp=doc["timestamp"],
         metadata=doc.get("metadata", {}),
         correlation_id=doc.get("correlation_id"),
+        trace_id=doc.get("trace_id"),
+        action_result=doc.get("action_result"),
+        action_metadata=doc.get("action_metadata", {}),
     )
 
 
@@ -90,22 +105,55 @@ class AuditService:
         entity_type: str,
         entity_id: str,
         actor_id: str | None = None,
+        actor_role: str | None = None,
+        action: str | None = None,
+        grievance_id: str | None = None,
+        model_provider: str | None = None,
+        model_name: str | None = None,
+        model_version: str | None = None,
+        confidence: str | float | None = None,
+        reasoning_summary: str | None = None,
+        policy_rule_id: str | None = None,
+        policy_rule_version: str | None = None,
+        previous_state: str | None = None,
+        new_state: str | None = None,
         metadata: dict[str, Any] | None = None,
         correlation_id: str | None = None,
+        trace_id: str | None = None,
+        action_result: str | None = None,
+        action_metadata: dict[str, Any] | None = None,
     ) -> AuditEventResponse | None:
         """Append an audit event safely without blocking the primary workflow on DB failure."""
         now = datetime.now(timezone.utc)
         event_id = f"AUD-{now.year}-{uuid.uuid4().hex[:10].upper()}"
+        resolved_actor_id = actor_id or ("grievanceguard-ai-system" if actor_type == "AI_SYSTEM" else None)
+        resolved_actor_role = actor_role or ("AI_SYSTEM" if actor_type == "AI_SYSTEM" else actor_type)
+        resolved_grievance_id = grievance_id or (entity_id if entity_type == "grievance" else None)
         doc: dict[str, Any] = {
             "event_id": event_id,
             "event_type": event_type,
             "actor_type": actor_type,
-            "actor_id": actor_id,
+            "actor_id": resolved_actor_id,
+            "actor_role": resolved_actor_role,
+            "action": action or event_type,
             "entity_type": entity_type,
             "entity_id": entity_id,
+            "grievance_id": resolved_grievance_id,
+            "model_provider": model_provider,
+            "model_name": model_name,
+            "model_version": model_version,
+            "confidence": confidence,
+            "reasoning_summary": reasoning_summary[:300] if isinstance(reasoning_summary, str) else None,
+            "policy_rule_id": policy_rule_id,
+            "policy_rule_version": policy_rule_version,
+            "previous_state": previous_state,
+            "new_state": new_state,
             "timestamp": now,
             "metadata": sanitize_audit_metadata(metadata),
             "correlation_id": correlation_id,
+            "trace_id": trace_id,
+            "action_result": action_result,
+            "action_metadata": sanitize_audit_metadata(action_metadata),
         }
         try:
             persisted = await self._repository.insert_event(doc)

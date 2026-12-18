@@ -12,7 +12,14 @@ from app.api.auth_deps import require_admin
 from app.core.config import Settings, get_settings
 from app.database.auth_repository import DuplicateUserEmailError
 from app.database.client import get_database
+from app.database.action_repository import ActionRepository
 from app.schemas.notification import AdminNotificationListResponse
+from app.schemas.observability import (
+    ActionLogListResponse,
+    ActionLogResponse,
+    WebhookDeliveryListResponse,
+    WebhookDeliveryResponse,
+)
 from app.services.notification_service import NotificationService
 from app.schemas.auth import (
     AdminCreateUserRequest,
@@ -101,6 +108,66 @@ async def list_admin_notifications(
     )
 
 
+@router.get("/observability/actions", response_model=ActionLogListResponse)
+async def list_admin_action_logs(
+    grievance_id: str | None = Query(default=None),
+    event_type: str | None = Query(default=None),
+    actor_type: str | None = Query(default=None),
+    execution_status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: UserPublicResponse = Depends(require_admin),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> ActionLogListResponse:
+    import math
+    repo = ActionRepository(database)
+    items, total = await repo.list_actions(
+        grievance_id=grievance_id,
+        event_type=event_type,
+        actor_type=actor_type,
+        execution_status=execution_status,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
+    return ActionLogListResponse(
+        items=[ActionLogResponse(**item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
+@router.get("/observability/webhooks", response_model=WebhookDeliveryListResponse)
+async def list_admin_webhook_deliveries(
+    grievance_id: str | None = Query(default=None),
+    event_type: str | None = Query(default=None),
+    delivery_status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: UserPublicResponse = Depends(require_admin),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> WebhookDeliveryListResponse:
+    import math
+    repo = ActionRepository(database)
+    items, total = await repo.list_webhook_deliveries(
+        grievance_id=grievance_id,
+        event_type=event_type,
+        delivery_status=delivery_status,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
+    return WebhookDeliveryListResponse(
+        items=[WebhookDeliveryResponse(**item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
 @router.patch(
     "/users/{user_id}",
     response_model=UserPublicResponse,
@@ -150,4 +217,64 @@ async def list_admin_notifications(
         email_delivery_status=email_delivery_status,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.get("/observability/actions", response_model=ActionLogListResponse)
+async def list_admin_action_logs(
+    grievance_id: str | None = Query(default=None),
+    event_type: str | None = Query(default=None),
+    actor_type: str | None = Query(default=None),
+    execution_status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: UserPublicResponse = Depends(require_admin),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> ActionLogListResponse:
+    import math
+    repo = ActionRepository(database)
+    items, total = await repo.list_actions(
+        grievance_id=grievance_id,
+        event_type=event_type,
+        actor_type=actor_type,
+        execution_status=execution_status,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
+    return ActionLogListResponse(
+        items=[ActionLogResponse(**item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
+@router.get("/observability/webhooks", response_model=WebhookDeliveryListResponse)
+async def list_admin_webhook_deliveries(
+    grievance_id: str | None = Query(default=None),
+    event_type: str | None = Query(default=None),
+    delivery_status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: UserPublicResponse = Depends(require_admin),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+) -> WebhookDeliveryListResponse:
+    import math
+    repo = ActionRepository(database)
+    items, total = await repo.list_webhook_deliveries(
+        grievance_id=grievance_id,
+        event_type=event_type,
+        delivery_status=delivery_status,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
+    return WebhookDeliveryListResponse(
+        items=[WebhookDeliveryResponse(**item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
     )

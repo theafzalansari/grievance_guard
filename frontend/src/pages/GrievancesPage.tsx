@@ -2,6 +2,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw } from 'l
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Modal } from '../components'
+import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
 import { useLanguage } from '../contexts/LanguageContext'
 import { formatLocaleDateTime } from '../i18n/formatters'
 import { useGrievances } from '../hooks/useGrievances'
@@ -751,6 +752,7 @@ export function GrievancesPage() {
                   </dd>
                 </div>
               )}
+              <GlassBoxCaseCard grievanceId={selectedDetail.grievance_id} scope="officer" />
               {selectedDetail.resolution_note && (
                 <div
                   className="sm:col-span-2 lg:col-span-3 p-3"
