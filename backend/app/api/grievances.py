@@ -33,6 +33,7 @@ from app.services.grievance_service import (
     InvalidReferenceError,
     InvalidStatusTransitionError,
 )
+from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/grievances", tags=["grievances"])
 
@@ -44,11 +45,13 @@ def get_grievance_service(
     """Provide a GrievanceService wired to operational, reference, audit, and cluster services."""
     audit_service = AuditService(AuditRepository(database))
     cluster_service = get_cluster_service(database=database, settings=settings)
+    notification_service = NotificationService(database=database, settings=settings)
     return GrievanceService(
         repository=GrievanceRepository(database),
         reference_repository=ReferenceRepository(database),
         audit_service=audit_service,
         cluster_service=cluster_service,
+        notification_service=notification_service,
     )
 
 

@@ -111,6 +111,15 @@ class DatabaseManager:
         await grievances.create_index([("submitted_by_user_id", ASCENDING)])
         await grievances.create_index([("assigned_staff_user_id", ASCENDING)])
 
+        notifications = self._database["notifications"]
+        await notifications.create_index([("notification_id", ASCENDING)], unique=True)
+        await notifications.create_index([("idempotency_key", ASCENDING)], unique=True)
+        await notifications.create_index([("recipient_user_id", ASCENDING), ("created_at", DESCENDING)])
+        await notifications.create_index(
+            [("recipient_user_id", ASCENDING), ("is_read", ASCENDING), ("created_at", DESCENDING)]
+        )
+        await notifications.create_index([("grievance_id", ASCENDING), ("created_at", DESCENDING)])
+
         departments = self._database["departments"]
         await departments.create_index([("code", ASCENDING)], unique=True)
         await departments.create_index([("name", ASCENDING)])

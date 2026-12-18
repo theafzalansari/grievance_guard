@@ -127,3 +127,16 @@ npm run lint
 - **Testing Commands:**
   - Backend: `.\backend\.venv\Scripts\python.exe -m pytest tests -v`
   - Frontend: `cd frontend; npx vitest run --maxWorkers=2 --testTimeout=60000; npm run build; npm run lint`
+
+## Unified Citizen Email & Role-Based In-App Notifications (Phase 13)
+
+- **Single EmailJS Grievance Template:** Reuses `EMAILJS_ENABLED`, `EMAILJS_SERVICE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, and `EMAILJS_API_URL` from Phase 11, with one dedicated template ID (`EMAILJS_TEMPLATE_GRIEVANCE_NOTIFICATIONS`) for all three citizen email events:
+  - `GRIEVANCE_SUBMITTED` (`Grievance Submitted Successfully`)
+  - `DEPARTMENT_ASSIGNED` (`Department Assigned` with actual department name)
+  - `GRIEVANCE_ESCALATED` (`Grievance Escalated`)
+- **Required EmailJS Template Variables:** `to_email`, `to_name`, `notification_title`, `notification_message`, `grievance_id`, `event_type`, `department_name`, `grievance_status`, `event_date`, `additional_message`, `tracking_url`.
+- **Role Delivery Rules:**
+  - **Citizens:** In-app notifications + real EmailJS emails (using their authenticated account email only).
+  - **Officers & Department Staff:** In-app notifications only (never emailed).
+  - **Admins:** System-wide delivery monitoring at `GET /api/v1/admin/notifications` (without exposing private citizen emails).
+- **Reliability:** MongoDB `notifications` collection with unique `idempotency_key` and delivery tracking (`pending`, `sent`, `failed`, retry count, timestamps, safe error summary) ensures email failures never roll back grievance operations.

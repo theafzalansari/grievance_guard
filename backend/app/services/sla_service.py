@@ -18,6 +18,7 @@ from app.schemas.sla import (
 )
 from app.services.audit_service import AuditService
 from app.services.grievance_service import GrievanceNotFoundError
+from app.services.notification_service import NotificationService
 
 
 def _as_utc(value: Any) -> datetime | None:
@@ -53,6 +54,7 @@ class SlaService:
         reference_repository: ReferenceRepository,
         sla_repository: SlaRepository,
         audit_service: AuditService | None = None,
+        notification_service: NotificationService | None = None,
         at_risk_ratio: float = 0.75,
         at_risk_hours_threshold: float = 24.0,
     ) -> None:
@@ -60,6 +62,7 @@ class SlaService:
         self._reference_repo = reference_repository
         self._sla_repo = sla_repository
         self._audit = audit_service
+        self._notifications = notification_service
         self._at_risk_ratio = at_risk_ratio
         self._at_risk_hours = at_risk_hours_threshold
 
@@ -208,6 +211,17 @@ class SlaService:
                     "overdue_hours": detail.overdue_hours,
                 },
             )
+        if created and self._notifications is not None:
+            try:
+                await self._notifications.notify_sla_risk(
+                    grievance_id=detail.grievance_id,
+                    sla_status=detail.sla_status,
+                    department_id=detail.department_id,
+                    assigned_department=detail.assigned_department,
+                    overdue_hours=detail.overdue_hours,
+                )
+            except Exception:
+                pass
 
     async def _evaluate_all(
         self,

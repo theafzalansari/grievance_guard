@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.api.auth import get_auth_service
 from app.api.auth_deps import require_admin
+from app.core.config import Settings, get_settings
 from app.database.auth_repository import DuplicateUserEmailError
+from app.database.client import get_database
+from app.schemas.notification import AdminNotificationListResponse
+from app.services.notification_service import NotificationService
 from app.schemas.auth import (
     AdminCreateUserRequest,
     AdminUpdateUserRequest,
@@ -71,6 +78,29 @@ async def create_user(
         ) from exc
 
 
+@router.get(
+    "/notifications",
+    response_model=AdminNotificationListResponse,
+    summary="System-wide notification and email delivery monitoring (Admin only)",
+)
+async def list_admin_notifications(
+    event_type: str | None = Query(default=None),
+    email_delivery_status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: UserPublicResponse = Depends(require_admin),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+) -> AdminNotificationListResponse:
+    service = NotificationService(database=database, settings=settings)
+    return await service.list_all_admin(
+        event_type=event_type,
+        email_delivery_status=email_delivery_status,
+        page=page,
+        page_size=page_size,
+    )
+
+
 @router.patch(
     "/users/{user_id}",
     response_model=UserPublicResponse,
@@ -98,3 +128,26 @@ async def update_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+
+@router.get(
+    "/notifications",
+    response_model=AdminNotificationListResponse,
+    summary="System-wide notification and email delivery monitoring (Admin only)",
+)
+async def list_admin_notifications(
+    event_type: str | None = Query(default=None),
+    email_delivery_status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: UserPublicResponse = Depends(require_admin),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+) -> AdminNotificationListResponse:
+    service = NotificationService(database=database, settings=settings)
+    return await service.list_all_admin(
+        event_type=event_type,
+        email_delivery_status=email_delivery_status,
+        page=page,
+        page_size=page_size,
+    )

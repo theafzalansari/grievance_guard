@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     emailjs_enabled: bool = Field(default=False)
     emailjs_service_id: str | None = Field(default=None)
     emailjs_template_id: str | None = Field(default=None)
+    emailjs_template_grievance_notifications: str | None = Field(default=None)
     emailjs_public_key: str | None = Field(default=None)
     emailjs_private_key: str | None = Field(default=None)
     emailjs_api_url: str = Field(default="https://api.emailjs.com/api/v1.0/email/send")

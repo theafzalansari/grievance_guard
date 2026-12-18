@@ -11,6 +11,7 @@ from typing import Any
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.ai.intake_schemas import GeminiExtractedPayload
+from app.core.config import get_settings
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
 from app.models.grievance import GrievanceLanguage
@@ -18,6 +19,7 @@ from app.policies.engine import DeterministicPolicyEngine
 from app.schemas.auth import UserPublicResponse
 from app.schemas.grievance import GrievanceCreateRequest, GrievanceResponse, LocationSchema
 from app.services.grievance_service import GrievanceService
+from app.services.notification_service import NotificationService
 from app.voice.companion_schemas import (
     VoiceChatRequest,
     VoiceChatResponse,
@@ -109,6 +111,7 @@ class VoiceCompanionService:
         self._grievance_service = GrievanceService(
             repository=self._grievance_repo,
             reference_repository=self._ref_repo,
+            notification_service=NotificationService(database=database, settings=get_settings()),
         )
         self._policy_engine = DeterministicPolicyEngine()
 

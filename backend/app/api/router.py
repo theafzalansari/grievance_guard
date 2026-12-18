@@ -14,6 +14,7 @@ from app.api.department import router as department_router
 from app.api.departments import router as departments_router
 from app.api.grievances import router as grievances_router
 from app.api.health import router as health_router
+from app.api.notifications import router as notifications_router
 from app.api.sla import router as sla_router
 from app.api.voice_companion import router as voice_companion_router
 
@@ -31,4 +32,5 @@ api_router.include_router(ai_intake_router)
 api_router.include_router(sla_router)
 api_router.include_router(clusters_router)
 api_router.include_router(audit_logs_router)
+api_router.include_router(notifications_router)
 api_router.include_router(voice_companion_router)

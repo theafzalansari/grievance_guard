@@ -12,6 +12,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from app.api.auth_deps import require_department_access
 from app.api.sla import get_sla_service
+from app.core.config import Settings, get_settings
 from app.database.audit_repository import AuditRepository
 from app.database.auth_repository import AuthRepository
 from app.database.client import get_database
@@ -23,6 +24,7 @@ from app.schemas.sla import SlaGrievanceListResponse, SlaStatus
 from app.services.audit_service import AuditService
 from app.services.auth_service import to_user_public
 from app.services.grievance_service import _to_grievance_response
+from app.services.notification_service import NotificationService
 from app.services.sla_service import SlaService
 
 router = APIRouter(prefix="/department", tags=["department"])
@@ -125,6 +127,7 @@ async def update_department_grievance(
     payload: DepartmentGrievanceUpdateRequest,
     user: UserPublicResponse = Depends(require_department_access),
     database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    settings: Settings = Depends(get_settings),
 ) -> GrievanceResponse:
     dept_id = _resolve_department_scope(user, None)
     repo = GrievanceRepository(database)
@@ -190,6 +193,20 @@ async def update_department_grievance(
             "assigned_staff_user_id": updated_doc.get("assigned_staff_user_id"),
         },
     )
+    if payload.status is not None and payload.status != existing.get("status"):
+        try:
+            notifier = NotificationService(database=database, settings=settings)
+            if payload.status == "escalated":
+                await notifier.notify_grievance_escalated(updated_doc)
+            elif payload.status == "resolved":
+                await notifier.notify_lifecycle_event(
+                    event_type="RESOLUTION_PROPOSED",
+                    grievance_doc=updated_doc,
+                    title="Resolution Proposed",
+                    message=f"Grievance {grievance_id} has been marked as resolved.",
+                )
+        except Exception:
+            pass
     return _to_grievance_response(updated_doc)
 
 

@@ -27,6 +27,7 @@ from app.schemas.grievance import (
 if TYPE_CHECKING:
     from app.services.audit_service import AuditService
     from app.services.cluster_service import ClusterService
+    from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
@@ -99,11 +100,13 @@ class GrievanceService:
         reference_repository: ReferenceRepository | None = None,
         audit_service: AuditService | None = None,
         cluster_service: ClusterService | None = None,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
         self._audit = audit_service
         self._cluster = cluster_service
+        self._notifications = notification_service
 
     async def _resolve_category_reference(
         self,
@@ -404,6 +407,14 @@ class GrievanceService:
             except Exception as exc:
                 logger.debug("Advisory duplicate check skipped (%s).", type(exc).__name__)
 
+        if self._notifications is not None:
+            try:
+                await self._notifications.notify_grievance_submitted(persisted)
+                if resolved_dept_id or resolved_dept_name:
+                    await self._notifications.notify_department_assigned(persisted)
+            except Exception as exc:
+                logger.warning("Submission notification skipped (%s).", type(exc).__name__)
+
         response = _to_grievance_response(persisted)
         if advisory_duplicates:
             response = response.model_copy(update={"potential_duplicates": advisory_duplicates})
@@ -521,6 +532,13 @@ class GrievanceService:
                 entity_id=grievance_id,
                 metadata={"updated_fields": [k for k in updates.keys() if k != "updated_at"]},
             )
+        if self._notifications is not None and (
+            "department_id" in updates or "assigned_department" in updates
+        ):
+            try:
+                await self._notifications.notify_department_assigned(updated)
+            except Exception as exc:
+                logger.warning("Department assignment notification skipped (%s).", type(exc).__name__)
         return _to_grievance_response(updated)
 
     async def update_grievance_status(
@@ -563,4 +581,24 @@ class GrievanceService:
                     "to_status": target_status,
                 },
             )
+        if self._notifications is not None:
+            try:
+                if target_status == "escalated":
+                    await self._notifications.notify_grievance_escalated(updated)
+                elif target_status == "resolved":
+                    await self._notifications.notify_lifecycle_event(
+                        event_type="RESOLUTION_PROPOSED",
+                        grievance_doc=updated,
+                        title="Resolution Proposed",
+                        message=f"Grievance {grievance_id} has been marked as resolved.",
+                    )
+                elif current_status == "resolved" and target_status == "in_review":
+                    await self._notifications.notify_lifecycle_event(
+                        event_type="GRIEVANCE_REOPENED",
+                        grievance_doc=updated,
+                        title="Grievance Reopened",
+                        message=f"Grievance {grievance_id} has been reopened for review.",
+                    )
+            except Exception as exc:
+                logger.warning("Status transition notification skipped (%s).", type(exc).__name__)
         return _to_grievance_response(updated)

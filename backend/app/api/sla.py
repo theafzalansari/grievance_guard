@@ -21,6 +21,7 @@ from app.schemas.sla import (
 )
 from app.services.audit_service import AuditService
 from app.services.grievance_service import GrievanceNotFoundError
+from app.services.notification_service import NotificationService
 from app.services.sla_service import SlaService
 
 router = APIRouter(prefix="/sla", tags=["sla"])
@@ -36,6 +37,7 @@ def get_sla_service(
         reference_repository=ReferenceRepository(database),
         sla_repository=SlaRepository(database),
         audit_service=AuditService(AuditRepository(database)),
+        notification_service=NotificationService(database=database, settings=settings),
         at_risk_ratio=settings.sla_at_risk_ratio,
         at_risk_hours_threshold=settings.sla_at_risk_hours_threshold,
     )
