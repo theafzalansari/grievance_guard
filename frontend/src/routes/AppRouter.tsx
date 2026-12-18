@@ -20,6 +20,30 @@ import { MainLayout } from '../layouts/MainLayout'
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout'
 import { LandingPage } from '../pages/LandingPage'
 
+const AdminOverviewPage = lazy(() =>
+  import('../pages/admin/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage })),
+)
+const AdminGrievancesPage = lazy(() =>
+  import('../pages/admin/AdminGrievancesPage').then((m) => ({ default: m.AdminGrievancesPage })),
+)
+const AdminDepartmentsPage = lazy(() =>
+  import('../pages/admin/AdminDepartmentsPage').then((m) => ({ default: m.AdminDepartmentsPage })),
+)
+const AdminDepartmentDetailPage = lazy(() =>
+  import('../pages/admin/AdminDepartmentDetailPage').then((m) => ({ default: m.AdminDepartmentDetailPage })),
+)
+const AdminOfficersPage = lazy(() =>
+  import('../pages/admin/AdminOfficersPage').then((m) => ({ default: m.AdminOfficersPage })),
+)
+const AdminOfficerDetailPage = lazy(() =>
+  import('../pages/admin/AdminOfficerDetailPage').then((m) => ({ default: m.AdminOfficerDetailPage })),
+)
+const AdminActivityPage = lazy(() =>
+  import('../pages/admin/AdminActivityPage').then((m) => ({ default: m.AdminActivityPage })),
+)
+const AdminIncidentMapPage = lazy(() =>
+  import('../pages/admin/AdminIncidentMapPage').then((m) => ({ default: m.AdminIncidentMapPage })),
+)
 const PortalSelectionPage = lazy(() =>
   import('../pages/PortalSelectionPage').then((m) => ({ default: m.PortalSelectionPage })),
 )
@@ -437,6 +461,86 @@ export function AppRouter() {
               <ProtectedRoute allowedRoles={['admin']}>
                 <MainLayout>
                   <AdminUsersPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/overview"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminOverviewPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/grievances"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminGrievancesPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/departments"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminDepartmentsPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/departments/:departmentId"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminDepartmentDetailPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/officers"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminOfficersPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/officers/:userId"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminOfficerDetailPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/activity"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminActivityPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/admin/incident-map"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MainLayout>
+                  <AdminIncidentMapPage />
                 </MainLayout>
               </ProtectedRoute>
             }

@@ -57,6 +57,7 @@ export interface Grievance {
   potential_duplicates?: DuplicateCandidate[]
   submitted_by_user_id?: string | null
   assigned_staff_user_id?: string | null
+  assignment_history?: Array<Record<string, unknown>>
   resolution_note?: string | null
   resolution_proposed_by_name?: string | null
   resolution_proposed_at?: string | null

@@ -103,6 +103,7 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         potential_duplicates=doc.get("potential_duplicates", []),
         submitted_by_user_id=doc.get("submitted_by_user_id"),
         assigned_staff_user_id=doc.get("assigned_staff_user_id"),
+        assignment_history=doc.get("assignment_history", []),
         progress_notes=doc.get("progress_notes", []),
         resolution_note=doc.get("resolution_note"),
         resolution_proposed_by_user_id=doc.get("resolution_proposed_by_user_id"),

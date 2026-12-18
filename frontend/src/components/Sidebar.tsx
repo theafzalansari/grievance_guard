@@ -1,6 +1,20 @@
-import { LogOut, PanelLeftClose, PanelLeftOpen, Shield, User, X } from 'lucide-react'
+import {
+  Building2,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ScrollText,
+  Shield,
+  User,
+  Users,
+  X,
+} from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useOptionalAuth } from '../contexts/AuthContext'
+import { useLanguage } from '../contexts/LanguageContext'
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM, type NavItem } from '../routes/navigation'
 
 const ADMIN_ACCOUNTS_ITEM: NavItem = {
@@ -74,7 +88,18 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const auth = useOptionalAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
+
+  const adminNavItems: NavItem[] = [
+    { path: '/app/admin/overview', label: t('adminNav.overview'), description: 'Operational control centre', icon: LayoutDashboard },
+    { path: '/app/admin/grievances', label: t('adminNav.grievances'), description: 'Global grievance monitoring & assignment', icon: FileText },
+    { path: '/app/admin/departments', label: t('adminNav.departments'), description: 'Department performance & workload', icon: Building2 },
+    { path: '/app/admin/officers', label: t('adminNav.officers'), description: 'Officer performance & accountability', icon: Users },
+    { path: '/app/admin/activity', label: t('adminNav.activity'), description: 'Operational audit timeline', icon: ScrollText },
+    { path: '/app/admin/incident-map', label: t('adminNav.incidentMap'), description: 'GIS phase integration', icon: MapPin },
+    { ...ADMIN_ACCOUNTS_ITEM, label: t('adminNav.accounts') },
+  ]
 
   const handleLogout = async () => {
     if (!auth) return
@@ -199,7 +224,7 @@ export function Sidebar({
             </p>
           )}
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {PRIMARY_NAV_ITEMS.map((item) => (
+            {(auth?.user?.role === 'admin' ? adminNavItems : PRIMARY_NAV_ITEMS).map((item) => (
               <li key={item.path}>
                 <SidebarLink
                   item={item}
@@ -208,15 +233,6 @@ export function Sidebar({
                 />
               </li>
             ))}
-            {auth?.user?.role === 'admin' && (
-              <li>
-                <SidebarLink
-                  item={ADMIN_ACCOUNTS_ITEM}
-                  collapsed={isCompact}
-                  onNavigate={onCloseMobile}
-                />
-              </li>
-            )}
           </ul>
         </nav>
 

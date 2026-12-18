@@ -221,6 +221,7 @@ class GrievanceResponse(BaseModel):
     potential_duplicates: list[DuplicateCandidate] = Field(default_factory=list)
     submitted_by_user_id: str | None = None
     assigned_staff_user_id: str | None = None
+    assignment_history: list[dict[str, Any]] = Field(default_factory=list)
     progress_notes: list[dict[str, Any]] = Field(default_factory=list)
     resolution_note: str | None = None
     resolution_proposed_by_user_id: str | None = None
