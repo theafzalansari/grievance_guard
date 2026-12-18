@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.api.auth_deps import require_department_access
+from app.api.grievances import get_grievance_service
 from app.api.sla import get_sla_service
 from app.core.config import Settings, get_settings
 from app.database.audit_repository import AuditRepository
@@ -19,11 +20,17 @@ from app.database.client import get_database
 from app.database.grievance_repository import GrievanceRepository
 from app.models.grievance import ALLOWED_STATUS_TRANSITIONS, GrievanceStatus
 from app.schemas.auth import UserPublicResponse
-from app.schemas.grievance import GrievanceListResponse, GrievanceResponse
+from app.schemas.grievance import GrievanceListResponse, GrievanceResponse, ProposeResolutionRequest
 from app.schemas.sla import SlaGrievanceListResponse, SlaStatus
 from app.services.audit_service import AuditService
 from app.services.auth_service import to_user_public
-from app.services.grievance_service import _to_grievance_response
+from app.services.grievance_service import (
+    ConflictStateError,
+    GrievanceNotFoundError,
+    GrievanceService,
+    InvalidStatusTransitionError,
+    _to_grievance_response,
+)
 from app.services.notification_service import NotificationService
 from app.services.sla_service import SlaService
 
@@ -208,6 +215,32 @@ async def update_department_grievance(
         except Exception:
             pass
     return _to_grievance_response(updated_doc)
+
+
+@router.post("/grievances/{grievance_id}/propose-resolution", response_model=GrievanceResponse)
+async def propose_department_grievance_resolution(
+    grievance_id: str,
+    payload: ProposeResolutionRequest,
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    dept_id = _resolve_department_scope(user, None)
+    repo = GrievanceRepository(database)
+    existing = await repo.get_by_grievance_id(grievance_id)
+    if existing is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
+    if existing.get("department_id") != dept_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only propose resolution for grievances assigned to your department.",
+        )
+    try:
+        return await service.propose_resolution(grievance_id, payload, actor=user)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (InvalidStatusTransitionError, ConflictStateError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.get("/team")

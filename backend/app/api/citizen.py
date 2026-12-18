@@ -10,13 +10,24 @@ from pydantic import BaseModel
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.api.auth_deps import require_roles
+from app.api.grievances import get_grievance_service
 from app.api.sla import get_sla_service
 from app.database.client import get_database
 from app.database.grievance_repository import GrievanceRepository
 from app.models.grievance import GrievanceStatus
 from app.schemas.auth import UserPublicResponse
-from app.schemas.grievance import GrievanceResponse
-from app.services.grievance_service import _to_grievance_response
+from app.schemas.grievance import (
+    CitizenConfirmResolutionRequest,
+    CitizenDisputeResolutionRequest,
+    GrievanceResponse,
+)
+from app.services.grievance_service import (
+    ConflictStateError,
+    GrievanceNotFoundError,
+    GrievanceService,
+    OwnershipError,
+    _to_grievance_response,
+)
 from app.services.sla_service import SlaService
 
 router = APIRouter(prefix="/citizen", tags=["citizen"])
@@ -58,6 +69,17 @@ def _to_citizen_safe_grievance(doc: dict[str, Any]) -> dict[str, Any]:
         "updated_at": resp.updated_at,
         "progress_notes": resp.progress_notes,
         "resolution_note": resp.resolution_note,
+        "resolution_proposed_by_name": resp.resolution_proposed_by_name,
+        "resolution_proposed_at": resp.resolution_proposed_at,
+        "resolution_attachments": [a.model_dump() for a in resp.resolution_attachments],
+        "resolution_history": resp.resolution_history,
+        "citizen_confirmation_status": resp.citizen_confirmation_status,
+        "citizen_confirmed_at": resp.citizen_confirmed_at,
+        "dispute_reason": resp.dispute_reason,
+        "dispute_explanation": resp.dispute_explanation,
+        "disputed_at": resp.disputed_at,
+        "reopened_count": resp.reopened_count,
+        "reopened_at": resp.reopened_at,
     }
 
 
@@ -164,3 +186,45 @@ async def get_citizen_notifications(
         for d in items
     ]
     return {"items": notifications, "total": len(notifications)}
+
+
+@router.post("/grievances/{grievance_id}/confirm-resolution", response_model=GrievanceResponse)
+async def confirm_grievance_resolution(
+    grievance_id: str,
+    payload: CitizenConfirmResolutionRequest | None = None,
+    citizen: UserPublicResponse = Depends(require_citizen),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    try:
+        return await service.citizen_confirm_resolution(
+            grievance_id,
+            payload or CitizenConfirmResolutionRequest(),
+            citizen=citizen,
+        )
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except OwnershipError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ConflictStateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post("/grievances/{grievance_id}/dispute-resolution", response_model=GrievanceResponse)
+async def dispute_grievance_resolution(
+    grievance_id: str,
+    payload: CitizenDisputeResolutionRequest,
+    citizen: UserPublicResponse = Depends(require_citizen),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    try:
+        return await service.citizen_dispute_resolution(
+            grievance_id,
+            payload,
+            citizen=citizen,
+        )
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except OwnershipError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ConflictStateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

@@ -9,6 +9,8 @@ export type GrievanceStatus =
   | 'triaged'
   | 'in_review'
   | 'escalated'
+  | 'pending_citizen_confirmation'
+  | 'reopened'
   | 'resolved'
   | 'closed'
 export type GrievanceUrgency = 'low' | 'medium' | 'high' | 'critical'
@@ -56,6 +58,27 @@ export interface Grievance {
   submitted_by_user_id?: string | null
   assigned_staff_user_id?: string | null
   resolution_note?: string | null
+  resolution_proposed_by_name?: string | null
+  resolution_proposed_at?: string | null
+  resolution_attachments?: GrievanceAttachment[]
+  resolution_history?: Array<{
+    attempt_number: number
+    proposed_by_name?: string | null
+    proposed_by_role?: string | null
+    remarks: string
+    proposed_at: string
+    outcome: 'pending' | 'confirmed' | 'disputed'
+    citizen_feedback?: string | null
+    responded_at?: string | null
+  }>
+  citizen_confirmation_status?: 'pending' | 'confirmed' | 'disputed' | null
+  citizen_confirmed_at?: string | null
+  dispute_reason?: string | null
+  dispute_explanation?: string | null
+  disputed_at?: string | null
+  reopened_count?: number
+  reopened_at?: string | null
+  escalation_reason?: string | null
   submission_date?: string
   created_at: string
   updated_at: string
@@ -142,6 +165,18 @@ export async function updateGrievanceStatus(
   return apiPatch<Grievance, { status: GrievanceStatus }>(
     `/api/v1/grievances/${encodeURIComponent(grievanceId)}/status`,
     { status },
+    signal,
+  )
+}
+
+export async function proposeGrievanceResolution(
+  grievanceId: string,
+  payload: { resolution_remarks: string; attachments?: GrievanceAttachment[] },
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiPost<Grievance, typeof payload>(
+    `/api/v1/grievances/${encodeURIComponent(grievanceId)}/propose-resolution`,
+    payload,
     signal,
   )
 }

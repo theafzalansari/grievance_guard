@@ -1,4 +1,4 @@
-import { apiGet, apiPatch } from './apiClient'
+import { apiGet, apiPatch, apiPost } from './apiClient'
 import type { AuditEvent } from './auditService'
 import type { UserProfile } from './authService'
 import type { Grievance, GrievanceListResponse, GrievanceStatus } from './grievanceService'
@@ -25,6 +25,25 @@ export interface CitizenGrievanceSummary {
     created_at: string
   }>
   resolution_note?: string | null
+  resolution_proposed_by_name?: string | null
+  resolution_proposed_at?: string | null
+  resolution_history?: Array<{
+    attempt_number: number
+    proposed_by_name?: string | null
+    proposed_by_role?: string | null
+    remarks: string
+    proposed_at: string
+    outcome: 'pending' | 'confirmed' | 'disputed'
+    citizen_feedback?: string | null
+    responded_at?: string | null
+  }>
+  citizen_confirmation_status?: 'pending' | 'confirmed' | 'disputed' | null
+  citizen_confirmed_at?: string | null
+  dispute_reason?: string | null
+  dispute_explanation?: string | null
+  disputed_at?: string | null
+  reopened_count?: number
+  reopened_at?: string | null
   sla?: {
     sla_status: string
     sla_days: number | null
@@ -110,6 +129,30 @@ export async function fetchCitizenNotifications(
 
 export async function fetchDepartmentOverview(signal?: AbortSignal): Promise<DepartmentOverviewResponse> {
   return apiGet<DepartmentOverviewResponse>('/api/v1/department/overview', signal)
+}
+
+export async function confirmCitizenResolution(
+  grievanceId: string,
+  feedback?: string,
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiPost<Grievance, { feedback?: string }>(
+    `/api/v1/citizen/grievances/${encodeURIComponent(grievanceId)}/confirm-resolution`,
+    feedback ? { feedback } : {},
+    signal,
+  )
+}
+
+export async function disputeCitizenResolution(
+  grievanceId: string,
+  payload: { dispute_reason: string; additional_explanation?: string },
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiPost<Grievance, typeof payload>(
+    `/api/v1/citizen/grievances/${encodeURIComponent(grievanceId)}/dispute-resolution`,
+    payload,
+    signal,
+  )
 }
 
 export async function fetchDepartmentGrievances(

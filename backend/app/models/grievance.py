@@ -14,6 +14,8 @@ GrievanceStatus = Literal[
     "triaged",
     "in_review",
     "escalated",
+    "pending_citizen_confirmation",
+    "reopened",
     "resolved",
     "closed",
 ]
@@ -59,9 +61,12 @@ class GrievanceAttachment(BaseModel):
 
 ALLOWED_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
     "submitted": frozenset({"triaged", "in_review", "escalated"}),
-    "triaged": frozenset({"in_review", "escalated", "resolved"}),
-    "in_review": frozenset({"escalated", "resolved"}),
-    "escalated": frozenset({"in_review", "resolved"}),
+    "triaged": frozenset({"in_review", "escalated", "pending_citizen_confirmation", "resolved"}),
+    "in_review": frozenset({"escalated", "pending_citizen_confirmation", "resolved"}),
+    "escalated": frozenset({"in_review", "pending_citizen_confirmation", "resolved"}),
+    # Officers cannot bypass citizen verification via PATCH /status
+    "pending_citizen_confirmation": frozenset(),
+    "reopened": frozenset({"in_review", "escalated", "pending_citizen_confirmation"}),
     "resolved": frozenset({"closed", "in_review"}),
     "closed": frozenset(),
 }
@@ -109,3 +114,18 @@ class GrievanceDocument(BaseModel):
     submission_date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    # Phase 14: Citizen-Verified Resolution, Dispute & Reopening
+    resolution_note: str | None = None
+    resolution_proposed_by_user_id: str | None = None
+    resolution_proposed_by_name: str | None = None
+    resolution_proposed_at: datetime | None = None
+    resolution_attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    resolution_history: list[dict[str, object]] = Field(default_factory=list)
+    citizen_confirmation_status: Literal["pending", "confirmed", "disputed"] | None = None
+    citizen_confirmed_at: datetime | None = None
+    dispute_reason: str | None = None
+    dispute_explanation: str | None = None
+    disputed_at: datetime | None = None
+    reopened_count: int = 0
+    reopened_at: datetime | None = None
+    escalation_reason: str | None = None

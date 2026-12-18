@@ -5,8 +5,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.auth_deps import get_optional_current_user, require_officer_route_access
+from app.api.auth_deps import get_optional_current_user, require_officer_route_access, require_roles
 from app.api.clusters import get_cluster_service
+from app.api.sla import get_sla_service
 from app.core.config import Settings, get_settings
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
@@ -26,8 +27,10 @@ from app.schemas.grievance import (
     GrievanceResponse,
     GrievanceStatusUpdateRequest,
     GrievanceUpdateRequest,
+    ProposeResolutionRequest,
 )
 from app.services.grievance_service import (
+    ConflictStateError,
     GrievanceNotFoundError,
     GrievanceService,
     InvalidReferenceError,
@@ -46,12 +49,14 @@ def get_grievance_service(
     audit_service = AuditService(AuditRepository(database))
     cluster_service = get_cluster_service(database=database, settings=settings)
     notification_service = NotificationService(database=database, settings=settings)
+    sla_service = get_sla_service(database=database, settings=settings)
     return GrievanceService(
         repository=GrievanceRepository(database),
         reference_repository=ReferenceRepository(database),
         audit_service=audit_service,
         cluster_service=cluster_service,
         notification_service=notification_service,
+        sla_service=sla_service,
     )
 
 
@@ -206,3 +211,22 @@ async def update_grievance_status(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/{grievance_id}/propose-resolution",
+    response_model=GrievanceResponse,
+    summary="Officer proposes resolution, entering pending_citizen_confirmation",
+)
+async def propose_grievance_resolution(
+    grievance_id: str,
+    payload: ProposeResolutionRequest,
+    officer: UserPublicResponse = Depends(require_roles("officer", "admin")),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    try:
+        return await service.propose_resolution(grievance_id, payload, actor=officer)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (InvalidStatusTransitionError, ConflictStateError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

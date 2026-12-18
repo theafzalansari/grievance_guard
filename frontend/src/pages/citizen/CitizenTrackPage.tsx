@@ -1,20 +1,26 @@
 import { AlertCircle, CheckCircle2, Clock, Search } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Button, Card } from '../../components'
+import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { formatStatusLabel } from '../../i18n/formatters'
 import {
   fetchCitizenGrievanceDetail,
   type CitizenGrievanceSummary,
 } from '../../services/roleWorkspaceService'
 
 export function CitizenTrackPage() {
-  const [trackingId, setTrackingId] = useState('')
+  const [searchParams] = useSearchParams()
+  const { t } = useLanguage()
+  const initialId = searchParams.get('id') || ''
+  const [trackingId, setTrackingId] = useState(initialId)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [record, setRecord] = useState<CitizenGrievanceSummary | null>(null)
 
-  const handleLookup = async (e: FormEvent) => {
-    e.preventDefault()
-    const trimmed = trackingId.trim()
+  const performLookup = useCallback(async (idValue: string) => {
+    const trimmed = idValue.trim()
     if (!trimmed) {
       setError('Please enter your grievance tracking ID.')
       return
@@ -30,6 +36,17 @@ export function CitizenTrackPage() {
     } finally {
       setLoading(false)
     }
+  }, [])
+
+  useEffect(() => {
+    if (initialId.trim()) {
+      void performLookup(initialId)
+    }
+  }, [initialId, performLookup])
+
+  const handleLookup = async (e: FormEvent) => {
+    e.preventDefault()
+    await performLookup(trackingId)
   }
 
   return (
@@ -95,19 +112,26 @@ export function CitizenTrackPage() {
               }}
             >
               <CheckCircle2 size={14} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-              {record.status.replace('_', ' ')}
+              {formatStatusLabel(record.status, t)}
             </span>
           </div>
           <p className="type-body-sm m-0 mb-3" style={{ color: 'var(--color-muted)' }}>
             Department: {record.assigned_department ?? 'Pending assignment'}
           </p>
           {record.sla && (
-            <p className="type-body-xs m-0 inline-flex items-center gap-1.5" style={{ color: 'var(--color-ink)' }}>
+            <p className="type-body-xs m-0 mb-4 inline-flex items-center gap-1.5" style={{ color: 'var(--color-ink)' }}>
               <Clock size={14} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
               SLA: <strong>{record.sla.sla_status}</strong>
               {record.sla.due_date ? ` · Due ${new Date(record.sla.due_date).toLocaleDateString()}` : ''}
             </p>
           )}
+
+          <CitizenResolutionPanel
+            grievance={record}
+            onUpdated={(updated) =>
+              setRecord((prev) => (prev ? { ...prev, ...updated } : prev))
+            }
+          />
         </Card>
       )}
     </div>

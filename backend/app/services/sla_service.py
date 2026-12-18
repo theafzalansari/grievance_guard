@@ -223,6 +223,45 @@ class SlaService:
             except Exception:
                 pass
 
+    async def trigger_dispute_escalation(
+        self,
+        grievance_doc: dict[str, Any],
+        *,
+        reason: str = "citizen_disputed_resolution",
+    ) -> tuple[dict[str, Any], bool]:
+        """Record an idempotent escalation event when a citizen disputes a resolution."""
+        sla_map = await self._load_sla_days_map()
+        detail = self.evaluate_grievance_sla(grievance_doc, sla_days_map=sla_map)
+        now = datetime.now(timezone.utc)
+        escalation_doc = {
+            "escalation_id": f"ESC-{now.year}-{uuid.uuid4().hex[:10].upper()}",
+            "grievance_id": detail.grievance_id,
+            "escalation_level": "CITIZEN_DISPUTED",
+            "sla_status": detail.sla_status,
+            "category_id": detail.category_id,
+            "department_id": detail.department_id,
+            "assigned_department": detail.assigned_department,
+            "due_date": detail.due_date,
+            "overdue_hours": detail.overdue_hours,
+            "reason": reason,
+            "created_at": now,
+        }
+        persisted, created = await self._sla_repo.record_escalation_if_absent(escalation_doc)
+        if created and self._audit is not None:
+            await self._audit.record_event(
+                event_type="SLA_ESCALATION_TRIGGERED",
+                actor_type="system",
+                entity_type="grievance",
+                entity_id=detail.grievance_id,
+                metadata={
+                    "escalation_id": persisted["escalation_id"],
+                    "escalation_level": "CITIZEN_DISPUTED",
+                    "reason": reason,
+                    "department_id": detail.department_id,
+                },
+            )
+        return persisted, created
+
     async def _evaluate_all(
         self,
         *,

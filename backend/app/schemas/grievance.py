@@ -136,6 +136,56 @@ class GrievanceStatusUpdateRequest(BaseModel):
     status: GrievanceStatus
 
 
+class ProposeResolutionRequest(BaseModel):
+    """Officer/department resolution proposal entering pending citizen confirmation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    resolution_remarks: str = Field(..., min_length=5, max_length=2000)
+    attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+
+    @field_validator("resolution_remarks")
+    @classmethod
+    def clean_remarks(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 5:
+            raise ValueError("Resolution remarks must be at least 5 characters.")
+        return cleaned
+
+
+class CitizenConfirmResolutionRequest(BaseModel):
+    """Citizen confirmation of an officer's proposed resolution."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    feedback: str | None = Field(default=None, max_length=1000)
+
+
+class CitizenDisputeResolutionRequest(BaseModel):
+    """Citizen dispute of a proposed resolution, reopening & escalating the grievance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dispute_reason: str = Field(..., min_length=5, max_length=500)
+    additional_explanation: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("dispute_reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 5:
+            raise ValueError("Dispute reason must be at least 5 characters.")
+        return cleaned
+
+    @field_validator("additional_explanation")
+    @classmethod
+    def clean_explanation(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
 class GrievanceResponse(BaseModel):
     """Public/operational grievance response without personal citizen identifiers."""
 
@@ -171,6 +221,19 @@ class GrievanceResponse(BaseModel):
     assigned_staff_user_id: str | None = None
     progress_notes: list[dict[str, Any]] = Field(default_factory=list)
     resolution_note: str | None = None
+    resolution_proposed_by_user_id: str | None = None
+    resolution_proposed_by_name: str | None = None
+    resolution_proposed_at: datetime | None = None
+    resolution_attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    resolution_history: list[dict[str, Any]] = Field(default_factory=list)
+    citizen_confirmation_status: str | None = None
+    citizen_confirmed_at: datetime | None = None
+    dispute_reason: str | None = None
+    dispute_explanation: str | None = None
+    disputed_at: datetime | None = None
+    reopened_count: int = 0
+    reopened_at: datetime | None = None
+    escalation_reason: str | None = None
 
 
 class GrievanceListResponse(BaseModel):

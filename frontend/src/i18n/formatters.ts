@@ -38,8 +38,12 @@ export function formatLocaleNumber(value: number, language: UiLanguage): string 
 
 const STATUS_KEYS: Record<string, TranslationKey> = {
   submitted: 'status.submitted',
+  triaged: 'status.triaged',
+  in_review: 'status.in_review',
   under_review: 'status.under_review',
   in_progress: 'status.in_progress',
+  pending_citizen_confirmation: 'status.pending_citizen_confirmation',
+  reopened: 'status.reopened',
   resolved: 'status.resolved',
   closed: 'status.closed',
   escalated: 'status.escalated',

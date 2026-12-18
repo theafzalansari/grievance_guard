@@ -359,7 +359,6 @@ class NotificationService:
         dept_id = grievance_doc.get("department_id")
         dept_name = str(grievance_doc.get("assigned_department") or "Responsible Department")
 
-        # 1. Citizen: in-app + 1 EmailJS email
         citizen_id = grievance_doc.get("submitted_by_user_id")
         if citizen_id:
             citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
@@ -391,7 +390,6 @@ class NotificationService:
                         additional_message="Escalated for senior officer oversight.",
                     )
 
-        # 2. Relevant officers: in-app ONLY
         assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
         if assigned_officer_id:
             off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
@@ -412,7 +410,6 @@ class NotificationService:
                 expect_email=False,
             )
 
-        # 3. Relevant department staff: in-app ONLY
         if dept_id:
             dept_users = await self._list_active_staff(
                 role="department_user", department_id=str(dept_id)
@@ -430,7 +427,7 @@ class NotificationService:
                     expect_email=False,
                 )
 
-    # --- Event D: SLA Risk / Breach (In-App Officers & Dept Staff ONLY, NO Citizen Email) ---
+    # --- Event D: SLA Risk / Breach (In-App Officers & Dept Staff ONLY) ---
     async def notify_sla_risk(
         self,
         *,
@@ -480,6 +477,566 @@ class NotificationService:
                     expect_email=False,
                 )
 
+    # --- Phase 14: Citizen-Verified Resolution, Confirmation & Dispute (In-App Only) ---
+    async def notify_resolution_awaiting_confirmation(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+        if not citizen_id:
+            return
+        citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+        if citizen is None or citizen.get("role") != "citizen":
+            return
+        await self._create_in_app_notification(
+            recipient_user_id=citizen["user_id"],
+            recipient_role="citizen",
+            grievance_id=gid,
+            event_type="RESOLUTION_AWAITING_CONFIRMATION",
+            title="Resolution Awaiting Your Confirmation",
+            message=(
+                f"An officer has proposed a resolution for grievance {gid}. "
+                "Please confirm if resolved or dispute to reopen."
+            ),
+            idempotency_key=f"RESOLUTION_AWAITING_CONFIRMATION:{gid}:v{attempt_number}:{citizen['user_id']}",
+            metadata={"attempt_number": attempt_number},
+            expect_email=False,
+        )
+
+    async def notify_resolution_confirmed(self, grievance_doc: dict[str, Any]) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="RESOLUTION_CONFIRMED",
+                title="Citizen Confirmed Resolution",
+                message=f"Citizen confirmed the resolution for grievance {gid}. Case is now closed.",
+                idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{officer['user_id']}",
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="RESOLUTION_CONFIRMED",
+                    title="Citizen Confirmed Resolution",
+                    message=f"Citizen confirmed the resolution for grievance {gid}.",
+                    idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{staff['user_id']}",
+                    expect_email=False,
+                )
+
+    async def notify_resolution_disputed(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        dept_name = str(grievance_doc.get("assigned_department") or "Responsible Department")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+
+        if citizen_id:
+            citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+            if citizen is not None and citizen.get("role") == "citizen":
+                await self._create_in_app_notification(
+                    recipient_user_id=citizen["user_id"],
+                    recipient_role="citizen",
+                    grievance_id=gid,
+                    event_type="DISPUTE_REGISTERED",
+                    title="Dispute Registered & Grievance Reopened",
+                    message=(
+                        f"Your dispute for grievance {gid} has been registered. "
+                        "The grievance has been reopened and escalated for review."
+                    ),
+                    idempotency_key=f"DISPUTE_REGISTERED:{gid}:v{attempt_number}:{citizen['user_id']}",
+                    metadata={"attempt_number": attempt_number},
+                    expect_email=False,
+                )
+
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="GRIEVANCE_REOPENED",
+                title="Citizen Disputed Resolution — Reopened & Escalated",
+                message=f"Citizen disputed resolution for {gid} ({dept_name}). Reopened and escalated.",
+                idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{officer['user_id']}",
+                metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="GRIEVANCE_REOPENED",
+                    title="Citizen Disputed Resolution — Reopened & Escalated",
+                    message=f"Citizen disputed resolution for {gid}. Reopened and escalated.",
+                    idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{staff['user_id']}",
+                    metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                    expect_email=False,
+                )
+
+        # 3. Assigned officer when applicable: in-app ONLY (never email)
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            officer = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            if officer is not None and officer.get("role") == "officer" and officer.get("is_active", True):
+                await self._create_in_app_notification(
+                    recipient_user_id=officer["user_id"],
+                    recipient_role="officer",
+                    grievance_id=gid,
+                    event_type="NEW_GRIEVANCE_ASSIGNED",
+                    title="Grievance Assigned to You",
+                    message=f"Grievance {gid} ({dept_name}) has been assigned for your review.",
+                    idempotency_key=f"NEW_GRIEVANCE_ASSIGNED:{gid}:{officer['user_id']}",
+                    metadata={"department_id": dept_id, "department_name": dept_name},
+                    expect_email=False,
+                )
+
+    # --- Phase 14: Citizen-Verified Resolution, Confirmation & Dispute (In-App Only) ---
+    async def notify_resolution_awaiting_confirmation(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+        if not citizen_id:
+            return
+        citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+        if citizen is None or citizen.get("role") != "citizen":
+            return
+        await self._create_in_app_notification(
+            recipient_user_id=citizen["user_id"],
+            recipient_role="citizen",
+            grievance_id=gid,
+            event_type="RESOLUTION_AWAITING_CONFIRMATION",
+            title="Resolution Awaiting Your Confirmation",
+            message=(
+                f"An officer has proposed a resolution for grievance {gid}. "
+                "Please confirm if resolved or dispute to reopen."
+            ),
+            idempotency_key=f"RESOLUTION_AWAITING_CONFIRMATION:{gid}:v{attempt_number}:{citizen['user_id']}",
+            metadata={"attempt_number": attempt_number},
+            expect_email=False,
+        )
+
+    async def notify_resolution_confirmed(self, grievance_doc: dict[str, Any]) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="RESOLUTION_CONFIRMED",
+                title="Citizen Confirmed Resolution",
+                message=f"Citizen confirmed the resolution for grievance {gid}. Case is now closed.",
+                idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{officer['user_id']}",
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="RESOLUTION_CONFIRMED",
+                    title="Citizen Confirmed Resolution",
+                    message=f"Citizen confirmed the resolution for grievance {gid}.",
+                    idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{staff['user_id']}",
+                    expect_email=False,
+                )
+
+    async def notify_resolution_disputed(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        dept_name = str(grievance_doc.get("assigned_department") or "Responsible Department")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+
+        if citizen_id:
+            citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+            if citizen is not None and citizen.get("role") == "citizen":
+                await self._create_in_app_notification(
+                    recipient_user_id=citizen["user_id"],
+                    recipient_role="citizen",
+                    grievance_id=gid,
+                    event_type="DISPUTE_REGISTERED",
+                    title="Dispute Registered & Grievance Reopened",
+                    message=(
+                        f"Your dispute for grievance {gid} has been registered. "
+                        "The grievance has been reopened and escalated for review."
+                    ),
+                    idempotency_key=f"DISPUTE_REGISTERED:{gid}:v{attempt_number}:{citizen['user_id']}",
+                    metadata={"attempt_number": attempt_number},
+                    expect_email=False,
+                )
+
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="GRIEVANCE_REOPENED",
+                title="Citizen Disputed Resolution — Reopened & Escalated",
+                message=f"Citizen disputed resolution for {gid} ({dept_name}). Reopened and escalated.",
+                idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{officer['user_id']}",
+                metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="GRIEVANCE_REOPENED",
+                    title="Citizen Disputed Resolution — Reopened & Escalated",
+                    message=f"Citizen disputed resolution for {gid}. Reopened and escalated.",
+                    idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{staff['user_id']}",
+                    metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                    expect_email=False,
+                )
+
+        # 3. Relevant department staff: in-app ONLY
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="GRIEVANCE_ESCALATED",
+                    title="Department Grievance Escalated",
+                    message=f"Grievance {gid} in {dept_name} has been escalated.",
+                    idempotency_key=f"GRIEVANCE_ESCALATED:{gid}:{staff['user_id']}",
+                    metadata={"department_id": dept_id, "department_name": dept_name},
+                    expect_email=False,
+                )
+
+    # --- Phase 14: Citizen-Verified Resolution, Confirmation & Dispute (In-App Only) ---
+    async def notify_resolution_awaiting_confirmation(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+        if not citizen_id:
+            return
+        citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+        if citizen is None or citizen.get("role") != "citizen":
+            return
+        await self._create_in_app_notification(
+            recipient_user_id=citizen["user_id"],
+            recipient_role="citizen",
+            grievance_id=gid,
+            event_type="RESOLUTION_AWAITING_CONFIRMATION",
+            title="Resolution Awaiting Your Confirmation",
+            message=(
+                f"An officer has proposed a resolution for grievance {gid}. "
+                "Please confirm if resolved or dispute to reopen."
+            ),
+            idempotency_key=f"RESOLUTION_AWAITING_CONFIRMATION:{gid}:v{attempt_number}:{citizen['user_id']}",
+            metadata={"attempt_number": attempt_number},
+            expect_email=False,
+        )
+
+    async def notify_resolution_confirmed(self, grievance_doc: dict[str, Any]) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="RESOLUTION_CONFIRMED",
+                title="Citizen Confirmed Resolution",
+                message=f"Citizen confirmed the resolution for grievance {gid}. Case is now closed.",
+                idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{officer['user_id']}",
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="RESOLUTION_CONFIRMED",
+                    title="Citizen Confirmed Resolution",
+                    message=f"Citizen confirmed the resolution for grievance {gid}.",
+                    idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{staff['user_id']}",
+                    expect_email=False,
+                )
+
+    async def notify_resolution_disputed(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        dept_name = str(grievance_doc.get("assigned_department") or "Responsible Department")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+
+        if citizen_id:
+            citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+            if citizen is not None and citizen.get("role") == "citizen":
+                await self._create_in_app_notification(
+                    recipient_user_id=citizen["user_id"],
+                    recipient_role="citizen",
+                    grievance_id=gid,
+                    event_type="DISPUTE_REGISTERED",
+                    title="Dispute Registered & Grievance Reopened",
+                    message=(
+                        f"Your dispute for grievance {gid} has been registered. "
+                        "The grievance has been reopened and escalated for review."
+                    ),
+                    idempotency_key=f"DISPUTE_REGISTERED:{gid}:v{attempt_number}:{citizen['user_id']}",
+                    metadata={"attempt_number": attempt_number},
+                    expect_email=False,
+                )
+
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="GRIEVANCE_REOPENED",
+                title="Citizen Disputed Resolution — Reopened & Escalated",
+                message=f"Citizen disputed resolution for {gid} ({dept_name}). Reopened and escalated.",
+                idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{officer['user_id']}",
+                metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="GRIEVANCE_REOPENED",
+                    title="Citizen Disputed Resolution — Reopened & Escalated",
+                    message=f"Citizen disputed resolution for {gid}. Reopened and escalated.",
+                    idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{staff['user_id']}",
+                    metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                    expect_email=False,
+                )
+
+        if department_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(department_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=grievance_id,
+                    event_type=event_type,
+                    title=title,
+                    message=message,
+                    idempotency_key=f"{event_type}:{grievance_id}:{staff['user_id']}",
+                    metadata={"department_id": department_id, "overdue_hours": overdue_hours},
+                    expect_email=False,
+                )
+
+    # --- Phase 14: Citizen-Verified Resolution, Confirmation & Dispute (In-App Only) ---
+    async def notify_resolution_awaiting_confirmation(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+        if not citizen_id:
+            return
+        citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+        if citizen is None or citizen.get("role") != "citizen":
+            return
+        await self._create_in_app_notification(
+            recipient_user_id=citizen["user_id"],
+            recipient_role="citizen",
+            grievance_id=gid,
+            event_type="RESOLUTION_AWAITING_CONFIRMATION",
+            title="Resolution Awaiting Your Confirmation",
+            message=(
+                f"An officer has proposed a resolution for grievance {gid}. "
+                "Please confirm if resolved or dispute to reopen."
+            ),
+            idempotency_key=f"RESOLUTION_AWAITING_CONFIRMATION:{gid}:v{attempt_number}:{citizen['user_id']}",
+            metadata={"attempt_number": attempt_number},
+            expect_email=False,
+        )
+
+    async def notify_resolution_confirmed(self, grievance_doc: dict[str, Any]) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="RESOLUTION_CONFIRMED",
+                title="Citizen Confirmed Resolution",
+                message=f"Citizen confirmed the resolution for grievance {gid}. Case is now closed.",
+                idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{officer['user_id']}",
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="RESOLUTION_CONFIRMED",
+                    title="Citizen Confirmed Resolution",
+                    message=f"Citizen confirmed the resolution for grievance {gid}.",
+                    idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{staff['user_id']}",
+                    expect_email=False,
+                )
+
+    async def notify_resolution_disputed(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        dept_name = str(grievance_doc.get("assigned_department") or "Responsible Department")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+
+        if citizen_id:
+            citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+            if citizen is not None and citizen.get("role") == "citizen":
+                await self._create_in_app_notification(
+                    recipient_user_id=citizen["user_id"],
+                    recipient_role="citizen",
+                    grievance_id=gid,
+                    event_type="DISPUTE_REGISTERED",
+                    title="Dispute Registered & Grievance Reopened",
+                    message=(
+                        f"Your dispute for grievance {gid} has been registered. "
+                        "The grievance has been reopened and escalated for review."
+                    ),
+                    idempotency_key=f"DISPUTE_REGISTERED:{gid}:v{attempt_number}:{citizen['user_id']}",
+                    metadata={"attempt_number": attempt_number},
+                    expect_email=False,
+                )
+
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="GRIEVANCE_REOPENED",
+                title="Citizen Disputed Resolution — Reopened & Escalated",
+                message=f"Citizen disputed resolution for {gid} ({dept_name}). Reopened and escalated.",
+                idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{officer['user_id']}",
+                metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="GRIEVANCE_REOPENED",
+                    title="Citizen Disputed Resolution — Reopened & Escalated",
+                    message=f"Citizen disputed resolution for {gid}. Reopened and escalated.",
+                    idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{staff['user_id']}",
+                    metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                    expect_email=False,
+                )
+
     # --- Additional Lifecycle Events (In-App Only) ---
     async def notify_lifecycle_event(
         self,
@@ -502,6 +1059,260 @@ class NotificationService:
                     title=title,
                     message=message,
                     idempotency_key=f"{event_type}:{gid}:{citizen['user_id']}",
+                    expect_email=False,
+                )
+
+    # --- Phase 14: Citizen-Verified Resolution, Confirmation & Dispute (In-App Only) ---
+    async def notify_resolution_awaiting_confirmation(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+        if not citizen_id:
+            return
+        citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+        if citizen is None or citizen.get("role") != "citizen":
+            return
+        await self._create_in_app_notification(
+            recipient_user_id=citizen["user_id"],
+            recipient_role="citizen",
+            grievance_id=gid,
+            event_type="RESOLUTION_AWAITING_CONFIRMATION",
+            title="Resolution Awaiting Your Confirmation",
+            message=(
+                f"An officer has proposed a resolution for grievance {gid}. "
+                "Please confirm if resolved or dispute to reopen."
+            ),
+            idempotency_key=f"RESOLUTION_AWAITING_CONFIRMATION:{gid}:v{attempt_number}:{citizen['user_id']}",
+            metadata={"attempt_number": attempt_number},
+            expect_email=False,
+        )
+
+    async def notify_resolution_confirmed(self, grievance_doc: dict[str, Any]) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="RESOLUTION_CONFIRMED",
+                title="Citizen Confirmed Resolution",
+                message=f"Citizen confirmed the resolution for grievance {gid}. Case is now closed.",
+                idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{officer['user_id']}",
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="RESOLUTION_CONFIRMED",
+                    title="Citizen Confirmed Resolution",
+                    message=f"Citizen confirmed the resolution for grievance {gid}.",
+                    idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{staff['user_id']}",
+                    expect_email=False,
+                )
+
+    async def notify_resolution_disputed(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        dept_name = str(grievance_doc.get("assigned_department") or "Responsible Department")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+
+        if citizen_id:
+            citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+            if citizen is not None and citizen.get("role") == "citizen":
+                await self._create_in_app_notification(
+                    recipient_user_id=citizen["user_id"],
+                    recipient_role="citizen",
+                    grievance_id=gid,
+                    event_type="DISPUTE_REGISTERED",
+                    title="Dispute Registered & Grievance Reopened",
+                    message=(
+                        f"Your dispute for grievance {gid} has been registered. "
+                        "The grievance has been reopened and escalated for review."
+                    ),
+                    idempotency_key=f"DISPUTE_REGISTERED:{gid}:v{attempt_number}:{citizen['user_id']}",
+                    metadata={"attempt_number": attempt_number},
+                    expect_email=False,
+                )
+
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="GRIEVANCE_REOPENED",
+                title="Citizen Disputed Resolution — Reopened & Escalated",
+                message=f"Citizen disputed resolution for {gid} ({dept_name}). Reopened and escalated.",
+                idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{officer['user_id']}",
+                metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="GRIEVANCE_REOPENED",
+                    title="Citizen Disputed Resolution — Reopened & Escalated",
+                    message=f"Citizen disputed resolution for {gid}. Reopened and escalated.",
+                    idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{staff['user_id']}",
+                    metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                    expect_email=False,
+                )
+
+    # --- Phase 14: Citizen-Verified Resolution, Confirmation & Dispute (In-App Only) ---
+    async def notify_resolution_awaiting_confirmation(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+        if not citizen_id:
+            return
+        citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+        if citizen is None or citizen.get("role") != "citizen":
+            return
+        await self._create_in_app_notification(
+            recipient_user_id=citizen["user_id"],
+            recipient_role="citizen",
+            grievance_id=gid,
+            event_type="RESOLUTION_AWAITING_CONFIRMATION",
+            title="Resolution Awaiting Your Confirmation",
+            message=(
+                f"An officer has proposed a resolution for grievance {gid}. "
+                "Please confirm if resolved or dispute to reopen."
+            ),
+            idempotency_key=f"RESOLUTION_AWAITING_CONFIRMATION:{gid}:v{attempt_number}:{citizen['user_id']}",
+            metadata={"attempt_number": attempt_number},
+            expect_email=False,
+        )
+
+    async def notify_resolution_confirmed(self, grievance_doc: dict[str, Any]) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="RESOLUTION_CONFIRMED",
+                title="Citizen Confirmed Resolution",
+                message=f"Citizen confirmed the resolution for grievance {gid}. Case is now closed.",
+                idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{officer['user_id']}",
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="RESOLUTION_CONFIRMED",
+                    title="Citizen Confirmed Resolution",
+                    message=f"Citizen confirmed the resolution for grievance {gid}.",
+                    idempotency_key=f"RESOLUTION_CONFIRMED:{gid}:{staff['user_id']}",
+                    expect_email=False,
+                )
+
+    async def notify_resolution_disputed(
+        self, grievance_doc: dict[str, Any], *, attempt_number: int = 1
+    ) -> None:
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_id = grievance_doc.get("department_id")
+        dept_name = str(grievance_doc.get("assigned_department") or "Responsible Department")
+        citizen_id = grievance_doc.get("submitted_by_user_id")
+
+        if citizen_id:
+            citizen = await self._auth_repo.get_user_by_id(str(citizen_id))
+            if citizen is not None and citizen.get("role") == "citizen":
+                await self._create_in_app_notification(
+                    recipient_user_id=citizen["user_id"],
+                    recipient_role="citizen",
+                    grievance_id=gid,
+                    event_type="DISPUTE_REGISTERED",
+                    title="Dispute Registered & Grievance Reopened",
+                    message=(
+                        f"Your dispute for grievance {gid} has been registered. "
+                        "The grievance has been reopened and escalated for review."
+                    ),
+                    idempotency_key=f"DISPUTE_REGISTERED:{gid}:v{attempt_number}:{citizen['user_id']}",
+                    metadata={"attempt_number": attempt_number},
+                    expect_email=False,
+                )
+
+        assigned_officer_id = grievance_doc.get("assigned_staff_user_id")
+        if assigned_officer_id:
+            off = await self._auth_repo.get_user_by_id(str(assigned_officer_id))
+            officers = [off] if off and off.get("role") == "officer" and off.get("is_active", True) else []
+        else:
+            officers = await self._list_active_staff(role="officer")
+
+        for officer in officers:
+            await self._create_in_app_notification(
+                recipient_user_id=officer["user_id"],
+                recipient_role="officer",
+                grievance_id=gid,
+                event_type="GRIEVANCE_REOPENED",
+                title="Citizen Disputed Resolution — Reopened & Escalated",
+                message=f"Citizen disputed resolution for {gid} ({dept_name}). Reopened and escalated.",
+                idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{officer['user_id']}",
+                metadata={"attempt_number": attempt_number, "department_id": dept_id},
+                expect_email=False,
+            )
+
+        if dept_id:
+            dept_users = await self._list_active_staff(
+                role="department_user", department_id=str(dept_id)
+            )
+            for staff in dept_users:
+                await self._create_in_app_notification(
+                    recipient_user_id=staff["user_id"],
+                    recipient_role="department_user",
+                    grievance_id=gid,
+                    event_type="GRIEVANCE_REOPENED",
+                    title="Citizen Disputed Resolution — Reopened & Escalated",
+                    message=f"Citizen disputed resolution for {gid}. Reopened and escalated.",
+                    idempotency_key=f"GRIEVANCE_REOPENED:{gid}:v{attempt_number}:{staff['user_id']}",
+                    metadata={"attempt_number": attempt_number, "department_id": dept_id},
                     expect_email=False,
                 )
 

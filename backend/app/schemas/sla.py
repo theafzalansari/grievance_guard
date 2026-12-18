@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 SlaStatus = Literal["ON_TRACK", "AT_RISK", "BREACHED", "RESOLVED"]
-SlaEscalationLevel = Literal["AT_RISK", "BREACHED"]
+SlaEscalationLevel = Literal["AT_RISK", "BREACHED", "CITIZEN_DISPUTED"]
 
 
 class SlaGrievanceDetail(BaseModel):

@@ -14,6 +14,8 @@ const ALLOWED_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> =
   triaged: ['in_review', 'escalated', 'resolved'],
   in_review: ['escalated', 'resolved'],
   escalated: ['in_review', 'resolved'],
+  pending_citizen_confirmation: [],
+  reopened: ['in_review', 'escalated'],
   resolved: ['closed', 'in_review'],
   closed: [],
 }

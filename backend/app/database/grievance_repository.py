@@ -62,6 +62,20 @@ class GrievanceRepository:
             return_document=ReturnDocument.AFTER,
         )
 
+    async def update_fields_conditional(
+        self,
+        grievance_id: str,
+        *,
+        expected_statuses: tuple[str, ...],
+        updates: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Atomically update a grievance only if its current status matches expected_statuses."""
+        return await self._collection.find_one_and_update(
+            {"grievance_id": grievance_id, "status": {"$in": list(expected_statuses)}},
+            {"$set": updates},
+            return_document=ReturnDocument.AFTER,
+        )
+
     async def list_grievances(
         self,
         *,
@@ -121,7 +135,14 @@ class GrievanceRepository:
     async def get_status_counts(self) -> dict[str, int]:
         """Count operational grievances grouped by lifecycle bucket using indexed queries."""
         total = await self._collection.count_documents({})
-        pending_statuses = ("submitted", "triaged", "in_review", "escalated")
+        pending_statuses = (
+            "submitted",
+            "triaged",
+            "in_review",
+            "escalated",
+            "pending_citizen_confirmation",
+            "reopened",
+        )
         resolved_statuses = ("resolved", "closed")
 
         pending_review = 0
@@ -145,7 +166,14 @@ class GrievanceRepository:
 
     async def list_open_for_sla_check(self, limit: int = 500) -> list[dict[str, Any]]:
         """Return open grievances (projected) for basic category-SLA elapsed calculation."""
-        pending_statuses = ("submitted", "triaged", "in_review", "escalated")
+        pending_statuses = (
+            "submitted",
+            "triaged",
+            "in_review",
+            "escalated",
+            "pending_citizen_confirmation",
+            "reopened",
+        )
         open_docs: list[dict[str, Any]] = []
         for st in pending_statuses:
             cursor = self._collection.find({"status": st}).limit(limit)

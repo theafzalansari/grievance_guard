@@ -15,19 +15,24 @@ from app.policies.analysis_token import (
     InvalidAnalysisTokenError,
     verify_analysis_token,
 )
+from app.schemas.auth import UserPublicResponse
 from app.schemas.grievance import (
+    CitizenConfirmResolutionRequest,
+    CitizenDisputeResolutionRequest,
     GrievanceCreateRequest,
     GrievanceListResponse,
     GrievanceResponse,
     GrievanceStatusUpdateRequest,
     GrievanceUpdateRequest,
     LocationSchema,
+    ProposeResolutionRequest,
 )
 
 if TYPE_CHECKING:
     from app.services.audit_service import AuditService
     from app.services.cluster_service import ClusterService
     from app.services.notification_service import NotificationService
+    from app.services.sla_service import SlaService
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +47,14 @@ class InvalidReferenceError(ValueError):
 
 class InvalidStatusTransitionError(ValueError):
     """Raised when a requested status transition is not permitted."""
+
+
+class ConflictStateError(ValueError):
+    """Raised on stale, duplicate, or concurrent conflicting state transitions."""
+
+
+class OwnershipError(PermissionError):
+    """Raised when an authenticated user is not the owner of the grievance."""
 
 
 def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
@@ -88,6 +101,19 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         assigned_staff_user_id=doc.get("assigned_staff_user_id"),
         progress_notes=doc.get("progress_notes", []),
         resolution_note=doc.get("resolution_note"),
+        resolution_proposed_by_user_id=doc.get("resolution_proposed_by_user_id"),
+        resolution_proposed_by_name=doc.get("resolution_proposed_by_name"),
+        resolution_proposed_at=doc.get("resolution_proposed_at"),
+        resolution_attachments=doc.get("resolution_attachments", []),
+        resolution_history=doc.get("resolution_history", []),
+        citizen_confirmation_status=doc.get("citizen_confirmation_status"),
+        citizen_confirmed_at=doc.get("citizen_confirmed_at"),
+        dispute_reason=doc.get("dispute_reason"),
+        dispute_explanation=doc.get("dispute_explanation"),
+        disputed_at=doc.get("disputed_at"),
+        reopened_count=int(doc.get("reopened_count", 0)),
+        reopened_at=doc.get("reopened_at"),
+        escalation_reason=doc.get("escalation_reason"),
     )
 
 
@@ -101,12 +127,14 @@ class GrievanceService:
         audit_service: AuditService | None = None,
         cluster_service: ClusterService | None = None,
         notification_service: NotificationService | None = None,
+        sla_service: SlaService | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
         self._audit = audit_service
         self._cluster = cluster_service
         self._notifications = notification_service
+        self._sla = sla_service
 
     async def _resolve_category_reference(
         self,
@@ -601,4 +629,247 @@ class GrievanceService:
                     )
             except Exception as exc:
                 logger.warning("Status transition notification skipped (%s).", type(exc).__name__)
+        return _to_grievance_response(updated)
+
+    async def propose_resolution(
+        self,
+        grievance_id: str,
+        payload: ProposeResolutionRequest,
+        *,
+        actor: UserPublicResponse,
+    ) -> GrievanceResponse:
+        """Officer/department proposes a resolution and moves grievance to pending_citizen_confirmation."""
+        existing = await self._repository.get_by_grievance_id(grievance_id)
+        if existing is None:
+            raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+
+        current_status = existing["status"]
+        allowed_from = ("triaged", "in_review", "escalated", "reopened")
+        if current_status not in allowed_from:
+            raise InvalidStatusTransitionError(
+                f"Cannot propose resolution when grievance '{grievance_id}' is in status '{current_status}'."
+            )
+
+        now = datetime.now(timezone.utc)
+        history = list(existing.get("resolution_history") or [])
+        attempt_number = len(history) + 1
+        attachments_dump = [att.model_dump() for att in payload.attachments]
+        history.append(
+            {
+                "attempt_number": attempt_number,
+                "proposed_by_user_id": actor.user_id,
+                "proposed_by_name": actor.full_name,
+                "proposed_by_role": actor.role,
+                "remarks": payload.resolution_remarks,
+                "attachments": attachments_dump,
+                "proposed_at": now.isoformat(),
+                "outcome": "pending",
+                "citizen_feedback": None,
+                "responded_at": None,
+            }
+        )
+
+        updated = await self._repository.update_fields_conditional(
+            grievance_id,
+            expected_statuses=allowed_from,
+            updates={
+                "status": "pending_citizen_confirmation",
+                "resolution_note": payload.resolution_remarks,
+                "resolution_proposed_by_user_id": actor.user_id,
+                "resolution_proposed_by_name": actor.full_name,
+                "resolution_proposed_at": now,
+                "resolution_attachments": attachments_dump,
+                "resolution_history": history,
+                "citizen_confirmation_status": "pending",
+                "updated_at": now,
+            },
+        )
+        if updated is None:
+            raise ConflictStateError(
+                f"Grievance '{grievance_id}' could not transition to pending citizen confirmation."
+            )
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="RESOLUTION_PROPOSED",
+                actor_type="officer",
+                actor_id=actor.user_id,
+                entity_type="grievance",
+                entity_id=grievance_id,
+                metadata={
+                    "actor_role": actor.role,
+                    "previous_status": current_status,
+                    "new_status": "pending_citizen_confirmation",
+                    "attempt_number": attempt_number,
+                    "remarks_length": len(payload.resolution_remarks),
+                },
+            )
+
+        if self._notifications is not None:
+            try:
+                await self._notifications.notify_resolution_awaiting_confirmation(
+                    updated, attempt_number=attempt_number
+                )
+            except Exception as exc:
+                logger.warning("Resolution proposal notification skipped (%s).", type(exc).__name__)
+
+        return _to_grievance_response(updated)
+
+    async def citizen_confirm_resolution(
+        self,
+        grievance_id: str,
+        payload: CitizenConfirmResolutionRequest,
+        *,
+        citizen: UserPublicResponse,
+    ) -> GrievanceResponse:
+        """Citizen owner confirms resolution, transitioning atomically to final 'closed' status."""
+        existing = await self._repository.get_by_grievance_id(grievance_id)
+        if existing is None:
+            raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+        if existing.get("submitted_by_user_id") != citizen.user_id:
+            raise OwnershipError("Only the citizen who submitted this grievance can confirm resolution.")
+
+        if existing.get("status") != "pending_citizen_confirmation":
+            raise ConflictStateError(
+                f"Grievance '{grievance_id}' is not awaiting citizen confirmation."
+            )
+
+        now = datetime.now(timezone.utc)
+        history = list(existing.get("resolution_history") or [])
+        if history:
+            latest = dict(history[-1])
+            latest["outcome"] = "confirmed"
+            latest["citizen_feedback"] = payload.feedback
+            latest["responded_at"] = now.isoformat()
+            history[-1] = latest
+
+        updated = await self._repository.update_fields_conditional(
+            grievance_id,
+            expected_statuses=("pending_citizen_confirmation",),
+            updates={
+                "status": "closed",
+                "citizen_confirmation_status": "confirmed",
+                "citizen_confirmed_at": now,
+                "resolution_history": history,
+                "updated_at": now,
+            },
+        )
+        if updated is None:
+            raise ConflictStateError(
+                f"Grievance '{grievance_id}' was already confirmed or updated."
+            )
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="CITIZEN_CONFIRMED_RESOLUTION",
+                actor_type="citizen",
+                actor_id=citizen.user_id,
+                entity_type="grievance",
+                entity_id=grievance_id,
+                metadata={
+                    "actor_role": "citizen",
+                    "previous_status": "pending_citizen_confirmation",
+                    "new_status": "closed",
+                },
+            )
+
+        if self._notifications is not None:
+            try:
+                await self._notifications.notify_resolution_confirmed(updated)
+            except Exception as exc:
+                logger.warning("Confirmation notification skipped (%s).", type(exc).__name__)
+
+        return _to_grievance_response(updated)
+
+    async def citizen_dispute_resolution(
+        self,
+        grievance_id: str,
+        payload: CitizenDisputeResolutionRequest,
+        *,
+        citizen: UserPublicResponse,
+    ) -> GrievanceResponse:
+        """Citizen owner disputes resolution: atomically reopens and triggers escalation."""
+        existing = await self._repository.get_by_grievance_id(grievance_id)
+        if existing is None:
+            raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+        if existing.get("submitted_by_user_id") != citizen.user_id:
+            raise OwnershipError("Only the citizen who submitted this grievance can dispute resolution.")
+
+        if existing.get("status") != "pending_citizen_confirmation":
+            raise ConflictStateError(
+                f"Grievance '{grievance_id}' is not awaiting citizen confirmation."
+            )
+
+        now = datetime.now(timezone.utc)
+        history = list(existing.get("resolution_history") or [])
+        attempt_number = len(history) if history else 1
+        if history:
+            latest = dict(history[-1])
+            latest["outcome"] = "disputed"
+            latest["citizen_feedback"] = payload.dispute_reason
+            latest["responded_at"] = now.isoformat()
+            history[-1] = latest
+
+        reopened_count = int(existing.get("reopened_count", 0)) + 1
+        updated = await self._repository.update_fields_conditional(
+            grievance_id,
+            expected_statuses=("pending_citizen_confirmation",),
+            updates={
+                "status": "escalated",
+                "citizen_confirmation_status": "disputed",
+                "dispute_reason": payload.dispute_reason,
+                "dispute_explanation": payload.additional_explanation,
+                "disputed_at": now,
+                "reopened_count": reopened_count,
+                "reopened_at": now,
+                "escalation_reason": "citizen_disputed_resolution",
+                "resolution_history": history,
+                "updated_at": now,
+            },
+        )
+        if updated is None:
+            raise ConflictStateError(
+                f"Grievance '{grievance_id}' was already disputed or confirmed."
+            )
+
+        escalation_outcome = "skipped"
+        if self._sla is not None:
+            try:
+                await self._sla.trigger_dispute_escalation(
+                    updated, reason="citizen_disputed_resolution"
+                )
+                escalation_outcome = "escalated"
+            except Exception as exc:
+                escalation_outcome = f"failed:{type(exc).__name__}"
+                logger.warning(
+                    "Dispute SLA escalation failed for %s (%s).",
+                    grievance_id,
+                    type(exc).__name__,
+                )
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="CITIZEN_DISPUTED_RESOLUTION",
+                actor_type="citizen",
+                actor_id=citizen.user_id,
+                entity_type="grievance",
+                entity_id=grievance_id,
+                metadata={
+                    "actor_role": "citizen",
+                    "previous_status": "pending_citizen_confirmation",
+                    "new_status": "escalated",
+                    "reopened_count": reopened_count,
+                    "escalation_outcome": escalation_outcome,
+                    "dispute_reason_length": len(payload.dispute_reason),
+                },
+            )
+
+        if self._notifications is not None:
+            try:
+                await self._notifications.notify_resolution_disputed(
+                    updated, attempt_number=attempt_number
+                )
+            except Exception as exc:
+                logger.warning("Dispute notification skipped (%s).", type(exc).__name__)
+
         return _to_grievance_response(updated)

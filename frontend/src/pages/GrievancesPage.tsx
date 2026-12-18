@@ -1,10 +1,13 @@
-import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card } from '../components'
+import { Button, Card, Modal } from '../components'
+import { useLanguage } from '../contexts/LanguageContext'
+import { formatLocaleDateTime } from '../i18n/formatters'
 import { useGrievances } from '../hooks/useGrievances'
 import {
   fetchGrievanceById,
+  proposeGrievanceResolution,
   updateGrievanceStatus,
   type Grievance,
   type GrievanceLanguage,
@@ -16,6 +19,8 @@ const ALLOWED_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> =
   triaged: ['in_review', 'escalated', 'resolved'],
   in_review: ['escalated', 'resolved'],
   escalated: ['in_review', 'resolved'],
+  pending_citizen_confirmation: [],
+  reopened: ['in_review', 'escalated'],
   resolved: ['closed', 'in_review'],
   closed: [],
 }
@@ -27,6 +32,8 @@ const STATUSES: readonly (GrievanceStatus | '')[] = [
   'triaged',
   'in_review',
   'escalated',
+  'pending_citizen_confirmation',
+  'reopened',
   'resolved',
   'closed',
 ]
@@ -34,6 +41,7 @@ const PRIORITIES = ['', 'low', 'medium', 'high', 'critical'] as const
 
 export function GrievancesPage() {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const grievances = useGrievances({ page: 1, page_size: 10 })
   const [searchInput, setSearchInput] = useState('')
 
@@ -42,6 +50,7 @@ export function GrievancesPage() {
   const [detailError, setDetailError] = useState<string | null>(null)
   const [statusUpdating, setStatusUpdating] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [resolutionRemarks, setResolutionRemarks] = useState('')
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -56,6 +65,7 @@ export function GrievancesPage() {
     setDetailLoading(true)
     setDetailError(null)
     setStatusMessage(null)
+    setResolutionRemarks('')
     try {
       const detail = await fetchGrievanceById(grievanceId)
       setSelectedDetail(detail)
@@ -63,6 +73,32 @@ export function GrievancesPage() {
       setDetailError(err instanceof Error ? err.message : 'Unable to load grievance details')
     } finally {
       setDetailLoading(false)
+    }
+  }
+
+  const handleProposeResolution = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!selectedDetail || statusUpdating) return
+    const trimmed = resolutionRemarks.trim()
+    if (trimmed.length < 5) {
+      setDetailError('Please enter resolution remarks (at least 5 characters).')
+      return
+    }
+    setStatusUpdating(true)
+    setDetailError(null)
+    setStatusMessage(null)
+    try {
+      const updated = await proposeGrievanceResolution(selectedDetail.grievance_id, {
+        resolution_remarks: trimmed,
+      })
+      setSelectedDetail(updated)
+      setResolutionRemarks('')
+      setStatusMessage('Resolution proposal sent for citizen confirmation.')
+      grievances.refresh()
+    } catch (err: unknown) {
+      setDetailError(err instanceof Error ? err.message : 'Unable to propose resolution')
+    } finally {
+      setStatusUpdating(false)
     }
   }
 
@@ -444,41 +480,26 @@ export function GrievancesPage() {
         )}
       </Card>
 
-      {/* Detailed Record View (GET /api/v1/grievances/{grievance_id}) */}
-      {(detailLoading || detailError || selectedDetail) && (
-        <Card aria-label="Grievance detail panel">
-          <div className="flex items-start justify-between gap-4 mb-4">
-            <div>
-              <h3 className="type-heading-sm">
-                {selectedDetail
-                  ? `Grievance Record · ${selectedDetail.grievance_id}`
-                  : 'Grievance Record'}
-              </h3>
-              <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                Retrieved live via GET /api/v1/grievances/{selectedDetail?.grievance_id ?? ''}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDetail(null)
-                setDetailError(null)
-              }}
-              aria-label="Close detail panel"
-              className="inline-flex items-center justify-center cursor-pointer"
-              style={{
-                minWidth: '36px',
-                minHeight: '36px',
-                borderRadius: 'var(--radius-full)',
-                border: '1px solid var(--color-hairline)',
-                backgroundColor: 'var(--color-canvas)',
-                color: 'var(--color-ink)',
-              }}
-            >
-              <X size={16} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </div>
-
+      {/* Detailed Record Modal Popup (GET /api/v1/grievances/{grievance_id}) */}
+      <Modal
+        open={Boolean(detailLoading || detailError || selectedDetail)}
+        onClose={() => {
+          setSelectedDetail(null)
+          setDetailError(null)
+          setStatusMessage(null)
+        }}
+        title={
+          selectedDetail
+            ? `Grievance Record · ${selectedDetail.grievance_id}`
+            : 'Grievance Record'
+        }
+        subtitle={
+          selectedDetail
+            ? `Retrieved live via GET /api/v1/grievances/${selectedDetail.grievance_id}`
+            : undefined
+        }
+      >
+        <div aria-label="Grievance detail panel">
           {detailLoading && (
             <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
               Loading full grievance record…
@@ -486,16 +507,39 @@ export function GrievancesPage() {
           )}
 
           {detailError && (
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>
+            <p className="type-body-sm m-0 mb-3" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
               {detailError}
             </p>
           )}
 
           {selectedDetail && (
             <dl
-              className="m-0 grid grid-cols-1 gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-3"
-              style={{ borderTop: '1px solid var(--color-hairline)' }}
+              className="m-0 grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-3"
             >
+              {(selectedDetail.dispute_reason || (selectedDetail.reopened_count ?? 0) > 0) && (
+                <div
+                  className="sm:col-span-2 lg:col-span-3 p-3.5"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-primary)',
+                    borderRadius: 'var(--radius-xs)',
+                  }}
+                >
+                  <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                    {t('resolution.disputeHighlight')} (Reopened {selectedDetail.reopened_count ?? 1}×)
+                  </p>
+                  {selectedDetail.dispute_reason && (
+                    <p className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                      <strong>Reason:</strong> {selectedDetail.dispute_reason}
+                    </p>
+                  )}
+                  {selectedDetail.dispute_explanation && (
+                    <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-body)' }}>
+                      {selectedDetail.dispute_explanation}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="sm:col-span-2 lg:col-span-3">
                 <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
                   Title
@@ -579,6 +623,94 @@ export function GrievancesPage() {
                   </dd>
                 </div>
               )}
+              {selectedDetail.resolution_note && (
+                <div
+                  className="sm:col-span-2 lg:col-span-3 p-3"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-hairline)',
+                    borderRadius: 'var(--radius-xs)',
+                  }}
+                >
+                  <dt className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    {t('resolution.remarksLabel')} ({selectedDetail.citizen_confirmation_status ?? 'recorded'})
+                  </dt>
+                  <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
+                    {selectedDetail.resolution_note}
+                  </dd>
+                  {selectedDetail.resolution_proposed_at && (
+                    <dd className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                      {formatLocaleDateTime(selectedDetail.resolution_proposed_at, language)}
+                    </dd>
+                  )}
+                </div>
+              )}
+
+              {selectedDetail.resolution_history && selectedDetail.resolution_history.length > 0 && (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <dt className="type-body-xs mb-1.5" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    {t('resolution.historyTitle')} ({selectedDetail.resolution_history.length})
+                  </dt>
+                  <dd className="m-0 flex flex-col gap-2">
+                    {selectedDetail.resolution_history.map((attempt) => (
+                      <div
+                        key={attempt.attempt_number}
+                        className="p-2.5 type-body-xs"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          border: '1px solid var(--color-hairline)',
+                          borderRadius: 'var(--radius-xs)',
+                        }}
+                      >
+                        <strong>#{attempt.attempt_number} · {attempt.outcome}</strong> — {attempt.remarks}
+                        {attempt.citizen_feedback && (
+                          <p className="m-0 mt-1" style={{ color: 'var(--color-primary)' }}>
+                            Citizen feedback: {attempt.citizen_feedback}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </dd>
+                </div>
+              )}
+
+              {['triaged', 'in_review', 'escalated', 'reopened'].includes(selectedDetail.status) && (
+                <form
+                  onSubmit={handleProposeResolution}
+                  className="sm:col-span-2 lg:col-span-3 p-3.5 flex flex-col gap-2.5"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-hairline)',
+                    borderRadius: 'var(--radius-xs)',
+                  }}
+                >
+                  <label className="flex flex-col gap-1.5">
+                    <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                      {t('resolution.proposeTitle')}
+                    </span>
+                    <textarea
+                      rows={2}
+                      required
+                      minLength={5}
+                      value={resolutionRemarks}
+                      onChange={(e) => setResolutionRemarks(e.target.value)}
+                      placeholder={t('resolution.proposeRemarksPlaceholder')}
+                      className="p-2.5 type-body-xs"
+                      style={{
+                        borderRadius: 'var(--radius-xs)',
+                        border: '1px solid var(--color-hairline)',
+                        backgroundColor: 'var(--color-canvas)',
+                      }}
+                    />
+                  </label>
+                  <div>
+                    <Button type="submit" variant="primary" disabled={statusUpdating}>
+                      <span>{t('resolution.proposeBtn')}</span>
+                    </Button>
+                  </div>
+                </form>
+              )}
+
               <div className="sm:col-span-2 lg:col-span-3 pt-3" style={{ borderTop: '1px solid var(--color-hairline)' }}>
                 <dt className="type-body-xs mb-2" style={{ color: 'var(--color-muted)' }}>
                   Officer Status Action (Current: <strong>{selectedDetail.status}</strong>)
@@ -586,7 +718,9 @@ export function GrievancesPage() {
                 <dd className="m-0 flex flex-wrap items-center gap-2">
                   {ALLOWED_TRANSITIONS[selectedDetail.status].length === 0 ? (
                     <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                      No further status transitions permitted for closed grievances.
+                      {selectedDetail.status === 'pending_citizen_confirmation'
+                        ? 'Awaiting citizen confirmation or dispute.'
+                        : 'No further status transitions permitted for closed grievances.'}
                     </span>
                   ) : (
                     ALLOWED_TRANSITIONS[selectedDetail.status].map((nextStatus) => (
@@ -609,8 +743,8 @@ export function GrievancesPage() {
               </div>
             </dl>
           )}
-        </Card>
-      )}
+        </div>
+      </Modal>
     </div>
   )
 }

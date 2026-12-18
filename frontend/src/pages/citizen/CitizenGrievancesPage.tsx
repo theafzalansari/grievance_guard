@@ -1,6 +1,7 @@
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Modal } from '../../components'
+import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import {
   fetchCitizenGrievanceDetail,
   fetchCitizenGrievances,
@@ -8,7 +9,17 @@ import {
   type CitizenGrievanceSummary,
 } from '../../services/roleWorkspaceService'
 
-const STATUSES = ['', 'submitted', 'triaged', 'in_review', 'escalated', 'resolved', 'closed'] as const
+const STATUSES = [
+  '',
+  'submitted',
+  'triaged',
+  'in_review',
+  'escalated',
+  'pending_citizen_confirmation',
+  'reopened',
+  'resolved',
+  'closed',
+] as const
 
 export function CitizenGrievancesPage() {
   const [searchInput, setSearchInput] = useState('')
@@ -214,7 +225,14 @@ export function CitizenGrievancesPage() {
                 </div>
               )}
             </dl>
-            {selected.resolution_note && (
+            <CitizenResolutionPanel
+              grievance={selected}
+              onUpdated={(updated) => {
+                setSelected((prev) => (prev ? { ...prev, ...updated } : prev))
+                refresh()
+              }}
+            />
+            {selected.resolution_note && selected.status !== 'pending_citizen_confirmation' && (
               <div className="p-3" style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}>
                 <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Resolution Details</p>
                 <p className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>{selected.resolution_note}</p>
