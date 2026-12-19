@@ -6,6 +6,7 @@ import {
   Clock,
   FileText,
   LayoutDashboard,
+  MapPin,
   MessageSquarePlus,
   Mic,
   Search,
@@ -162,6 +163,12 @@ const DepartmentReportsPage = lazy(() =>
     default: m.DepartmentReportsPage,
   })),
 )
+const OfficerGisPage = lazy(() =>
+  import('../pages/OfficerGisPage').then((m) => ({ default: m.OfficerGisPage })),
+)
+const DepartmentGisPage = lazy(() =>
+  import('../pages/department/DepartmentGisPage').then((m) => ({ default: m.DepartmentGisPage })),
+)
 
 function RouteFallback() {
   return (
@@ -194,6 +201,7 @@ export function AppRouter() {
     { label: t('sidebar.deptActivity'), path: '/department/activity', icon: <Activity size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.deptTeam'), path: '/department/team', icon: <Users size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.deptReports'), path: '/department/reports', icon: <BarChart3 size={17} strokeWidth={1.75} /> },
+    { label: t('gis.navLabel'), path: '/department/gis', icon: <MapPin size={17} strokeWidth={1.75} /> },
     { label: t('sidebar.profile'), path: '/department/profile', icon: <User size={17} strokeWidth={1.75} /> },
   ]
 
@@ -316,6 +324,16 @@ export function AppRouter() {
               <ProtectedRoute allowedRoles={['department_user', 'admin']}>
                 <RoleShellLayout title="Department SLA Monitoring" subtitle="Deadlines scoped to your department" navItems={departmentNav}>
                   <DepartmentSlaPage />
+                </RoleShellLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/department/gis"
+            element={
+              <ProtectedRoute allowedRoles={['department_user', 'admin']}>
+                <RoleShellLayout title={t('gis.departmentTitle')} subtitle={t('gis.departmentSubtitle')} navItems={departmentNav}>
+                  <DepartmentGisPage />
                 </RoleShellLayout>
               </ProtectedRoute>
             }
@@ -451,6 +469,16 @@ export function AppRouter() {
               <ProtectedRoute allowedRoles={['admin', 'officer']}>
                 <MainLayout>
                   <SettingsPage />
+                </MainLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/gis"
+            element={
+              <ProtectedRoute allowedRoles={['officer', 'admin']}>
+                <MainLayout>
+                  <OfficerGisPage />
                 </MainLayout>
               </ProtectedRoute>
             }

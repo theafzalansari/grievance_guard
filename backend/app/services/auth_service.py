@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -25,7 +26,11 @@ from app.schemas.auth import (
     AdminUpdateUserRequest,
     AdminUserListResponse,
     LoginRequest,
+    RegisterInitiateResponse,
     RegisterRequest,
+    RegisterResendOtpRequest,
+    RegisterResendOtpResponse,
+    RegisterVerifyOtpRequest,
     ResetPasswordRequest,
     UpdateProfileRequest,
     UserPublicResponse,
@@ -59,6 +64,21 @@ class InvalidDepartmentReferenceError(ValueError):
 
 class UserNotFoundError(LookupError):
     """Raised when a target user_id does not exist."""
+
+
+class RegistrationOtpError(ValueError):
+    """Raised when registration OTP initiation, verification, or resend fails."""
+
+    def __init__(self, message: str, *, code: str = "otp_error", status_code: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+
+
+def _as_utc_dt(value: Any) -> datetime | None:
+    if not isinstance(value, datetime):
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def to_user_public(doc: dict[str, Any]) -> UserPublicResponse:
@@ -160,6 +180,228 @@ class AuthService:
             )
         return await self._issue_session_tokens(user_doc=created)
 
+    async def initiate_citizen_registration(
+        self,
+        payload: RegisterRequest,
+    ) -> RegisterInitiateResponse:
+        """Create/refresh an unverified citizen account and persist a 6-digit OTP in MongoDB."""
+        if self._settings.app_env == "production" and self._settings.registration_otp_mode == "database":
+            raise RegistrationOtpError(
+                "Plaintext database OTP mode is disallowed in production.",
+                code="otp_misconfigured",
+                status_code=503,
+            )
+
+        await self._repo.ensure_registration_otp_indexes()
+        now = datetime.now(timezone.utc)
+        email_norm = normalize_email(payload.email)
+        existing = await self._repo.get_user_by_email(email_norm)
+        if existing is not None:
+            if existing.get("is_active", True) or existing.get("is_verified") is True:
+                raise DuplicateUserEmailError("An account with this email already exists.")
+            user_id = existing["user_id"]
+            await self._repo.update_user(
+                user_id,
+                {
+                    "full_name": payload.full_name,
+                    "phone": payload.phone,
+                    "password_hash": hash_password(payload.password),
+                    "is_active": False,
+                    "is_verified": False,
+                },
+            )
+        else:
+            user_id = f"USR-{secrets.token_hex(6).upper()}"
+            await self._repo.create_user(
+                {
+                    "user_id": user_id,
+                    "full_name": payload.full_name,
+                    "email": payload.email,
+                    "email_normalized": email_norm,
+                    "password_hash": hash_password(payload.password),
+                    "phone": payload.phone,
+                    "role": "citizen",
+                    "department_id": None,
+                    "department_name": None,
+                    "is_active": False,
+                    "is_verified": False,
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+
+        await self._repo.invalidate_pending_registration_otps(email_norm)
+        otp_code = f"{secrets.randbelow(1_000_000):06d}"
+        expiry_seconds = self._settings.registration_otp_expiry_minutes * 60
+        otp_doc = {
+            "otp_id": f"OTP-{secrets.token_hex(8).upper()}",
+            "user_id": user_id,
+            "email_normalized": email_norm,
+            "otp_value": otp_code if self._settings.registration_otp_mode == "database" else None,
+            "otp_hash": hash_token(otp_code),
+            "mode": self._settings.registration_otp_mode,
+            "status": "pending",
+            "failed_attempts": 0,
+            "resend_count": 0,
+            "created_at": now,
+            "expires_at": now + timedelta(seconds=expiry_seconds),
+            "consumed_at": None,
+            "invalidated_at": None,
+        }
+        await self._repo.create_registration_otp(otp_doc)
+
+        return RegisterInitiateResponse(
+            email=payload.email,
+            expires_in_seconds=expiry_seconds,
+            resend_cooldown_seconds=self._settings.registration_otp_resend_cooldown_seconds,
+            message="Verification OTP generated. Please enter the 6-digit code to activate your account.",
+        )
+
+    async def verify_registration_otp(
+        self,
+        payload: RegisterVerifyOtpRequest,
+    ) -> tuple[str, str, str, UserPublicResponse]:
+        """Atomically verify and consume a 6-digit OTP, then activate the citizen account."""
+        now = datetime.now(timezone.utc)
+        email_norm = normalize_email(payload.email)
+        otp_doc = await self._repo.get_latest_pending_registration_otp(email_norm)
+        if otp_doc is None:
+            raise RegistrationOtpError(
+                "No active verification OTP found. Please request a new code.",
+                code="otp_invalid",
+                status_code=400,
+            )
+
+        expires_at = _as_utc_dt(otp_doc.get("expires_at"))
+        if expires_at is None or now >= expires_at:
+            raise RegistrationOtpError(
+                "This verification OTP has expired. Please request a new code.",
+                code="otp_expired",
+                status_code=400,
+            )
+
+        max_attempts = self._settings.registration_otp_max_attempts
+        if int(otp_doc.get("failed_attempts", 0)) >= max_attempts:
+            await self._repo.mark_registration_otp_locked(otp_doc["otp_id"])
+            raise RegistrationOtpError(
+                "Maximum verification attempts exceeded. Please request a new OTP.",
+                code="otp_max_attempts",
+                status_code=429,
+            )
+
+        provided_hash = hash_token(payload.otp)
+        stored_hash = str(otp_doc.get("otp_hash") or "")
+        if not stored_hash or not hmac.compare_digest(provided_hash, stored_hash):
+            updated_otp = await self._repo.increment_registration_otp_attempts(otp_doc["otp_id"])
+            attempts = int((updated_otp or {}).get("failed_attempts", 1))
+            if attempts >= max_attempts:
+                await self._repo.mark_registration_otp_locked(otp_doc["otp_id"])
+                raise RegistrationOtpError(
+                    "Maximum verification attempts exceeded. Please request a new OTP.",
+                    code="otp_max_attempts",
+                    status_code=429,
+                )
+            raise RegistrationOtpError(
+                "Invalid verification OTP. Please check the code and try again.",
+                code="otp_invalid",
+                status_code=400,
+            )
+
+        consumed = await self._repo.consume_registration_otp_atomically(
+            otp_id=otp_doc["otp_id"],
+            now=now,
+        )
+        if consumed is None:
+            raise RegistrationOtpError(
+                "This verification OTP has already been used or expired.",
+                code="otp_invalid",
+                status_code=400,
+            )
+
+        user_doc = await self._repo.update_user(
+            otp_doc["user_id"],
+            {"is_active": True, "is_verified": True},
+        )
+        if user_doc is None:
+            raise RegistrationOtpError("User account not found.", code="otp_invalid", status_code=404)
+
+        if self._audit is not None:
+            await self._audit.record_event(
+                event_type="USER_REGISTERED",
+                actor_type="citizen",
+                actor_id=user_doc["user_id"],
+                entity_type="user",
+                entity_id=user_doc["user_id"],
+                metadata={"role": "citizen", "otp_verified": True},
+            )
+        return await self._issue_session_tokens(user_doc=user_doc)
+
+    async def resend_registration_otp(
+        self,
+        payload: RegisterResendOtpRequest,
+    ) -> RegisterResendOtpResponse:
+        """Enforce cooldown & resend limits, invalidate old OTP, and issue a fresh 6-digit OTP."""
+        now = datetime.now(timezone.utc)
+        email_norm = normalize_email(payload.email)
+        user_doc = await self._repo.get_user_by_email(email_norm)
+        if user_doc is None or (user_doc.get("is_active", True) and user_doc.get("is_verified") is True):
+            raise RegistrationOtpError(
+                "No pending citizen registration found for this email.",
+                code="otp_invalid",
+                status_code=400,
+            )
+
+        latest = await self._repo.get_latest_pending_registration_otp(email_norm)
+        prev_resends = int((latest or {}).get("resend_count", 0))
+        if prev_resends >= self._settings.registration_otp_max_resends:
+            raise RegistrationOtpError(
+                "Maximum OTP resend limit reached. Please restart registration.",
+                code="otp_resend_limit",
+                status_code=429,
+            )
+
+        if latest is not None:
+            created_at = _as_utc_dt(latest.get("created_at"))
+            if created_at is not None:
+                elapsed = (now - created_at).total_seconds()
+                if elapsed < self._settings.registration_otp_resend_cooldown_seconds:
+                    wait_sec = int(self._settings.registration_otp_resend_cooldown_seconds - elapsed)
+                    raise RegistrationOtpError(
+                        f"Please wait {max(1, wait_sec)} seconds before requesting another OTP.",
+                        code="otp_cooldown",
+                        status_code=429,
+                    )
+
+        await self._repo.invalidate_pending_registration_otps(email_norm)
+        new_resends = prev_resends + 1
+        otp_code = f"{secrets.randbelow(1_000_000):06d}"
+        expiry_seconds = self._settings.registration_otp_expiry_minutes * 60
+        await self._repo.create_registration_otp(
+            {
+                "otp_id": f"OTP-{secrets.token_hex(8).upper()}",
+                "user_id": user_doc["user_id"],
+                "email_normalized": email_norm,
+                "otp_value": otp_code if self._settings.registration_otp_mode == "database" else None,
+                "otp_hash": hash_token(otp_code),
+                "mode": self._settings.registration_otp_mode,
+                "status": "pending",
+                "failed_attempts": 0,
+                "resend_count": new_resends,
+                "created_at": now,
+                "expires_at": now + timedelta(seconds=expiry_seconds),
+                "consumed_at": None,
+                "invalidated_at": None,
+            }
+        )
+
+        return RegisterResendOtpResponse(
+            email=payload.email,
+            expires_in_seconds=expiry_seconds,
+            resend_cooldown_seconds=self._settings.registration_otp_resend_cooldown_seconds,
+            resends_remaining=max(0, self._settings.registration_otp_max_resends - new_resends),
+            message="A new verification OTP has been generated.",
+        )
+
     async def login(
         self,
         payload: LoginRequest,
@@ -186,7 +428,7 @@ class AuthService:
             )
             raise AuthenticationError("Invalid email or password.")
 
-        if not user_doc.get("is_active", True):
+        if not user_doc.get("is_active", True) or user_doc.get("is_verified") is False:
             raise AuthenticationError("Invalid email or password.")
 
         if payload.portal is not None:

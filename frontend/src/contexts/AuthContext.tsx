@@ -13,6 +13,7 @@ import {
   logoutUser,
   refreshSession,
   registerCitizen,
+  verifyCitizenRegistrationOtp,
   type LoginPayload,
   type RegisterPayload,
   type UserProfile,
@@ -26,6 +27,7 @@ interface AuthContextValue {
   sessionExpired: boolean
   login: (payload: LoginPayload) => Promise<UserProfile>
   register: (payload: RegisterPayload) => Promise<UserProfile>
+  verifyRegistrationOtp: (payload: { email: string; otp: string }) => Promise<UserProfile>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -82,6 +84,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user
   }, [])
 
+  const verifyRegistrationOtp = useCallback(
+    async (payload: { email: string; otp: string }): Promise<UserProfile> => {
+      const res = await verifyCitizenRegistrationOtp(payload)
+      setUser(res.user)
+      setStatus('authenticated')
+      setSessionExpired(false)
+      return res.user
+    },
+    [],
+  )
+
   const logout = useCallback(async () => {
     try {
       await logoutUser()
@@ -103,10 +116,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       login,
       register,
+      verifyRegistrationOtp,
       logout,
       refreshUser,
     }),
-    [user, status, sessionExpired, login, register, logout, refreshUser],
+    [user, status, sessionExpired, login, register, verifyRegistrationOtp, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

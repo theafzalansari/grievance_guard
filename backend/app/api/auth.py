@@ -24,7 +24,11 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     LoginRequest,
+    RegisterInitiateResponse,
     RegisterRequest,
+    RegisterResendOtpRequest,
+    RegisterResendOtpResponse,
+    RegisterVerifyOtpRequest,
     ResetPasswordRequest,
     ResetPasswordResponse,
     UpdateProfileRequest,
@@ -37,6 +41,7 @@ from app.services.auth_service import (
     PasswordResetTokenError,
     PortalAccessError,
     RateLimitExceededError,
+    RegistrationOtpError,
     UserNotFoundError,
 )
 from app.services.emailjs_service import EmailJSService
@@ -139,6 +144,65 @@ async def register_citizen(
 
 
 @router.post(
+    "/register/initiate",
+    response_model=RegisterInitiateResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Initiate citizen registration and generate MongoDB-stored OTP",
+)
+async def initiate_citizen_registration(
+    payload: RegisterRequest,
+    service: AuthService = Depends(get_auth_service),
+) -> RegisterInitiateResponse:
+    try:
+        return await service.initiate_citizen_registration(payload)
+    except DuplicateUserEmailError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except RegistrationOtpError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@router.post(
+    "/register/verify",
+    response_model=AuthResponse,
+    summary="Verify 6-digit registration OTP and activate citizen account",
+)
+async def verify_citizen_registration_otp(
+    payload: RegisterVerifyOtpRequest,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+    settings: Settings = Depends(get_settings),
+) -> AuthResponse:
+    try:
+        access_token, refresh_token, csrf_token, user = await service.verify_registration_otp(payload)
+    except RegistrationOtpError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    _set_auth_cookies(
+        response,
+        access_token=access_token,
+        refresh_token=refresh_token,
+        csrf_token=csrf_token,
+        settings=settings,
+    )
+    return AuthResponse(user=user)
+
+
+@router.post(
+    "/register/resend",
+    response_model=RegisterResendOtpResponse,
+    summary="Resend citizen registration OTP with cooldown and limit enforcement",
+)
+async def resend_citizen_registration_otp(
+    payload: RegisterResendOtpRequest,
+    service: AuthService = Depends(get_auth_service),
+) -> RegisterResendOtpResponse:
+    try:
+        return await service.resend_registration_otp(payload)
+    except RegistrationOtpError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@router.post(
     "/login",
     response_model=AuthResponse,
     summary="Authenticate with email and password",
@@ -180,6 +244,65 @@ async def login(
         settings=settings,
     )
     return AuthResponse(user=user)
+
+
+@router.post(
+    "/register/initiate",
+    response_model=RegisterInitiateResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Initiate citizen registration and generate MongoDB-stored OTP",
+)
+async def initiate_citizen_registration(
+    payload: RegisterRequest,
+    service: AuthService = Depends(get_auth_service),
+) -> RegisterInitiateResponse:
+    try:
+        return await service.initiate_citizen_registration(payload)
+    except DuplicateUserEmailError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except RegistrationOtpError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@router.post(
+    "/register/verify",
+    response_model=AuthResponse,
+    summary="Verify 6-digit registration OTP and activate citizen account",
+)
+async def verify_citizen_registration_otp(
+    payload: RegisterVerifyOtpRequest,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+    settings: Settings = Depends(get_settings),
+) -> AuthResponse:
+    try:
+        access_token, refresh_token, csrf_token, user = await service.verify_registration_otp(payload)
+    except RegistrationOtpError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    _set_auth_cookies(
+        response,
+        access_token=access_token,
+        refresh_token=refresh_token,
+        csrf_token=csrf_token,
+        settings=settings,
+    )
+    return AuthResponse(user=user)
+
+
+@router.post(
+    "/register/resend",
+    response_model=RegisterResendOtpResponse,
+    summary="Resend citizen registration OTP with cooldown and limit enforcement",
+)
+async def resend_citizen_registration_otp(
+    payload: RegisterResendOtpRequest,
+    service: AuthService = Depends(get_auth_service),
+) -> RegisterResendOtpResponse:
+    try:
+        return await service.resend_registration_otp(payload)
+    except RegistrationOtpError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 @router.post(

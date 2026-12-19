@@ -118,6 +118,13 @@ class Settings(BaseSettings):
     langfuse_project_id: str | None = Field(default=None)
     langfuse_public_traces_enabled: bool = Field(default=False)
 
+    # Citizen Registration OTP Verification
+    registration_otp_mode: Literal["database", "hashed"] = Field(default="database")
+    registration_otp_expiry_minutes: int = Field(default=5, ge=1, le=60)
+    registration_otp_max_attempts: int = Field(default=5, ge=1, le=20)
+    registration_otp_resend_cooldown_seconds: int = Field(default=60, ge=5, le=600)
+    registration_otp_max_resends: int = Field(default=3, ge=1, le=10)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

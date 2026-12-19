@@ -6,7 +6,7 @@ import math
 from datetime import datetime, timezone
 from typing import Any
 
-from pymongo import DESCENDING, ReturnDocument
+from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
@@ -22,6 +22,13 @@ class AuthRepository:
         self._users = database["users"]
         self._sessions = database["auth_sessions"]
         self._reset_tokens = database["password_reset_tokens"]
+        self._registration_otps = database["registration_otps"]
+
+    async def ensure_registration_otp_indexes(self) -> None:
+        if hasattr(self._registration_otps, "create_index"):
+            await self._registration_otps.create_index([("otp_id", ASCENDING)], unique=True)
+            await self._registration_otps.create_index([("email_normalized", ASCENDING), ("created_at", DESCENDING)])
+            await self._registration_otps.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
 
     async def create_user(self, doc: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -38,7 +45,10 @@ class AuthRepository:
 
     async def update_user(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
         updates["updated_at"] = datetime.now(timezone.utc)
-        await self._users.update_one({"user_id": user_id}, {"$set": updates})
+        if hasattr(self._users, "update_one"):
+            await self._users.update_one({"user_id": user_id}, {"$set": updates})
+        else:
+            await self._users.find_one_and_update({"user_id": user_id}, {"$set": updates})
         return await self.get_user_by_id(user_id)
 
     async def list_users(
@@ -151,5 +161,90 @@ class AuthRepository:
                 "expires_at": {"$gt": now},
             },
             {"$set": {"used_at": now}},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    # --- Citizen Registration OTPs ---
+
+    async def create_registration_otp(self, doc: dict[str, Any]) -> dict[str, Any]:
+        await self._registration_otps.insert_one(doc)
+        return doc
+
+    async def invalidate_pending_registration_otps(self, email_normalized: str) -> None:
+        now = datetime.now(timezone.utc)
+        if hasattr(self._registration_otps, "update_many"):
+            await self._registration_otps.update_many(
+                {
+                    "email_normalized": email_normalized,
+                    "status": "pending",
+                    "consumed_at": None,
+                    "invalidated_at": None,
+                },
+                {"$set": {"status": "invalidated", "invalidated_at": now}},
+            )
+            return
+        cursor = self._registration_otps.find({"email_normalized": email_normalized, "status": "pending"})
+        docs = await cursor.to_list(length=100)
+        for d in docs:
+            await self._registration_otps.find_one_and_update(
+                {"otp_id": d["otp_id"]},
+                {"$set": {"status": "invalidated", "invalidated_at": now}},
+            )
+
+    async def get_latest_pending_registration_otp(
+        self, email_normalized: str
+    ) -> dict[str, Any] | None:
+        cursor = (
+            self._registration_otps.find(
+                {
+                    "email_normalized": email_normalized,
+                    "status": "pending",
+                    "consumed_at": None,
+                    "invalidated_at": None,
+                }
+            )
+            .sort("created_at", DESCENDING)
+            .limit(1)
+        )
+        items = await cursor.to_list(length=1)
+        return items[0] if items else None
+
+    async def increment_registration_otp_attempts(self, otp_id: str) -> dict[str, Any] | None:
+        if hasattr(self._registration_otps, "update_one"):
+            return await self._registration_otps.find_one_and_update(
+                {"otp_id": otp_id, "status": "pending"},
+                {"$inc": {"failed_attempts": 1}},
+                return_document=ReturnDocument.AFTER,
+            )
+        existing = await self._registration_otps.find_one({"otp_id": otp_id, "status": "pending"})
+        next_attempts = int((existing or {}).get("failed_attempts", 0)) + 1
+        return await self._registration_otps.find_one_and_update(
+            {"otp_id": otp_id, "status": "pending"},
+            {"$set": {"failed_attempts": next_attempts}},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def mark_registration_otp_locked(self, otp_id: str) -> None:
+        now = datetime.now(timezone.utc)
+        await self._registration_otps.find_one_and_update(
+            {"otp_id": otp_id, "status": "pending"},
+            {"$set": {"status": "locked", "invalidated_at": now}},
+        )
+
+    async def consume_registration_otp_atomically(
+        self,
+        *,
+        otp_id: str,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        return await self._registration_otps.find_one_and_update(
+            {
+                "otp_id": otp_id,
+                "status": "pending",
+                "consumed_at": None,
+                "invalidated_at": None,
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"status": "verified", "consumed_at": now}},
             return_document=ReturnDocument.AFTER,
         )

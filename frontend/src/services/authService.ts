@@ -77,8 +77,43 @@ export function getDefaultRouteForRole(role: UserRole): string {
   }
 }
 
+export interface RegisterInitiateResponse {
+  status: 'otp_required'
+  email: string
+  expires_in_seconds: number
+  resend_cooldown_seconds: number
+  message: string
+}
+
+export interface RegisterResendOtpResponse {
+  email: string
+  expires_in_seconds: number
+  resend_cooldown_seconds: number
+  resends_remaining: number
+  message: string
+}
+
 export async function registerCitizen(payload: RegisterPayload): Promise<AuthResponse> {
   return apiPost<AuthResponse, RegisterPayload>('/api/v1/auth/register', payload)
+}
+
+export async function initiateCitizenRegistration(
+  payload: RegisterPayload,
+): Promise<RegisterInitiateResponse> {
+  return apiPost<RegisterInitiateResponse, RegisterPayload>('/api/v1/auth/register/initiate', payload)
+}
+
+export async function verifyCitizenRegistrationOtp(payload: {
+  email: string
+  otp: string
+}): Promise<AuthResponse> {
+  return apiPost<AuthResponse, { email: string; otp: string }>('/api/v1/auth/register/verify', payload)
+}
+
+export async function resendCitizenRegistrationOtp(payload: {
+  email: string
+}): Promise<RegisterResendOtpResponse> {
+  return apiPost<RegisterResendOtpResponse, { email: string }>('/api/v1/auth/register/resend', payload)
 }
 
 export async function loginUser(payload: LoginPayload): Promise<AuthResponse> {

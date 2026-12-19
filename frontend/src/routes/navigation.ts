@@ -6,6 +6,7 @@ import {
   FileText,
   Layers,
   LayoutDashboard,
+  MapPin,
   MessageSquarePlus,
   ScrollText,
   Settings,
@@ -66,6 +67,12 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     label: 'Audit Logs',
     description: 'Deterministic policy decisions and officer intervention history.',
     icon: ScrollText,
+  },
+  {
+    path: '/app/gis',
+    label: 'GIS / Incident Map',
+    description: 'Geographic grievance monitoring and hotspot intelligence (coming soon).',
+    icon: MapPin,
   },
 ] as const
 

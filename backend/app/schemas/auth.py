@@ -215,3 +215,56 @@ class ResetPasswordResponse(BaseModel):
     """Password reset confirmation response."""
 
     message: str
+
+
+class RegisterInitiateResponse(BaseModel):
+    """Response after initiating citizen registration and generating an OTP."""
+
+    status: Literal["otp_required"] = "otp_required"
+    email: str
+    expires_in_seconds: int
+    resend_cooldown_seconds: int
+    message: str
+
+
+class RegisterVerifyOtpRequest(BaseModel):
+    """Payload to verify a 6-digit citizen registration OTP."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(..., min_length=5, max_length=254)
+    otp: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        cleaned = normalize_email(v)
+        if "@" not in cleaned or "." not in cleaned.split("@", 1)[-1]:
+            raise ValueError("Please provide a valid email address.")
+        return cleaned
+
+
+class RegisterResendOtpRequest(BaseModel):
+    """Payload to resend a citizen registration OTP."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(..., min_length=5, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        cleaned = normalize_email(v)
+        if "@" not in cleaned or "." not in cleaned.split("@", 1)[-1]:
+            raise ValueError("Please provide a valid email address.")
+        return cleaned
+
+
+class RegisterResendOtpResponse(BaseModel):
+    """Response after resending a registration OTP."""
+
+    email: str
+    expires_in_seconds: int
+    resend_cooldown_seconds: int
+    resends_remaining: int
+    message: str

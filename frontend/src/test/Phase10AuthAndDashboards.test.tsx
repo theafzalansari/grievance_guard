@@ -138,7 +138,14 @@ describe('Phase 10 Authentication, RBAC & Role Dashboards', () => {
     const user = userEvent.setup()
     vi.spyOn(authService, 'fetchCurrentUser').mockRejectedValue(new Error('Unauthorized'))
     vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('No session'))
-    vi.spyOn(authService, 'registerCitizen').mockResolvedValue({
+    vi.spyOn(authService, 'initiateCitizenRegistration').mockResolvedValue({
+      status: 'otp_required',
+      email: 'aarav@example.com',
+      expires_in_seconds: 300,
+      resend_cooldown_seconds: 60,
+      message: 'Verification OTP generated.',
+    })
+    vi.spyOn(authService, 'verifyCitizenRegistrationOtp').mockResolvedValue({
       authenticated: true,
       user: {
         user_id: 'USR-NEW1',
@@ -173,6 +180,12 @@ describe('Phase 10 Authentication, RBAC & Role Dashboards', () => {
     await user.type(screen.getByPlaceholderText('citizen@example.com'), 'aarav@example.com')
     await user.type(screen.getByPlaceholderText('••••••••'), 'StrongPass123!')
     await user.click(screen.getByRole('button', { name: /Create Citizen Account/i }))
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('6-Digit Verification OTP')).toBeInTheDocument()
+    })
+    await user.type(screen.getByLabelText('6-Digit Verification OTP'), '123456')
+    await user.click(screen.getByRole('button', { name: /Verify & Activate Account/i }))
 
     await waitFor(() => {
       expect(screen.getByText('Your Citizen Portal')).toBeInTheDocument()
