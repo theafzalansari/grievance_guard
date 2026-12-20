@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Container, DashboardHeader, Footer, Sidebar } from '../components'
+import { StaffCopilot } from '../components/StaffCopilot'
 import { useState } from 'react'
 
 interface MainLayoutProps {
@@ -37,6 +38,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
         <Footer variant="compact" />
       </div>
+      <StaffCopilot />
     </div>
   )
 }

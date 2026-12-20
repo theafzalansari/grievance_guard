@@ -1,0 +1,563 @@
+import {
+  Bot,
+  Check,
+  Copy,
+  ExternalLink,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useOptionalAuth } from '../contexts/AuthContext'
+import { useLanguage } from '../contexts/LanguageContext'
+import {
+  deleteCopilotConversation,
+  fetchCopilotSuggestions,
+  sendCopilotMessage,
+  type CopilotChatResponse,
+  type CopilotLanguageOption,
+  type CopilotReference,
+  type CopilotSuggestionItem,
+} from '../services/copilotService'
+
+interface ChatMessage {
+  id: string
+  sender: 'user' | 'assistant'
+  text: string
+  language?: string
+  references?: CopilotReference[]
+  recommendations?: string[]
+  draftResponse?: string | null
+  toolCalls?: string[]
+}
+
+export interface StaffCopilotProps {
+  activeGrievanceId?: string | null
+}
+
+const GRIEVANCE_ID_QUERY_RE = /\bGG-\d{4}-\d{4,8}\b/i
+
+export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
+  const auth = useOptionalAuth()
+  const user = auth?.user ?? null
+  const { t } = useLanguage()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+
+  const isAllowedRole = user?.role === 'officer' || user?.role === 'department_user'
+
+  const detectedContextGrievanceId = useMemo(() => {
+    if (activeGrievanceId && GRIEVANCE_ID_QUERY_RE.test(activeGrievanceId)) {
+      return activeGrievanceId.toUpperCase()
+    }
+    const qp = searchParams.get('grievance_id')
+    if (qp && GRIEVANCE_ID_QUERY_RE.test(qp)) {
+      return qp.toUpperCase()
+    }
+    const pathMatch = location.pathname.match(GRIEVANCE_ID_QUERY_RE)
+    return pathMatch ? pathMatch[0].toUpperCase() : null
+  }, [activeGrievanceId, location.pathname, searchParams])
+
+  const [open, setOpen] = useState(false)
+  const [language, setLanguage] = useState<CopilotLanguageOption>('auto')
+  const [input, setInput] = useState('')
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [suggestions, setSuggestions] = useState<CopilotSuggestionItem[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open || !isAllowedRole || suggestions.length > 0) return
+    const controller = new AbortController()
+    fetchCopilotSuggestions(controller.signal)
+      .then((res) => setSuggestions(res.suggestions))
+      .catch(() => {
+        // Non-blocking: user can still type any question freely.
+      })
+    return () => controller.abort()
+  }, [open, isAllowedRole, suggestions.length])
+
+  useEffect(() => {
+    if (!open) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [open])
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+    }
+  }, [messages, loading])
+
+  if (!isAllowedRole) {
+    return null
+  }
+
+  const isOfficer = user.role === 'officer'
+  const roleBadge = isOfficer ? t('copilot.officerBadge') : t('copilot.departmentBadge')
+  const greeting = isOfficer ? t('copilot.officerGreeting') : t('copilot.departmentGreeting')
+
+  const submitMessage = async (rawPrompt: string) => {
+    const trimmed = rawPrompt.trim()
+    if (!trimmed || loading) return
+
+    setError(null)
+    setLastFailedPrompt(null)
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      sender: 'user',
+      text: trimmed,
+    }
+    setMessages((prev) => [...prev, userMsg])
+    setInput('')
+    setLoading(true)
+
+    try {
+      const res: CopilotChatResponse = await sendCopilotMessage({
+        message: trimmed,
+        conversation_id: conversationId,
+        language,
+        grievance_id: detectedContextGrievanceId,
+      })
+      setConversationId(res.conversation_id)
+      const assistantMsg: ChatMessage = {
+        id: `a-${Date.now()}`,
+        sender: 'assistant',
+        text: res.response,
+        language: res.detected_language,
+        references: res.references,
+        recommendations: res.recommendations,
+        draftResponse: res.draft_response,
+        toolCalls: res.tool_calls,
+      }
+      setMessages((prev) => [...prev, assistantMsg])
+    } catch (err) {
+      setLastFailedPrompt(trimmed)
+      setError(err instanceof Error ? err.message : 'Unable to reach AI Staff Copilot.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleClear = async () => {
+    const oldId = conversationId
+    setMessages([])
+    setConversationId(null)
+    setError(null)
+    setLastFailedPrompt(null)
+    if (oldId) {
+      try {
+        await deleteCopilotConversation(oldId)
+      } catch {
+        // Ignore cleanup errors for expired sessions.
+      }
+    }
+  }
+
+  const handleCopyDraft = async (msgId: string, draft: string) => {
+    try {
+      await navigator.clipboard.writeText(draft)
+      setCopiedId(msgId)
+      setTimeout(() => setCopiedId((prev) => (prev === msgId ? null : prev)), 2000)
+    } catch {
+      // Clipboard unavailable in test/restricted context.
+    }
+  }
+
+  return (
+    <>
+      {/* Floating Copilot Launcher */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={t('copilot.launcherLabel')}
+        data-testid="staff-copilot-launcher"
+        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full px-5 py-3 shadow-lg cursor-pointer transition-transform hover:scale-[1.02]"
+        style={{
+          minHeight: '46px',
+          backgroundColor: 'var(--color-primary)',
+          color: '#FFFFFF',
+          border: '1px solid rgba(255,255,255,0.2)',
+          fontWeight: 600,
+          fontSize: 'var(--text-body-sm-size)',
+        }}
+      >
+        <Sparkles size={18} aria-hidden="true" />
+        <span>{t('copilot.launcherLabel')}</span>
+      </button>
+
+      {/* Slide-over Copilot Drawer */}
+      {open && (
+        <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
+          <div
+            className="fixed inset-0 bg-black/25 backdrop-blur-[1px]"
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+          />
+
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('copilot.title')}
+            data-testid="staff-copilot-drawer"
+            className="relative z-10 flex h-full w-full max-w-md flex-col shadow-2xl"
+            style={{
+              backgroundColor: 'var(--color-canvas)',
+              borderLeft: '1px solid var(--color-hairline)',
+            }}
+          >
+            {/* Header */}
+            <header
+              className="flex items-start justify-between gap-3 px-5 py-4"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                borderBottom: '1px solid var(--color-hairline)',
+              }}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Bot size={18} style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+                  <h2 className="type-heading-sm m-0 truncate">{t('copilot.title')}</h2>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span
+                    className="inline-block rounded-full px-2.5 py-0.5 type-body-xs"
+                    style={{
+                      backgroundColor: 'rgba(0, 113, 227, 0.1)',
+                      color: 'var(--color-primary)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {roleBadge}
+                  </span>
+                  {detectedContextGrievanceId && (
+                    <span
+                      className="inline-block rounded-full px-2.5 py-0.5 type-body-xs"
+                      style={{
+                        backgroundColor: 'var(--color-canvas)',
+                        border: '1px solid var(--color-hairline)',
+                        color: 'var(--color-body)',
+                      }}
+                    >
+                      {t('copilot.contextLabel')}: {detectedContextGrievanceId}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    title={t('copilot.clear')}
+                    aria-label={t('copilot.clear')}
+                    className="inline-flex items-center justify-center rounded-full p-2 cursor-pointer"
+                    style={{
+                      minHeight: '36px',
+                      minWidth: '36px',
+                      backgroundColor: 'var(--color-canvas)',
+                      border: '1px solid var(--color-hairline)',
+                      color: 'var(--color-muted)',
+                    }}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label={t('common.close')}
+                  className="inline-flex items-center justify-center rounded-full p-2 cursor-pointer"
+                  style={{
+                    minHeight: '36px',
+                    minWidth: '36px',
+                    backgroundColor: 'var(--color-canvas)',
+                    border: '1px solid var(--color-hairline)',
+                    color: 'var(--color-ink)',
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </header>
+
+            {/* Language Selector + Advisory Notice */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5"
+              style={{ borderBottom: '1px solid var(--color-hairline)' }}
+            >
+              <label className="flex items-center gap-2 type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                <span>{t('copilot.languageLabel')}:</span>
+                <select
+                  aria-label={t('copilot.languageLabel')}
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as CopilotLanguageOption)}
+                  className="px-2 py-1 type-body-xs"
+                  style={{
+                    borderRadius: 'var(--radius-xs)',
+                    border: '1px solid var(--color-hairline)',
+                    backgroundColor: 'var(--color-canvas)',
+                    color: 'var(--color-ink)',
+                  }}
+                >
+                  <option value="auto">{t('copilot.langAuto')}</option>
+                  <option value="English">English</option>
+                  <option value="Hindi">हिन्दी (Hindi)</option>
+                  <option value="Marathi">मराठी (Marathi)</option>
+                </select>
+              </label>
+              <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                Groq Advisory
+              </span>
+            </div>
+
+            {/* Messages & Suggestions */}
+            <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-4">
+              <div
+                className="rounded-xl p-3.5"
+                style={{
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid var(--color-hairline)',
+                }}
+              >
+                <p className="type-body-sm m-0" style={{ color: 'var(--color-body)' }}>
+                  {greeting}
+                </p>
+                <p className="type-body-xs m-0 mt-1.5" style={{ color: 'var(--color-muted)' }}>
+                  {t('copilot.advisoryNotice')}
+                </p>
+              </div>
+
+              {messages.length === 0 && suggestions.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    {t('copilot.suggestedTitle')}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => submitMessage(s.prompt)}
+                        className="rounded-full px-3 py-1.5 text-left type-body-xs cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          border: '1px solid var(--color-hairline)',
+                          color: 'var(--color-primary)',
+                          fontWeight: 500,
+                        }}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col gap-2 ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className="max-w-[92%] rounded-2xl px-4 py-3"
+                    style={{
+                      backgroundColor:
+                        msg.sender === 'user' ? 'var(--color-primary)' : 'var(--color-surface)',
+                      color: msg.sender === 'user' ? '#FFFFFF' : 'var(--color-ink)',
+                      border:
+                        msg.sender === 'user' ? 'none' : '1px solid var(--color-hairline)',
+                    }}
+                  >
+                    <p className="type-body-sm m-0 whitespace-pre-wrap">{msg.text}</p>
+
+                    {msg.sender === 'assistant' && msg.recommendations && msg.recommendations.length > 0 && (
+                      <div className="mt-3 pt-2.5" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+                        <p className="type-body-xs m-0 mb-1" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                          {t('copilot.recommendationsTitle')}
+                        </p>
+                        <ul className="m-0 pl-4 flex flex-col gap-1">
+                          {msg.recommendations.map((rec, idx) => (
+                            <li key={idx} className="type-body-xs" style={{ color: 'var(--color-body)' }}>
+                              {rec}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {msg.sender === 'assistant' && msg.draftResponse && (
+                      <div
+                        className="mt-3 rounded-xl p-3"
+                        style={{
+                          backgroundColor: 'var(--color-canvas)',
+                          border: '1px solid var(--color-hairline)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="type-body-xs" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                            {t('copilot.draftTitle')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyDraft(msg.id, msg.draftResponse || '')}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded type-body-xs cursor-pointer"
+                            style={{
+                              backgroundColor: 'var(--color-surface)',
+                              border: '1px solid var(--color-hairline)',
+                              color: 'var(--color-ink)',
+                            }}
+                          >
+                            {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                            <span>{copiedId === msg.id ? t('copilot.copiedDraft') : t('copilot.copyDraft')}</span>
+                          </button>
+                        </div>
+                        <p className="type-body-xs m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
+                          {msg.draftResponse}
+                        </p>
+                      </div>
+                    )}
+
+                    {msg.sender === 'assistant' && msg.references && msg.references.length > 0 && (
+                      <div className="mt-3 pt-2.5" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+                        <p className="type-body-xs m-0 mb-1.5" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                          {t('copilot.referencesTitle')}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.references.map((ref) => (
+                            <button
+                              key={`${ref.type}-${ref.id}`}
+                              type="button"
+                              disabled={!ref.route}
+                              onClick={() => {
+                                if (ref.route) {
+                                  navigate(ref.route)
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 type-body-xs cursor-pointer disabled:cursor-default"
+                              style={{
+                                backgroundColor: 'var(--color-canvas)',
+                                border: '1px solid var(--color-hairline)',
+                                color: ref.route ? 'var(--color-primary)' : 'var(--color-body)',
+                              }}
+                            >
+                              <span>{ref.id}</span>
+                              {ref.route && <ExternalLink size={11} aria-hidden="true" />}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {loading && (
+                <div
+                  className="self-start rounded-2xl px-4 py-3 type-body-xs"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-hairline)',
+                    color: 'var(--color-muted)',
+                  }}
+                >
+                  {t('copilot.thinking')}
+                </div>
+              )}
+
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl p-3 flex items-center justify-between gap-2"
+                  style={{
+                    backgroundColor: 'rgba(220, 38, 38, 0.08)',
+                    border: '1px solid rgba(220, 38, 38, 0.25)',
+                  }}
+                >
+                  <span className="type-body-xs" style={{ color: '#991b1b' }}>
+                    {error}
+                  </span>
+                  {lastFailedPrompt && (
+                    <button
+                      type="button"
+                      onClick={() => submitMessage(lastFailedPrompt)}
+                      className="inline-flex items-center gap-1 rounded-full px-3 py-1 type-body-xs cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--color-canvas)',
+                        border: '1px solid var(--color-hairline)',
+                        color: 'var(--color-ink)',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <RotateCcw size={12} />
+                      <span>{t('common.retry')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Input Footer */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void submitMessage(input)
+              }}
+              className="flex items-center gap-2 px-4 py-3"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                borderTop: '1px solid var(--color-hairline)',
+              }}
+            >
+              <input
+                type="text"
+                aria-label={t('copilot.placeholder')}
+                placeholder={t('copilot.placeholder')}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={loading}
+                maxLength={2000}
+                className="flex-1 px-3.5 py-2 type-body-sm"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-full)',
+                  border: '1px solid var(--color-hairline)',
+                  backgroundColor: 'var(--color-canvas)',
+                  color: 'var(--color-ink)',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={loading || !input.trim()}
+                aria-label={t('copilot.send')}
+                className="inline-flex items-center justify-center rounded-full px-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{
+                  minHeight: 'var(--target-min-height)',
+                  backgroundColor: 'var(--color-primary)',
+                  color: '#FFFFFF',
+                }}
+              >
+                <Send size={16} />
+              </button>
+            </form>
+          </aside>
+        </div>
+      )}
+    </>
+  )
+}

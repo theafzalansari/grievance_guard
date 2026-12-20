@@ -224,3 +224,25 @@ export async function apiPostForBlob<TBody>(
 
   return response.blob()
 }
+
+export async function apiDelete<TResponse>(
+  path: string,
+  signal?: AbortSignal,
+): Promise<TResponse> {
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+      },
+    },
+    signal,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(await parseErrorMessage(response), response.status)
+  }
+
+  return (await response.json()) as TResponse
+}
