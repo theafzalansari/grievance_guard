@@ -68,10 +68,16 @@ def _to_citizen_safe_grievance(doc: dict[str, Any]) -> dict[str, Any]:
         "created_at": resp.created_at,
         "updated_at": resp.updated_at,
         "progress_notes": resp.progress_notes,
+        "attachments": [a.model_dump() for a in resp.attachments],
         "resolution_note": resp.resolution_note,
         "resolution_proposed_by_name": resp.resolution_proposed_by_name,
         "resolution_proposed_at": resp.resolution_proposed_at,
         "resolution_attachments": [a.model_dump() for a in resp.resolution_attachments],
+        "resolution_image_check": (
+            resp.resolution_image_check.model_dump(mode="json")
+            if resp.resolution_image_check is not None
+            else None
+        ),
         "resolution_history": resp.resolution_history,
         "citizen_confirmation_status": resp.citizen_confirmation_status,
         "citizen_confirmed_at": resp.citizen_confirmed_at,

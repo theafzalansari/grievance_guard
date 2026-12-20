@@ -32,6 +32,7 @@ from app.schemas.grievance import (
 from app.services.priority_service import PriorityScoringService
 
 if TYPE_CHECKING:
+    from app.ai.image_check_service import BeforeAfterImageCheckService
     from app.services.action_dispatcher import ActionDispatcher
     from app.services.audit_service import AuditService
     from app.services.cluster_service import ClusterService
@@ -110,6 +111,7 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         resolution_proposed_by_name=doc.get("resolution_proposed_by_name"),
         resolution_proposed_at=doc.get("resolution_proposed_at"),
         resolution_attachments=doc.get("resolution_attachments", []),
+        resolution_image_check=doc.get("resolution_image_check"),
         resolution_history=doc.get("resolution_history", []),
         citizen_confirmation_status=doc.get("citizen_confirmation_status"),
         citizen_confirmed_at=doc.get("citizen_confirmed_at"),
@@ -154,6 +156,7 @@ class GrievanceService:
         notification_service: NotificationService | None = None,
         sla_service: SlaService | None = None,
         action_dispatcher: ActionDispatcher | None = None,
+        image_check_service: BeforeAfterImageCheckService | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
@@ -162,6 +165,7 @@ class GrievanceService:
         self._notifications = notification_service
         self._sla = sla_service
         self._actions = action_dispatcher
+        self._image_check = image_check_service
 
     async def _resolve_category_reference(
         self,
@@ -835,6 +839,25 @@ class GrievanceService:
         history = list(existing.get("resolution_history") or [])
         attempt_number = len(history) + 1
         attachments_dump = [att.model_dump() for att in payload.attachments]
+
+        image_check_dump: dict[str, Any] | None = None
+        if self._image_check is not None:
+            candidate_checks: list[Any] = []
+            if existing.get("resolution_image_check") is not None:
+                candidate_checks.append(existing.get("resolution_image_check"))
+            for prev_attempt in reversed(history):
+                if isinstance(prev_attempt, dict) and prev_attempt.get("image_check") is not None:
+                    candidate_checks.append(prev_attempt.get("image_check"))
+
+            image_check_result = await self._image_check.evaluate(
+                before_attachments=existing.get("attachments") or [],
+                after_attachments=payload.attachments,
+                category=existing.get("category"),
+                title=existing.get("title"),
+                previous_results=candidate_checks,
+            )
+            image_check_dump = image_check_result.model_dump(mode="json")
+
         history.append(
             {
                 "attempt_number": attempt_number,
@@ -843,6 +866,7 @@ class GrievanceService:
                 "proposed_by_role": actor.role,
                 "remarks": payload.resolution_remarks,
                 "attachments": attachments_dump,
+                "image_check": image_check_dump,
                 "proposed_at": now.isoformat(),
                 "outcome": "pending",
                 "citizen_feedback": None,
@@ -860,6 +884,7 @@ class GrievanceService:
                 "resolution_proposed_by_name": actor.full_name,
                 "resolution_proposed_at": now,
                 "resolution_attachments": attachments_dump,
+                "resolution_image_check": image_check_dump,
                 "resolution_history": history,
                 "citizen_confirmation_status": "pending",
                 "updated_at": now,

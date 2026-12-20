@@ -1,7 +1,13 @@
 import { apiGet, apiPatch, apiPost } from './apiClient'
 import type { AuditEvent } from './auditService'
 import type { UserProfile } from './authService'
-import type { Grievance, GrievanceListResponse, GrievanceStatus } from './grievanceService'
+import type {
+  Grievance,
+  GrievanceAttachment,
+  GrievanceListResponse,
+  GrievanceStatus,
+  ResolutionImageCheck,
+} from './grievanceService'
 import type { SlaGrievanceListResponse } from './slaService'
 
 export interface CitizenGrievanceSummary {
@@ -27,11 +33,16 @@ export interface CitizenGrievanceSummary {
   resolution_note?: string | null
   resolution_proposed_by_name?: string | null
   resolution_proposed_at?: string | null
+  attachments?: GrievanceAttachment[]
+  resolution_attachments?: GrievanceAttachment[]
+  resolution_image_check?: ResolutionImageCheck | null
   resolution_history?: Array<{
     attempt_number: number
     proposed_by_name?: string | null
     proposed_by_role?: string | null
     remarks: string
+    attachments?: GrievanceAttachment[]
+    image_check?: ResolutionImageCheck | null
     proposed_at: string
     outcome: 'pending' | 'confirmed' | 'disputed'
     citizen_feedback?: string | null
@@ -195,6 +206,18 @@ export async function updateDepartmentGrievance(
   return apiPatch<Grievance, typeof payload>(
     `/api/v1/department/grievances/${encodeURIComponent(grievanceId)}`,
     payload,
+  )
+}
+
+export async function proposeDepartmentResolution(
+  grievanceId: string,
+  payload: { resolution_remarks: string; attachments?: GrievanceAttachment[] },
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiPost<Grievance, typeof payload>(
+    `/api/v1/department/grievances/${encodeURIComponent(grievanceId)}/propose-resolution`,
+    payload,
+    signal,
   )
 }
 

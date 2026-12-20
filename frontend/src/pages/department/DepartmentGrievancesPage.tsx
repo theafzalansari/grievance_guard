@@ -2,13 +2,30 @@ import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Card, Modal } from '../../components'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
+import { PhotoUploadInput } from '../../components/PhotoUploadInput'
+import { ResolutionEvidenceSection } from '../../components/ResolutionEvidenceSection'
+import { useLanguage } from '../../contexts/LanguageContext'
+import type { UiLanguage } from '../../i18n/translations'
 import type { UserProfile } from '../../services/authService'
-import type { Grievance, GrievanceListResponse, GrievanceStatus } from '../../services/grievanceService'
+import type {
+  Grievance,
+  GrievanceAttachment,
+  GrievanceLanguage,
+  GrievanceListResponse,
+  GrievanceStatus,
+} from '../../services/grievanceService'
 import {
   fetchDepartmentGrievances,
   fetchDepartmentTeam,
+  proposeDepartmentResolution,
   updateDepartmentGrievance,
 } from '../../services/roleWorkspaceService'
+
+function toGrievanceLanguage(uiLang: UiLanguage): GrievanceLanguage {
+  if (uiLang === 'hi') return 'Hindi'
+  if (uiLang === 'mr') return 'Marathi'
+  return 'English'
+}
 
 const ALLOWED_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> = {
   submitted: ['triaged', 'in_review', 'escalated'],
@@ -22,6 +39,7 @@ const ALLOWED_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> =
 }
 
 export function DepartmentGrievancesPage() {
+  const { language, t } = useLanguage()
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -33,6 +51,10 @@ export function DepartmentGrievancesPage() {
   const [staffId, setStaffId] = useState('')
   const [progressNote, setProgressNote] = useState('')
   const [resolutionNote, setResolutionNote] = useState('')
+  const [resolutionRemarks, setResolutionRemarks] = useState('')
+  const [afterAttachments, setAfterAttachments] = useState<GrievanceAttachment[]>([])
+  const [proposalSuccess, setProposalSuccess] = useState<string | null>(null)
+  const [proposing, setProposing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -82,6 +104,9 @@ export function DepartmentGrievancesPage() {
     setStaffId(item.assigned_staff_user_id ?? '')
     setProgressNote('')
     setResolutionNote(item.resolution_note ?? '')
+    setResolutionRemarks('')
+    setAfterAttachments([])
+    setProposalSuccess(null)
   }
 
   const handleUpdate = async (e: FormEvent, nextStatus?: GrievanceStatus) => {
@@ -103,6 +128,34 @@ export function DepartmentGrievancesPage() {
       setError(err instanceof Error ? err.message : 'Unable to update grievance')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleProposeResolution = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!selected || proposing) return
+    const trimmed = resolutionRemarks.trim()
+    if (trimmed.length < 5) {
+      setError('Please enter resolution remarks (at least 5 characters).')
+      return
+    }
+    setProposing(true)
+    setError(null)
+    setProposalSuccess(null)
+    try {
+      const updated = await proposeDepartmentResolution(selected.grievance_id, {
+        resolution_remarks: trimmed,
+        attachments: afterAttachments,
+      })
+      setSelected(updated)
+      setResolutionRemarks('')
+      setAfterAttachments([])
+      setProposalSuccess(t('resolution.proposeSuccess'))
+      refresh()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to propose resolution')
+    } finally {
+      setProposing(false)
     }
   }
 
@@ -278,11 +331,19 @@ export function DepartmentGrievancesPage() {
         ariaLabel="Department grievance action modal"
       >
         {selected && (
-          <form onSubmit={(e) => handleUpdate(e)} className="flex flex-col gap-4">
-            <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="department" />
-            <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
-              {selected.description}
-            </p>
+          <div className="flex flex-col gap-4">
+            <form onSubmit={(e) => handleUpdate(e)} className="flex flex-col gap-4">
+              <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="department" />
+              <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
+                {selected.description}
+              </p>
+
+              <ResolutionEvidenceSection
+                beforeAttachments={selected.attachments}
+                afterAttachments={selected.resolution_attachments}
+                imageCheck={selected.resolution_image_check}
+                showMissingCheckNotice={selected.status === 'pending_citizen_confirmation'}
+              />
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
@@ -348,7 +409,7 @@ export function DepartmentGrievancesPage() {
             </label>
 
             <div className="flex flex-wrap items-center gap-2 pt-2">
-              <Button type="submit" variant="secondary" disabled={saving}>
+              <Button type="submit" variant="secondary" disabled={saving || proposing}>
                 Save Notes / Assignment
               </Button>
               {ALLOWED_TRANSITIONS[selected.status].map((nextStatus) => (
@@ -356,7 +417,7 @@ export function DepartmentGrievancesPage() {
                   key={nextStatus}
                   type="button"
                   variant={nextStatus === 'resolved' ? 'primary' : 'secondary'}
-                  disabled={saving}
+                  disabled={saving || proposing}
                   onClick={(e) => handleUpdate(e as unknown as FormEvent, nextStatus)}
                 >
                   Mark {nextStatus.replace('_', ' ')}
@@ -364,6 +425,83 @@ export function DepartmentGrievancesPage() {
               ))}
             </div>
           </form>
+
+          {proposalSuccess && (
+            <p
+              role="status"
+              className="m-0 p-2.5 type-body-xs"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-primary)',
+                borderRadius: 'var(--radius-xs)',
+                color: 'var(--color-ink)',
+                fontWeight: 600,
+              }}
+            >
+              {proposalSuccess}
+            </p>
+          )}
+
+          {['triaged', 'in_review', 'escalated', 'reopened'].includes(selected.status) && (
+            <form
+              onSubmit={handleProposeResolution}
+              className="p-3.5 flex flex-col gap-3"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-hairline)',
+                borderRadius: 'var(--radius-xs)',
+              }}
+            >
+              <label className="flex flex-col gap-1.5">
+                <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {t('resolution.proposeTitle')}
+                </span>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={5}
+                  value={resolutionRemarks}
+                  onChange={(e) => setResolutionRemarks(e.target.value)}
+                  placeholder={t('resolution.proposeRemarksPlaceholder')}
+                  className="p-2.5 type-body-xs"
+                  style={{
+                    borderRadius: 'var(--radius-xs)',
+                    border: '1px solid var(--color-hairline)',
+                    backgroundColor: 'var(--color-canvas)',
+                    color: 'var(--color-ink)',
+                  }}
+                />
+              </label>
+
+              <div className="flex flex-col gap-1">
+                <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                  {t('resolution.afterPhotosLabel')}
+                </span>
+                <div
+                  style={{
+                    borderRadius: 'var(--radius-xs)',
+                    border: '1px solid var(--color-hairline)',
+                    backgroundColor: 'var(--color-canvas)',
+                  }}
+                >
+                  <PhotoUploadInput
+                    attachments={afterAttachments}
+                    language={toGrievanceLanguage(language)}
+                    onChange={setAfterAttachments}
+                    buttonLabel={t('resolution.addAfterPhotoBtn')}
+                    disabled={proposing || saving}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Button type="submit" variant="primary" disabled={proposing || saving}>
+                  <span>{t('resolution.proposeBtn')}</span>
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
         )}
       </Modal>
     </div>

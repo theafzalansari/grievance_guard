@@ -5,6 +5,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.ai.gemini_client import GeminiClient
+from app.ai.image_check_service import BeforeAfterImageCheckService
 from app.api.auth_deps import get_optional_current_user, require_officer_route_access, require_roles
 from app.api.clusters import get_cluster_service
 from app.api.sla import get_sla_service
@@ -63,6 +65,13 @@ def get_grievance_service(
         audit_service=audit_service,
         webhook_service=webhook_service,
     )
+    image_check_service = BeforeAfterImageCheckService(
+        gemini_client=GeminiClient(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+            timeout_seconds=settings.gemini_timeout_seconds,
+        )
+    )
     return GrievanceService(
         repository=GrievanceRepository(database),
         reference_repository=ReferenceRepository(database),
@@ -71,6 +80,7 @@ def get_grievance_service(
         notification_service=notification_service,
         sla_service=sla_service,
         action_dispatcher=action_dispatcher,
+        image_check_service=image_check_service,
     )
 
 

@@ -15,6 +15,21 @@ export type GrievanceStatus =
   | 'closed'
 export type GrievanceUrgency = 'low' | 'medium' | 'high' | 'critical'
 export type GrievanceSeverity = 'low' | 'medium' | 'high' | 'critical'
+export type ImageCheckLikelihood = 'high' | 'medium' | 'low' | 'uncertain'
+export type ImageCheckStatus = 'completed' | 'skipped' | 'unavailable'
+
+export interface ResolutionImageCheck {
+  status: ImageCheckStatus
+  same_location_likelihood: ImageCheckLikelihood
+  apparent_fix_likelihood: ImageCheckLikelihood
+  reasoning: string
+  disclaimer: string
+  before_count: number
+  after_count: number
+  image_pair_hash?: string | null
+  error_code?: string | null
+  checked_at?: string | null
+}
 
 export interface GrievanceLocation {
   district: string
@@ -62,11 +77,14 @@ export interface Grievance {
   resolution_proposed_by_name?: string | null
   resolution_proposed_at?: string | null
   resolution_attachments?: GrievanceAttachment[]
+  resolution_image_check?: ResolutionImageCheck | null
   resolution_history?: Array<{
     attempt_number: number
     proposed_by_name?: string | null
     proposed_by_role?: string | null
     remarks: string
+    attachments?: GrievanceAttachment[]
+    image_check?: ResolutionImageCheck | null
     proposed_at: string
     outcome: 'pending' | 'confirmed' | 'disputed'
     citizen_feedback?: string | null

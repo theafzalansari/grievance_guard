@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.ai.image_check_schemas import BeforeAfterImageCheckResult
+
 from app.models.grievance import (
     GrievanceLanguage,
     GrievanceAttachment,
@@ -228,6 +230,7 @@ class GrievanceResponse(BaseModel):
     resolution_proposed_by_name: str | None = None
     resolution_proposed_at: datetime | None = None
     resolution_attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    resolution_image_check: BeforeAfterImageCheckResult | None = None
     resolution_history: list[dict[str, Any]] = Field(default_factory=list)
     citizen_confirmation_status: str | None = None
     citizen_confirmed_at: datetime | None = None

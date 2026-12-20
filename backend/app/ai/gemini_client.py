@@ -11,6 +11,8 @@ from google.genai import errors as genai_errors
 from google.genai import types
 from pydantic import ValidationError
 
+from app.ai.image_check_prompts import IMAGE_CHECK_SYSTEM_INSTRUCTION
+from app.ai.image_check_schemas import GeminiImageComparisonPayload
 from app.ai.intake_prompts import INTAKE_SYSTEM_INSTRUCTION
 from app.ai.intake_schemas import GeminiExtractedPayload
 from app.ai.transcription_prompts import (
@@ -256,4 +258,85 @@ class GeminiClient:
         except (json.JSONDecodeError, ValidationError) as exc:
             raise GeminiMalformedResponseError(
                 "Voice service returned an unreadable response."
+            ) from exc
+
+    async def compare_before_after_images(
+        self,
+        *,
+        before_images: list[tuple[bytes, str]],
+        after_images: list[tuple[bytes, str]],
+        prompt: str,
+        timeout_seconds: float | None = None,
+        max_output_tokens: int = 256,
+    ) -> GeminiImageComparisonPayload:
+        """Compare before/after evidence images in a single multimodal Gemini call."""
+        if not before_images or not after_images:
+            raise ValueError("Both before_images and after_images are required.")
+
+        client = self._get_client()
+        effective_timeout = timeout_seconds if timeout_seconds is not None else self._timeout_seconds
+        config = types.GenerateContentConfig(
+            system_instruction=IMAGE_CHECK_SYSTEM_INSTRUCTION,
+            temperature=0.1,
+            max_output_tokens=max_output_tokens,
+            response_mime_type="application/json",
+            response_schema=GeminiImageComparisonPayload,
+            http_options=types.HttpOptions(timeout=max(1000, int(effective_timeout * 1000))),
+        )
+
+        contents: list[Any] = ["BEFORE (citizen complaint photos):"]
+        for image_bytes, mime_type in before_images:
+            contents.append(types.Part.from_bytes(data=image_bytes, mime_type=mime_type))
+        contents.append("AFTER (department resolution photos):")
+        for image_bytes, mime_type in after_images:
+            contents.append(types.Part.from_bytes(data=image_bytes, mime_type=mime_type))
+        contents.append(prompt)
+
+        try:
+            response = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._model,
+                    contents=contents,
+                    config=config,
+                ),
+                timeout=effective_timeout + 2.0,
+            )
+        except TimeoutError as exc:
+            logger.warning("Gemini image comparison timed out after %.1fs.", effective_timeout)
+            raise GeminiTimeoutError(
+                "Automated image comparison timed out. Citizen review remains required."
+            ) from exc
+        except genai_errors.APIError as exc:
+            status_code = getattr(exc, "code", None)
+            error_text = _sanitize_api_error_text(exc, self._api_key)
+            logger.warning(
+                "Gemini image comparison API error (HTTP %s): %s",
+                status_code,
+                error_text,
+            )
+            if status_code in {401, 403}:
+                raise GeminiAuthError(
+                    "Image comparison authentication failed. Citizen review remains required."
+                ) from exc
+            if status_code == 429:
+                raise GeminiQuotaError(
+                    "Image comparison quota is temporarily exceeded. Citizen review remains required."
+                ) from exc
+            raise GeminiUnavailableError(
+                "Automated image comparison is temporarily unavailable."
+            ) from exc
+        except Exception as exc:  # pragma: no cover - network/SDK defensive boundary
+            logger.warning("Unexpected Gemini image comparison failure: %s", type(exc).__name__)
+            raise GeminiUnavailableError(
+                "Unable to reach automated image comparison service."
+            ) from exc
+
+        raw_text = getattr(response, "text", None)
+        if not raw_text or not raw_text.strip():
+            raise GeminiMalformedResponseError("Image comparison returned an empty response.")
+        try:
+            return GeminiImageComparisonPayload.model_validate(json.loads(raw_text))
+        except (json.JSONDecodeError, ValidationError) as exc:
+            raise GeminiMalformedResponseError(
+                "Image comparison returned malformed structured output."
             ) from exc
