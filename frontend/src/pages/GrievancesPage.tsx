@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Modal } from '../components'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
+import { GrievanceAssignmentPanel } from '../components/GrievanceAssignmentPanel'
 import { useLanguage } from '../contexts/LanguageContext'
 import { formatLocaleDateTime } from '../i18n/formatters'
 import { useGrievances } from '../hooks/useGrievances'
@@ -752,6 +753,13 @@ export function GrievancesPage() {
                   </dd>
                 </div>
               )}
+              <GrievanceAssignmentPanel
+                grievance={selectedDetail}
+                onAssigned={(updated) => {
+                  setSelectedDetail(updated)
+                  grievances.refresh()
+                }}
+              />
               <GlassBoxCaseCard grievanceId={selectedDetail.grievance_id} scope="officer" />
               {selectedDetail.resolution_note && (
                 <div

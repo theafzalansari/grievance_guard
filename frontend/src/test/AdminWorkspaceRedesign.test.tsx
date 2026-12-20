@@ -7,9 +7,22 @@ import { AdminGrievancesPage } from '../pages/admin/AdminGrievancesPage'
 import { AdminIncidentMapPage } from '../pages/admin/AdminIncidentMapPage'
 import { AdminOverviewPage } from '../pages/admin/AdminOverviewPage'
 import * as adminOpsService from '../services/adminOpsService'
+import * as gisService from '../services/gisService'
 import * as grievanceService from '../services/grievanceService'
 
+vi.mock('react-leaflet', () => ({
+  MapContainer: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="leaflet-map">{children}</div>
+  ),
+  TileLayer: () => <div data-testid="leaflet-tiles" />,
+  CircleMarker: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="hotspot-marker">{children}</div>
+  ),
+  Tooltip: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}))
+
 vi.mock('../services/adminOpsService')
+vi.mock('../services/gisService')
 vi.mock('../services/grievanceService')
 
 describe('Administrator Workspace Redesign', () => {
@@ -148,13 +161,51 @@ describe('Administrator Workspace Redesign', () => {
     )
   })
 
-  it('renders AdminActivityPage and honest AdminIncidentMapPage placeholder', async () => {
+  it('renders AdminActivityPage and live GIS AdminIncidentMapPage', async () => {
     vi.mocked(adminOpsService.fetchAdminActivity).mockResolvedValue({
       items: [],
       total: 0,
       page: 1,
       page_size: 40,
       total_pages: 0,
+    })
+    vi.mocked(gisService.fetchGisHotspots).mockResolvedValue({
+      visualization_mode: 'open_cases',
+      scope_role: 'admin',
+      scoped_department_id: null,
+      summary: {
+        total_hotspots: 1,
+        mapped_hotspots: 1,
+        unmapped_hotspots: 0,
+        total_open_grievances: 3,
+        total_resolved_grievances: 1,
+      },
+      hotspots: [
+        {
+          cluster_id: 'CLU-2026-000001',
+          taluka: 'Haveli',
+          district: 'Pune',
+          latitude: 18.5204,
+          longitude: 73.8567,
+          is_approximate: true,
+          location_precision_label: 'Approximate hotspot location — taluka-level data',
+          category_id: 'C001',
+          category: 'Roads and Infrastructure',
+          department_ids: ['D001'],
+          cluster_status: 'active',
+          total_grievances: 4,
+          open_grievances: 3,
+          resolved_grievances: 1,
+          priority_distribution: { high: 2, medium: 2 },
+          sla_distribution: { AT_RISK: 2, ON_TRACK: 1, RESOLVED: 1 },
+          priority_weight_score: 140,
+          recurrence_count: 4,
+          marker_weight: 3,
+          latest_activity_at: '2026-12-20T07:00:00Z',
+          grievance_ids: ['GG-2026-000009'],
+        },
+      ],
+      unmapped_hotspots: [],
     })
 
     render(
@@ -169,6 +220,10 @@ describe('Administrator Workspace Redesign', () => {
     await waitFor(() =>
       expect(screen.getByText('No operational events match the selected filters.')).toBeTruthy(),
     )
-    expect(screen.getByText(/GIS Incident Map will be integrated/i)).toBeTruthy()
+    await waitFor(() =>
+      expect(screen.getByTestId('hotspot-marker')).toBeTruthy(),
+    )
+    expect(screen.getByText(/Haveli/)).toBeTruthy()
+    expect(screen.queryByText(/GIS Incident Map will be integrated/i)).toBeNull()
   })
 })

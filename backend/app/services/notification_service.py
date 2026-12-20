@@ -279,6 +279,34 @@ class NotificationService:
                 additional_message=f"Tracking ID: {gid}",
             )
 
+    async def notify_staff_assigned(
+        self,
+        grievance_doc: dict[str, Any],
+        *,
+        staff_user: dict[str, Any],
+        is_reassignment: bool = False,
+        assigned_by_name: str | None = None,
+    ) -> None:
+        """Send an in-app notification to the newly assigned staff member (no citizen email)."""
+        gid = str(grievance_doc.get("grievance_id") or "")
+        dept_name = str(grievance_doc.get("assigned_department") or "Department")
+        action_label = "reassigned" if is_reassignment else "assigned"
+        by_suffix = f" by {assigned_by_name}" if assigned_by_name else ""
+        await self._create_in_app_notification(
+            recipient_user_id=str(staff_user["user_id"]),
+            recipient_role=str(staff_user.get("role", "officer")),
+            grievance_id=gid,
+            event_type="OFFICER_ASSIGNED",
+            title=f"Grievance {action_label.capitalize()}: {gid}",
+            message=f"You have been {action_label} grievance {gid} ({dept_name}){by_suffix}.",
+            idempotency_key=f"OFFICER_ASSIGNED:{gid}:{staff_user['user_id']}:{len(grievance_doc.get('assignment_history') or [])}",
+            metadata={
+                "department_id": grievance_doc.get("department_id"),
+                "is_reassignment": is_reassignment,
+            },
+            expect_email=False,
+        )
+
     # --- Event B: Department Assigned ---
     async def notify_department_assigned(self, grievance_doc: dict[str, Any]) -> None:
         gid = str(grievance_doc.get("grievance_id") or "")
