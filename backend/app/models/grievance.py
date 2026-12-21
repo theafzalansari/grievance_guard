@@ -113,6 +113,7 @@ class GrievanceDocument(BaseModel):
     is_sensitive: bool = False
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False
+    followed_cluster_id: str | None = None
     submission_date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

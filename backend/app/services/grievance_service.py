@@ -102,6 +102,7 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         created_at=created_at,
         updated_at=doc["updated_at"],
         potential_duplicates=doc.get("potential_duplicates", []),
+        followed_cluster_id=doc.get("followed_cluster_id"),
         submitted_by_user_id=doc.get("submitted_by_user_id"),
         assigned_staff_user_id=doc.get("assigned_staff_user_id"),
         assignment_history=doc.get("assignment_history", []),
@@ -577,6 +578,63 @@ class GrievanceService:
                 logger.debug("Initial predictive SLA sync skipped (%s).", type(exc).__name__)
 
         advisory_duplicates = []
+        linked_incident = None
+        follow_cluster_status: str | None = None
+        follow_cluster_message: str | None = None
+
+        if payload.follow_cluster_id:
+            if self._cluster is None:
+                follow_cluster_status = "failed"
+                follow_cluster_message = (
+                    "Your grievance was filed independently with its own tracking ID, "
+                    "but nearby incident linking is currently unavailable."
+                )
+            else:
+                try:
+                    link_result = await self._cluster.link_following_grievance(
+                        cluster_id=payload.follow_cluster_id,
+                        grievance_doc=persisted,
+                        category_doc=cat_doc,
+                    )
+                    if link_result.linked and link_result.cluster_id:
+                        updated_with_link = await self._repository.update_fields(
+                            grievance_id,
+                            {"followed_cluster_id": link_result.cluster_id},
+                        )
+                        if updated_with_link is not None:
+                            persisted = updated_with_link
+                        follow_cluster_status = "linked"
+                        follow_cluster_message = (
+                            "Your grievance was filed with an independent tracking ID and linked to the nearby incident."
+                        )
+                        linked_incident = link_result.summary
+                    else:
+                        follow_cluster_status = "failed"
+                        reason_text = link_result.reason or "The selected incident is no longer eligible."
+                        follow_cluster_message = (
+                            f"Your grievance was filed independently with its own tracking ID, "
+                            f"but could not be linked to the nearby incident: {reason_text}"
+                        )
+                        if self._audit is not None:
+                            await self._audit.record_event(
+                                event_type="FOLLOW_INCIDENT_SKIPPED",
+                                actor_type="system",
+                                entity_type="grievance",
+                                entity_id=grievance_id,
+                                correlation_id=correlation_id,
+                                metadata={
+                                    "requested_cluster_id": payload.follow_cluster_id,
+                                    "reason": reason_text,
+                                },
+                            )
+                except Exception as exc:
+                    logger.warning("Following incident link failed (%s).", type(exc).__name__)
+                    follow_cluster_status = "failed"
+                    follow_cluster_message = (
+                        "Your grievance was filed independently with its own tracking ID, "
+                        "but linking to the selected nearby incident failed."
+                    )
+
         if self._cluster is not None:
             try:
                 advisory_duplicates = await self._cluster.detect_advisory_duplicates(persisted)
@@ -586,14 +644,32 @@ class GrievanceService:
         if self._notifications is not None:
             try:
                 await self._notifications.notify_grievance_submitted(persisted)
+                if follow_cluster_status == "linked" and linked_incident is not None:
+                    await self._notifications.notify_lifecycle_event(
+                        event_type="INCIDENT_LINKED",
+                        grievance_doc=persisted,
+                        title="Linked to Nearby Incident",
+                        message=(
+                            f"Grievance {grievance_id} is linked to nearby {linked_incident.category} "
+                            f"incident ({linked_incident.cluster_id}) while retaining independent tracking."
+                        ),
+                    )
                 if resolved_dept_id or resolved_dept_name:
                     await self._notifications.notify_department_assigned(persisted)
             except Exception as exc:
                 logger.warning("Submission notification skipped (%s).", type(exc).__name__)
 
         response = _to_grievance_response(persisted)
+        updates_for_response: dict[str, Any] = {}
         if advisory_duplicates:
-            response = response.model_copy(update={"potential_duplicates": advisory_duplicates})
+            updates_for_response["potential_duplicates"] = advisory_duplicates
+        if follow_cluster_status is not None:
+            updates_for_response["follow_cluster_status"] = follow_cluster_status
+            updates_for_response["follow_cluster_message"] = follow_cluster_message
+        if linked_incident is not None:
+            updates_for_response["linked_incident"] = linked_incident
+        if updates_for_response:
+            response = response.model_copy(update=updates_for_response)
         return response
 
     async def get_grievance(self, grievance_id: str) -> GrievanceResponse:
@@ -601,7 +677,16 @@ class GrievanceService:
         doc = await self._repository.get_by_grievance_id(grievance_id)
         if doc is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
-        return _to_grievance_response(doc)
+        response = _to_grievance_response(doc)
+        followed_cid = doc.get("followed_cluster_id")
+        if followed_cid and self._cluster is not None:
+            try:
+                linked_summary = await self._cluster.get_linked_incident_summary(str(followed_cid))
+                if linked_summary is not None:
+                    response = response.model_copy(update={"linked_incident": linked_summary})
+            except Exception:
+                pass
+        return response
 
     async def list_grievances(
         self,

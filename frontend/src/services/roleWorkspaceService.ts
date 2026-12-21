@@ -6,6 +6,7 @@ import type {
   GrievanceAttachment,
   GrievanceListResponse,
   GrievanceStatus,
+  LinkedIncidentSummary,
   ResolutionImageCheck,
 } from './grievanceService'
 import type { SlaGrievanceListResponse } from './slaService'
@@ -34,6 +35,8 @@ export interface CitizenGrievanceSummary {
   resolution_proposed_by_name?: string | null
   resolution_proposed_at?: string | null
   attachments?: GrievanceAttachment[]
+  followed_cluster_id?: string | null
+  linked_incident?: LinkedIncidentSummary | null
   resolution_attachments?: GrievanceAttachment[]
   resolution_image_check?: ResolutionImageCheck | null
   resolution_history?: Array<{

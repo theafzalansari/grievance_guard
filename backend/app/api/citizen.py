@@ -13,6 +13,7 @@ from app.api.auth_deps import require_roles
 from app.api.grievances import get_grievance_service
 from app.api.sla import get_sla_service
 from app.database.client import get_database
+from app.database.cluster_repository import ClusterRepository
 from app.database.grievance_repository import GrievanceRepository
 from app.models.grievance import GrievanceStatus
 from app.schemas.auth import UserPublicResponse
@@ -21,6 +22,7 @@ from app.schemas.grievance import (
     CitizenDisputeResolutionRequest,
     GrievanceResponse,
 )
+from app.services.cluster_service import ClusterService
 from app.services.grievance_service import (
     ConflictStateError,
     GrievanceNotFoundError,
@@ -69,6 +71,7 @@ def _to_citizen_safe_grievance(doc: dict[str, Any]) -> dict[str, Any]:
         "updated_at": resp.updated_at,
         "progress_notes": resp.progress_notes,
         "attachments": [a.model_dump() for a in resp.attachments],
+        "followed_cluster_id": resp.followed_cluster_id,
         "resolution_note": resp.resolution_note,
         "resolution_proposed_by_name": resp.resolution_proposed_by_name,
         "resolution_proposed_at": resp.resolution_proposed_at,
@@ -157,6 +160,19 @@ async def get_my_grievance_detail(
             detail="You can only view grievances submitted by your account.",
         )
     data = _to_citizen_safe_grievance(doc)
+    followed_cid = doc.get("followed_cluster_id")
+    if followed_cid:
+        try:
+            cluster_service = ClusterService(
+                cluster_repository=ClusterRepository(database),
+                grievance_repository=repo,
+            )
+            linked = await cluster_service.get_linked_incident_summary(str(followed_cid))
+            data["linked_incident"] = linked.model_dump(mode="json") if linked else None
+        except Exception:
+            data["linked_incident"] = None
+    else:
+        data["linked_incident"] = None
     try:
         sla = await sla_service.get_grievance_sla(grievance_id)
         data["sla"] = {

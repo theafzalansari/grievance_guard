@@ -1,7 +1,7 @@
 """Pydantic schemas for grievance API requests and responses."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -15,7 +15,7 @@ from app.models.grievance import (
     GrievanceStatus,
     GrievanceUrgency,
 )
-from app.schemas.cluster import DuplicateCandidate
+from app.schemas.cluster import DuplicateCandidate, LinkedIncidentSummary
 
 
 class LocationSchema(BaseModel):
@@ -59,6 +59,7 @@ class GrievanceCreateRequest(BaseModel):
     analysis_token: str | None = Field(default=None, max_length=2048)
     trace_id: str | None = Field(default=None, max_length=128)
     ai_provenance: dict[str, Any] | None = Field(default=None)
+    follow_cluster_id: str | None = Field(default=None, max_length=64)
     is_sensitive: bool = False
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False
@@ -79,6 +80,7 @@ class GrievanceCreateRequest(BaseModel):
         "department_id",
         "assigned_department",
         "analysis_token",
+        "follow_cluster_id",
     )
     @classmethod
     def strip_optional_text(cls, value: str | None) -> str | None:
@@ -221,6 +223,10 @@ class GrievanceResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     potential_duplicates: list[DuplicateCandidate] = Field(default_factory=list)
+    followed_cluster_id: str | None = None
+    follow_cluster_status: Literal["linked", "failed"] | None = None
+    follow_cluster_message: str | None = None
+    linked_incident: LinkedIncidentSummary | None = None
     submitted_by_user_id: str | None = None
     assigned_staff_user_id: str | None = None
     assignment_history: list[dict[str, Any]] = Field(default_factory=list)
