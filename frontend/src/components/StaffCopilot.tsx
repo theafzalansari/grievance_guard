@@ -186,13 +186,10 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
         onClick={() => setOpen(true)}
         aria-label={t('copilot.launcherLabel')}
         data-testid="staff-copilot-launcher"
-        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full px-5 py-3 shadow-lg cursor-pointer transition-transform hover:scale-[1.02]"
+        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 cursor-pointer btn-mainline-primary"
         style={{
-          minHeight: '46px',
-          backgroundColor: 'var(--color-primary)',
-          color: '#FFFFFF',
-          border: '1px solid rgba(255,255,255,0.2)',
-          fontWeight: 600,
+          minHeight: '42px',
+          fontWeight: 500,
           fontSize: 'var(--text-body-sm-size)',
         }}
       >
@@ -237,7 +234,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                   <span
                     className="inline-block rounded-full px-2.5 py-0.5 type-body-xs"
                     style={{
-                      backgroundColor: 'rgba(0, 113, 227, 0.1)',
+                      backgroundColor: 'var(--color-primary-soft)',
                       color: 'var(--color-primary)',
                       fontWeight: 600,
                     }}
@@ -545,11 +542,9 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                 type="submit"
                 disabled={loading || !input.trim()}
                 aria-label={t('copilot.send')}
-                className="inline-flex items-center justify-center rounded-full px-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center justify-center rounded-lg px-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed btn-mainline-primary"
                 style={{
                   minHeight: 'var(--target-min-height)',
-                  backgroundColor: 'var(--color-primary)',
-                  color: '#FFFFFF',
                 }}
               >
                 <Send size={16} />

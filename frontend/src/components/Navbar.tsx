@@ -7,6 +7,7 @@ import type { TranslationKey } from '../i18n/translations'
 import { getDefaultRouteForRole } from '../services/authService'
 import { Button } from './Button'
 import { LanguageSwitcher } from './LanguageSwitcher'
+import { ThemeToggle } from './ThemeToggle'
 
 const LANDING_LINKS: ReadonlyArray<{ key: TranslationKey; href: string }> = [
   { key: 'nav.overview', href: '#overview' },
@@ -44,18 +45,13 @@ export function Navbar({ fixed = false }: NavbarProps) {
         className="mx-auto pointer-events-auto transition-all duration-200"
         style={{
           maxWidth: 'var(--container-max-width)',
-          borderRadius: mobileMenuOpen ? '24px' : 'var(--radius-full)',
+          borderRadius: mobileMenuOpen ? '16px' : '12px',
           backgroundColor: scrolled
-            ? 'rgba(255, 255, 255, 0.88)'
-            : 'rgba(255, 255, 255, 0.76)',
-          backdropFilter: 'blur(20px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-          border: scrolled
-            ? '1px solid rgba(210, 210, 215, 0.85)'
-            : '1px solid rgba(255, 255, 255, 0.72)',
-          boxShadow: scrolled
-            ? '0 8px 28px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.04)'
-            : '0 4px 20px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03)',
+            ? 'var(--color-navbar-bg-scrolled)'
+            : 'var(--color-navbar-bg)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          border: '1px solid var(--color-hairline)',
         }}
       >
         <nav
@@ -66,15 +62,22 @@ export function Navbar({ fixed = false }: NavbarProps) {
           {/* Left: Original Logo */}
           <Link
             to="/"
-            className="inline-flex items-center no-underline hover:no-underline shrink-0"
-            style={{ minHeight: 'var(--target-min-height)' }}
+            className="inline-flex items-center gap-2 no-underline hover:no-underline shrink-0"
+            style={{ minHeight: 'var(--target-min-height)', color: 'var(--color-ink)' }}
           >
             <img
-              src="/images/grievanceguard-logo.svg"
+              src="/images/grievanceguard-icon.svg"
               alt="GrievanceGuard"
-              height={30}
-              style={{ height: '30px', width: 'auto' }}
+              width={26}
+              height={26}
+              className="shrink-0"
             />
+            <span
+              className="text-[17px] font-semibold tracking-[-0.02em]"
+              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink)' }}
+            >
+              GrievanceGuard
+            </span>
           </Link>
 
           {/* Center: Product Navigation Links */}
@@ -97,8 +100,9 @@ export function Navbar({ fixed = false }: NavbarProps) {
 
           {/* Right: Language, Track Grievance, Sign In CTA & Mobile Toggle */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:block">
+            <div className="hidden sm:flex items-center gap-2">
               <LanguageSwitcher />
+              <ThemeToggle />
             </div>
             <Link
               to="/track-grievance"
@@ -127,13 +131,12 @@ export function Navbar({ fixed = false }: NavbarProps) {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
               aria-expanded={mobileMenuOpen}
-              className="inline-flex md:hidden items-center justify-center cursor-pointer transition-colors"
+              className="inline-flex md:hidden items-center justify-center cursor-pointer transition-colors rounded-lg"
               style={{
                 minWidth: 'var(--target-min-height)',
                 minHeight: 'var(--target-min-height)',
-                borderRadius: 'var(--radius-full)',
                 border: '1px solid var(--color-hairline)',
-                backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                backgroundColor: 'var(--color-canvas)',
                 color: 'var(--color-ink)',
               }}
             >
@@ -152,11 +155,14 @@ export function Navbar({ fixed = false }: NavbarProps) {
             className="md:hidden px-4 pb-4 pt-2 flex flex-col gap-1"
             style={{ borderTop: '1px solid var(--color-hairline)' }}
           >
-            <div className="px-3 py-2 flex items-center justify-between">
+            <div className="px-3 py-2 flex items-center justify-between gap-2">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Language
               </span>
-              <LanguageSwitcher />
+              <div className="flex items-center gap-2">
+                <LanguageSwitcher />
+                <ThemeToggle />
+              </div>
             </div>
             {LANDING_LINKS.map((link) => (
               <a

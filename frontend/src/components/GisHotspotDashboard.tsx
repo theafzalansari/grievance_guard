@@ -32,18 +32,18 @@ function circleRadius(weight: number, maxWeight: number): number {
 
 function markerColor(mode: GisVisualizationMode, hotspot: GisHotspotItem): string {
   if (mode === 'priority_weighted') {
-    if (hotspot.priority_weight_score >= 120) return '#004999'
-    if (hotspot.priority_weight_score >= 60) return '#0071E3'
-    return '#2997FF'
+    if (hotspot.priority_weight_score >= 120) return '#0a0a0a'
+    if (hotspot.priority_weight_score >= 60) return '#404040'
+    return '#737373'
   }
   if (mode === 'recurrence') {
-    if (hotspot.recurrence_count >= 5) return '#004999'
-    if (hotspot.recurrence_count >= 3) return '#0071E3'
-    return '#2997FF'
+    if (hotspot.recurrence_count >= 5) return '#0a0a0a'
+    if (hotspot.recurrence_count >= 3) return '#404040'
+    return '#737373'
   }
-  if (hotspot.open_grievances >= 5) return '#004999'
-  if (hotspot.open_grievances >= 2) return '#0071E3'
-  return '#2997FF'
+  if (hotspot.open_grievances >= 5) return '#0a0a0a'
+  if (hotspot.open_grievances >= 2) return '#404040'
+  return '#737373'
 }
 
 export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashboardProps) {

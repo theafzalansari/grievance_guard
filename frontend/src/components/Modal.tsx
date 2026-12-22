@@ -51,7 +51,7 @@ export function Modal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
       style={{
-        backgroundColor: 'rgba(29, 29, 31, 0.48)',
+        backgroundColor: 'rgba(10, 10, 10, 0.55)',
         backdropFilter: 'blur(4px)',
       }}
     >
@@ -59,14 +59,12 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel ?? title}
-        className="w-full overflow-hidden flex flex-col"
+        className="w-full overflow-hidden flex flex-col rounded-xl"
         style={{
           maxWidth,
           maxHeight: '88vh',
           backgroundColor: 'var(--color-canvas)',
           border: '1px solid var(--color-hairline)',
-          borderRadius: 'var(--radius-sm)',
-          boxShadow: '0 20px 48px rgba(0, 0, 0, 0.16)',
         }}
       >
         <div
@@ -88,11 +86,10 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="inline-flex items-center justify-center cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center cursor-pointer shrink-0 rounded-lg hover:bg-[var(--color-surface)]"
             style={{
               minWidth: '36px',
               minHeight: '36px',
-              borderRadius: 'var(--radius-full)',
               border: '1px solid var(--color-hairline)',
               backgroundColor: 'var(--color-canvas)',
               color: 'var(--color-ink)',

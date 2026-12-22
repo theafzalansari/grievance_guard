@@ -17,11 +17,10 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={className}
+      className={`rounded-xl ${className}`}
       style={{
         backgroundColor:
           surface === 'canvas' ? 'var(--color-canvas)' : 'var(--color-surface)',
-        borderRadius: 'var(--radius-sm)',
         padding: 'var(--space-lg)',
         border: bordered ? '1px solid var(--color-hairline)' : '1px solid transparent',
         ...style,

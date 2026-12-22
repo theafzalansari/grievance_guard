@@ -653,7 +653,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                   minHeight: 'var(--target-min-height)',
                                   borderRadius: 'var(--radius-xs)',
                                   backgroundColor: selected
-                                    ? 'rgba(0, 113, 227, 0.06)'
+                                    ? 'var(--color-primary-soft)'
                                     : 'var(--color-surface)',
                                   border: selected
                                     ? '1.5px solid var(--color-primary)'

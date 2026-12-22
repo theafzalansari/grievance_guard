@@ -443,7 +443,7 @@ export function CitizenVoiceCompanionPage() {
                     width: '26px',
                     height: '26px',
                     backgroundColor: 'var(--color-primary)',
-                    color: '#FFFFFF',
+                    color: 'var(--color-on-primary)',
                   }}
                 >
                   <Mic size={14} strokeWidth={2} aria-hidden="true" />
@@ -708,7 +708,7 @@ export function CitizenVoiceCompanionPage() {
                 style={{
                   width: '108px',
                   height: '108px',
-                  backgroundColor: 'rgba(0, 113, 227, 0.18)',
+                  backgroundColor: 'var(--color-primary-soft)',
                 }}
               />
               <span
@@ -717,7 +717,7 @@ export function CitizenVoiceCompanionPage() {
                   width: '88px',
                   height: '88px',
                   backgroundColor: 'var(--color-primary)',
-                  color: '#FFFFFF',
+                  color: 'var(--color-on-primary)',
                 }}
               >
                 <Mic size={38} strokeWidth={1.75} aria-hidden="true" />
