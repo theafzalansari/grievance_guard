@@ -457,10 +457,10 @@ export function RoutingFlowSection() {
         {/* Expanded fading brand watermark band */}
         <div
           aria-hidden="true"
-          className="relative w-full overflow-hidden py-14 md:py-24 flex items-center justify-center"
+          className="relative w-full overflow-hidden pt-8 pb-2 md:pt-12 md:pb-4 flex items-center justify-center"
         >
           <span
-            className="font-semibold tracking-[-0.04em] whitespace-nowrap select-none pointer-events-none text-[clamp(3.2rem,11vw,10rem)] leading-none bg-gradient-to-b bg-clip-text text-transparent from-[#d8c399]/65 via-[#e8d8b7]/35 to-transparent dark:from-[#f0e2c8]/22 dark:via-[#d9c39b]/10 dark:to-transparent"
+            className="font-semibold tracking-[-0.045em] whitespace-nowrap select-none pointer-events-none text-[clamp(4.2rem,17vw,18rem)] leading-[0.85] bg-gradient-to-b bg-clip-text text-transparent from-[#bfa065]/85 via-[#d6be8c]/45 to-transparent dark:from-[#f0e2c8]/42 dark:via-[#d9c39b]/20 dark:to-transparent"
             style={{ fontFamily: "'DM Sans', sans-serif" }}
           >
             {BRAND_WATERMARK_TEXT}
