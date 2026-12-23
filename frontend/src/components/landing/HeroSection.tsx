@@ -56,46 +56,84 @@ export function HeroSection() {
       className="relative overflow-hidden landing-hero-gradient pt-24 pb-10 sm:pt-28 sm:pb-12 lg:pt-28 lg:pb-16"
       style={{ scrollMarginTop: '72px' }}
     >
-      {/* Subtle fading GrievanceGuard shield watermark behind hero headline */}
+      {/* 3D-tilted double-line engraved champagne shield watermark behind hero headline */}
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 64 64"
+        viewBox="0 0 240 280"
         fill="none"
         aria-hidden="true"
-        className="pointer-events-none select-none absolute -top-6 -left-12 z-0 w-[260px] h-auto sm:-top-8 sm:-left-14 sm:w-[340px] lg:-top-8 lg:-left-16 lg:w-[430px]"
+        className="pointer-events-none select-none absolute top-14 left-6 z-0 w-[280px] h-auto md:top-20 md:left-12 md:w-[400px] lg:left-20"
+        style={{
+          transform: 'perspective(900px) rotateY(20deg) rotateX(8deg) rotateZ(-8deg)',
+          transformOrigin: 'center center',
+        }}
       >
         <defs>
-          <linearGradient id="hero-shield-wm-light" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#e8d5b3" stopOpacity="0.45" />
-            <stop offset="68%" stopColor="#e8d5b3" stopOpacity="0.16" />
+          <linearGradient id="hero-shield-stroke-light" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#d9c192" stopOpacity="0.65" />
+            <stop offset="55%" stopColor="#e8d5b3" stopOpacity="0.30" />
             <stop offset="100%" stopColor="#e8d5b3" stopOpacity="0" />
           </linearGradient>
-          <linearGradient id="hero-shield-wm-dark" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0.14" />
-            <stop offset="68%" stopColor="#f0e2c8" stopOpacity="0.05" />
-            <stop offset="100%" stopColor="#f0e2c8" stopOpacity="0" />
+          <linearGradient id="hero-shield-fill-light" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#d9c192" stopOpacity="0.1" />
+            <stop offset="65%" stopColor="#e8d5b3" stopOpacity="0" />
+            <stop offset="100%" stopColor="#e8d5b3" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="hero-shield-stroke-dark" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0.24" />
+            <stop offset="55%" stopColor="#d9c39b" stopOpacity="0.10" />
+            <stop offset="100%" stopColor="#d9c39b" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="hero-shield-fill-dark" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0.1" />
+            <stop offset="65%" stopColor="#d9c39b" stopOpacity="0" />
+            <stop offset="100%" stopColor="#d9c39b" stopOpacity="0" />
           </linearGradient>
         </defs>
 
-        <g className="block dark:hidden" stroke="url(#hero-shield-wm-light)" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+        <g className="block dark:hidden">
           <path
-            d="M32 5L9 14.5V30.5C9 45.2 18.8 57.1 32 60C45.2 57.1 55 45.2 55 30.5V14.5L32 5Z"
-            vectorEffect="non-scaling-stroke"
+            d="M120 12 L26 50 V126 C26 190 66 241 120 258 C174 241 214 190 214 126 V50 L120 12 Z"
+            fill="url(#hero-shield-fill-light)"
           />
           <path
-            d="M23 32.5L29.2 38.7L42 25.5"
-            vectorEffect="non-scaling-stroke"
+            d="M120 12 L26 50 V126 C26 190 66 241 120 258 C174 241 214 190 214 126 V50 L120 12 Z"
+            fill="none"
+            stroke="url(#hero-shield-stroke-light)"
+            strokeWidth="6"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <path
+            d="M120 28 L40 60 V125 C40 180 74 225 120 240 C166 225 200 180 200 125 V60 L120 28 Z"
+            fill="none"
+            stroke="url(#hero-shield-stroke-light)"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+            strokeLinecap="round"
           />
         </g>
 
-        <g className="hidden dark:block" stroke="url(#hero-shield-wm-dark)" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+        <g className="hidden dark:block">
           <path
-            d="M32 5L9 14.5V30.5C9 45.2 18.8 57.1 32 60C45.2 57.1 55 45.2 55 30.5V14.5L32 5Z"
-            vectorEffect="non-scaling-stroke"
+            d="M120 12 L26 50 V126 C26 190 66 241 120 258 C174 241 214 190 214 126 V50 L120 12 Z"
+            fill="url(#hero-shield-fill-dark)"
           />
           <path
-            d="M23 32.5L29.2 38.7L42 25.5"
-            vectorEffect="non-scaling-stroke"
+            d="M120 12 L26 50 V126 C26 190 66 241 120 258 C174 241 214 190 214 126 V50 L120 12 Z"
+            fill="none"
+            stroke="url(#hero-shield-stroke-dark)"
+            strokeWidth="6"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <path
+            d="M120 28 L40 60 V125 C40 180 74 225 120 240 C166 225 200 180 200 125 V60 L120 28 Z"
+            fill="none"
+            stroke="url(#hero-shield-stroke-dark)"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+            strokeLinecap="round"
           />
         </g>
       </svg>
