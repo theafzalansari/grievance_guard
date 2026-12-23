@@ -5,6 +5,7 @@ import { Button, Card, Modal } from '../components'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
 import { PhotoUploadInput } from '../components/PhotoUploadInput'
 import { ResolutionEvidenceSection } from '../components/ResolutionEvidenceSection'
+import { GrievanceAssignmentPanel } from '../components/GrievanceAssignmentPanel'
 import { useLanguage } from '../contexts/LanguageContext'
 import type { UiLanguage } from '../i18n/translations'
 import { formatLocaleDateTime } from '../i18n/formatters'
@@ -766,6 +767,13 @@ export function GrievancesPage() {
                   </dd>
                 </div>
               )}
+              <GrievanceAssignmentPanel
+                grievance={selectedDetail}
+                onAssigned={(updated) => {
+                  setSelectedDetail(updated)
+                  grievances.refresh()
+                }}
+              />
               <GlassBoxCaseCard grievanceId={selectedDetail.grievance_id} scope="officer" />
               {selectedDetail.resolution_note && (
                 <div

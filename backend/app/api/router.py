@@ -9,9 +9,11 @@ from app.api.auth import router as auth_router
 from app.api.categories import router as categories_router
 from app.api.citizen import router as citizen_router
 from app.api.clusters import router as clusters_router
+from app.api.copilot import router as copilot_router
 from app.api.dashboard import router as dashboard_router
 from app.api.department import router as department_router
 from app.api.departments import router as departments_router
+from app.api.gis import router as gis_router
 from app.api.grievances import router as grievances_router
 from app.api.health import router as health_router
 from app.api.notifications import router as notifications_router
@@ -31,6 +33,8 @@ api_router.include_router(departments_router)
 api_router.include_router(ai_intake_router)
 api_router.include_router(sla_router)
 api_router.include_router(clusters_router)
+api_router.include_router(gis_router)
 api_router.include_router(audit_logs_router)
 api_router.include_router(notifications_router)
 api_router.include_router(voice_companion_router)
+api_router.include_router(copilot_router)

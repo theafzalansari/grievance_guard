@@ -42,6 +42,10 @@ class InvalidStaffAssignmentError(ValueError):
     """Raised when assigning to an inactive or cross-department staff member."""
 
 
+class OfficerAssignmentScopeError(PermissionError):
+    """Raised when an officer attempts an unauthorized cross-department assignment."""
+
+
 def _as_utc(val: Any) -> datetime | None:
     if not isinstance(val, datetime):
         return None
@@ -351,6 +355,42 @@ class AdminOpsService:
             recent_activity=recent[:30],
         )
 
+    async def list_assignable_staff(
+        self,
+        *,
+        actor_user: UserPublicResponse,
+        department_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return active staff eligible for assignment within the actor's authorized scope."""
+        if actor_user.role not in {"admin", "officer"}:
+            raise OfficerAssignmentScopeError("Only officers and administrators can view assignable staff.")
+        target_dept = department_id
+        if actor_user.role == "officer" and actor_user.department_id:
+            if department_id and department_id != actor_user.department_id:
+                raise OfficerAssignmentScopeError("Cannot inspect staff from another department.")
+            target_dept = actor_user.department_id
+
+        staff_users = await self._load_staff_users()
+        eligible: list[dict[str, Any]] = []
+        for u in staff_users:
+            if not u.get("is_active", True):
+                continue
+            if target_dept and u.get("role") == "department_user" and u.get("department_id") != target_dept:
+                continue
+            if target_dept and u.get("role") == "officer" and u.get("department_id") and u.get("department_id") != target_dept:
+                continue
+            eligible.append(
+                {
+                    "user_id": u["user_id"],
+                    "full_name": u["full_name"],
+                    "email": u["email"],
+                    "role": u["role"],
+                    "department_id": u.get("department_id"),
+                    "department_name": u.get("department_name"),
+                }
+            )
+        return eligible
+
     async def assign_or_reassign_grievance(
         self,
         grievance_id: str,
@@ -358,14 +398,35 @@ class AdminOpsService:
         *,
         admin_user: UserPublicResponse,
     ) -> dict[str, Any]:
+        if admin_user.role not in {"admin", "officer"}:
+            raise OfficerAssignmentScopeError("Only officers and administrators can assign grievances.")
+
         existing = await self._grievance_repo.get_by_grievance_id(grievance_id)
         if existing is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+
+        prev_dept = existing.get("department_id")
+        prev_staff = existing.get("assigned_staff_user_id")
+
+        # Officer authorization rules: scoped to own/current department; cross-department transfer is Admin-only
+        if admin_user.role == "officer":
+            if admin_user.department_id:
+                if prev_dept and prev_dept != admin_user.department_id:
+                    raise OfficerAssignmentScopeError("Officers cannot access or reassign another department's grievance.")
+                if payload.department_id != admin_user.department_id:
+                    raise OfficerAssignmentScopeError("Officers can only assign within their authorized department.")
+            elif prev_dept and payload.department_id != prev_dept:
+                raise OfficerAssignmentScopeError("Cross-department transfers require Administrator authorization.")
+
+        # No-op check: avoid duplicate history & audit records when nothing changed
+        if prev_dept == payload.department_id and prev_staff == payload.assigned_staff_user_id:
+            return _to_grievance_response(existing).model_dump(mode="json")
 
         dept_doc = await self._ref_repo.get_department_by_id(payload.department_id)
         if dept_doc is None:
             raise InvalidReferenceError(f"Department '{payload.department_id}' not found.")
 
+        staff_doc: dict[str, Any] | None = None
         if payload.assigned_staff_user_id:
             staff_doc = await self._db["users"].find_one({"user_id": payload.assigned_staff_user_id})
             if staff_doc is None:
@@ -381,35 +442,45 @@ class AdminOpsService:
                 raise InvalidStaffAssignmentError(
                     "Department user does not belong to the target department."
                 )
+            if staff_role == "officer" and staff_doc.get("department_id") and staff_doc.get("department_id") != payload.department_id:
+                raise InvalidStaffAssignmentError(
+                    "Department-scoped officer does not belong to the target department."
+                )
 
-        prev_dept = existing.get("department_id")
-        prev_staff = existing.get("assigned_staff_user_id")
         is_reassignment = bool(
             (prev_dept and prev_dept != payload.department_id)
             or (prev_staff and prev_staff != payload.assigned_staff_user_id)
         )
-        if is_reassignment and not payload.reason:
+        if admin_user.role == "admin" and is_reassignment and not payload.reason:
             raise ReassignmentReasonRequiredError(
                 "A reassignment reason is mandatory when changing department or assigned officer."
             )
 
         now = datetime.now(timezone.utc)
+        dept_name = str(dept_doc["department_name"])
+        default_reason = (
+            f"{'Officer' if admin_user.role == 'officer' else 'Administrator'} "
+            f"{'reassignment' if is_reassignment else 'assignment'}"
+        )
         history = list(existing.get("assignment_history") or [])
         history.append(
             {
                 "previous_department_id": prev_dept,
+                "previous_department_name": existing.get("assigned_department"),
                 "new_department_id": payload.department_id,
+                "new_department_name": dept_name,
                 "previous_staff_user_id": prev_staff,
                 "new_staff_user_id": payload.assigned_staff_user_id,
-                "reason": payload.reason or "Initial administrator assignment",
+                "new_staff_name": staff_doc.get("full_name") if staff_doc else None,
+                "reason": payload.reason or default_reason,
                 "assigned_by_user_id": admin_user.user_id,
                 "assigned_by_name": admin_user.full_name,
+                "assigned_by_role": admin_user.role,
                 "is_reassignment": is_reassignment,
                 "timestamp": now.isoformat(),
             }
         )
 
-        dept_name = str(dept_doc["department_name"])
         updated = await self._grievance_repo.update_fields(
             grievance_id,
             {
@@ -429,12 +500,12 @@ class AdminOpsService:
             event_type=event_type,
             actor_type="officer",
             actor_id=admin_user.user_id,
-            actor_role="admin",
+            actor_role=admin_user.role,
             entity_type="grievance",
             entity_id=grievance_id,
             previous_state=f"{prev_dept or 'unassigned'}/{prev_staff or 'unassigned'}",
             new_state=f"{payload.department_id}/{payload.assigned_staff_user_id or 'unassigned'}",
-            reasoning_summary=payload.reason or "Administrator assignment",
+            reasoning_summary=payload.reason or default_reason,
             metadata={
                 "department_id": payload.department_id,
                 "assigned_staff_user_id": payload.assigned_staff_user_id,
@@ -453,7 +524,7 @@ class AdminOpsService:
             actor_type="officer",
             actor_id=admin_user.user_id,
             correlation_id=f"ASG-{len(history)}",
-            reasoning_summary=payload.reason or "Administrator assignment",
+            reasoning_summary=payload.reason or default_reason,
             payload={
                 "department_id": payload.department_id,
                 "assigned_department": dept_name,
@@ -461,5 +532,18 @@ class AdminOpsService:
                 "is_reassignment": is_reassignment,
             },
         )
+
+        if staff_doc is not None:
+            try:
+                from app.services.notification_service import NotificationService
+
+                await NotificationService(database=self._db, settings=self._settings).notify_staff_assigned(
+                    updated,
+                    staff_user=staff_doc,
+                    is_reassignment=is_reassignment,
+                    assigned_by_name=admin_user.full_name,
+                )
+            except Exception:
+                pass
 
         return _to_grievance_response(updated).model_dump(mode="json")

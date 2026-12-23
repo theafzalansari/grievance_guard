@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Container, Footer } from '../components'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { NotificationBell } from '../components/NotificationBell'
+import { StaffCopilot } from '../components/StaffCopilot'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 
@@ -236,6 +237,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
 
         <Footer variant="compact" />
       </div>
+      <StaffCopilot />
     </div>
   )
 }

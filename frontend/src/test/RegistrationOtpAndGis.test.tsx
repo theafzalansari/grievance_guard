@@ -8,6 +8,14 @@ import { OfficerGisPage } from '../pages/OfficerGisPage'
 import { RegisterPage } from '../pages/RegisterPage'
 import { DepartmentGisPage } from '../pages/department/DepartmentGisPage'
 import * as authService from '../services/authService'
+import * as gisService from '../services/gisService'
+
+vi.mock('react-leaflet', () => ({
+  MapContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  TileLayer: () => <div />,
+  CircleMarker: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Tooltip: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}))
 
 describe('Citizen Registration OTP & Officer/Department GIS Placeholders', () => {
   afterEach(() => {
@@ -53,7 +61,21 @@ describe('Citizen Registration OTP & Officer/Department GIS Placeholders', () =>
     await waitFor(() => expect(screen.getByText('Invalid verification OTP.')).toBeTruthy())
   })
 
-  it('renders Officer and Department GIS placeholders with disabled filters and no fake map data', () => {
+  it('renders Officer and Department GIS dashboards with approximate taluka notice', async () => {
+    vi.spyOn(gisService, 'fetchGisHotspots').mockResolvedValue({
+      visualization_mode: 'open_cases',
+      scope_role: 'officer',
+      scoped_department_id: null,
+      summary: {
+        total_hotspots: 0,
+        mapped_hotspots: 0,
+        unmapped_hotspots: 0,
+        total_open_grievances: 0,
+        total_resolved_grievances: 0,
+      },
+      hotspots: [],
+      unmapped_hotspots: [],
+    })
     render(
       <MemoryRouter>
         <LanguageProvider>
@@ -65,6 +87,8 @@ describe('Citizen Registration OTP & Officer/Department GIS Placeholders', () =>
 
     expect(screen.getByText('Officer GIS & Incident Map')).toBeTruthy()
     expect(screen.getByText('Department GIS & Incident Map')).toBeTruthy()
-    expect(screen.getAllByText('Geographic Grievance Monitoring Coming Soon').length).toBe(2)
+    await waitFor(() =>
+      expect(screen.getAllByText('Approximate hotspot location — taluka-level data').length).toBe(2),
+    )
   })
 })

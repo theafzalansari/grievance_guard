@@ -263,6 +263,61 @@ async def propose_grievance_resolution(
 
 
 @router.get(
+    "/assignable-staff",
+    summary="List active staff eligible for grievance assignment within officer scope",
+)
+async def list_assignable_staff(
+    department_id: str | None = Query(default=None, min_length=1, max_length=32),
+    actor: UserPublicResponse = Depends(require_roles("officer", "admin")),
+    database: Any = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    from app.services.admin_ops_service import AdminOpsService, OfficerAssignmentScopeError
+
+    try:
+        items = await AdminOpsService(database=database, settings=settings).list_assignable_staff(
+            actor_user=actor, department_id=department_id
+        )
+        return {"items": items, "total": len(items)}
+    except OfficerAssignmentScopeError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{grievance_id}/assign",
+    response_model=GrievanceResponse,
+    summary="Assign or reassign a grievance within authorized officer/admin scope",
+)
+async def assign_grievance_as_officer(
+    grievance_id: str,
+    payload: dict[str, Any],
+    actor: UserPublicResponse = Depends(require_roles("officer", "admin")),
+    database: Any = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+) -> GrievanceResponse:
+    from app.schemas.admin_ops import AdminAssignGrievanceRequest
+    from app.services.admin_ops_service import (
+        AdminOpsService,
+        InvalidStaffAssignmentError,
+        OfficerAssignmentScopeError,
+        ReassignmentReasonRequiredError,
+    )
+
+    try:
+        validated = AdminAssignGrievanceRequest(**payload)
+        result = await AdminOpsService(database=database, settings=settings).assign_or_reassign_grievance(
+            grievance_id, validated, admin_user=actor
+        )
+        return GrievanceResponse(**result)
+    except OfficerAssignmentScopeError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (InvalidReferenceError, InvalidStaffAssignmentError, ReassignmentReasonRequiredError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get(
     "/{grievance_id}/explainability",
     response_model=GlassBoxCaseCardResponse,
     summary="Get Glass-Box AI & Policy Explainability Case Card for a grievance",

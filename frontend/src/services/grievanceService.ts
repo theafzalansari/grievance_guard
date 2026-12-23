@@ -245,6 +245,38 @@ export async function updateGrievanceStatus(
   )
 }
 
+export interface AssignableStaffMember {
+  user_id: string
+  full_name: string
+  email: string
+  role: string
+  department_id: string | null
+  department_name: string | null
+}
+
+export async function fetchAssignableStaff(
+  departmentId?: string,
+  signal?: AbortSignal,
+): Promise<{ items: AssignableStaffMember[]; total: number }> {
+  const q = departmentId ? `?department_id=${encodeURIComponent(departmentId)}` : ''
+  return apiGet<{ items: AssignableStaffMember[]; total: number }>(
+    `/api/v1/grievances/assignable-staff${q}`,
+    signal,
+  )
+}
+
+export async function assignOfficerGrievance(
+  grievanceId: string,
+  payload: { department_id: string; assigned_staff_user_id?: string | null; reason?: string | null },
+  signal?: AbortSignal,
+): Promise<Grievance> {
+  return apiPost<Grievance, typeof payload>(
+    `/api/v1/grievances/${encodeURIComponent(grievanceId)}/assign`,
+    payload,
+    signal,
+  )
+}
+
 export async function proposeGrievanceResolution(
   grievanceId: string,
   payload: { resolution_remarks: string; attachments?: GrievanceAttachment[] },
