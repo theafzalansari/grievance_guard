@@ -12,7 +12,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { AnimatedBeam } from '../animated/AnimatedBeam'
 import { DashedLine } from './DashedLine'
 
-const BRAND_WATERMARK_TEXT = 'grievanceguard'
+const BRAND_WATERMARK_TEXT = 'fair redress'
 
 export function RoutingFlowSection() {
   const { t } = useLanguage()
