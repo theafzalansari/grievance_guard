@@ -9,6 +9,7 @@ export interface AnimatedBeamProps {
   duration?: number
   delay?: number
   pathWidth?: number
+  pulseWidth?: number
   startXOffset?: number
   startYOffset?: number
   endXOffset?: number
@@ -17,22 +18,35 @@ export interface AnimatedBeamProps {
 }
 
 const BEAM_CSS = `
+.gg-beam-svg {
+  --gg-beam-rail: #d6d0c4;
+  --gg-beam-start: #52525b;
+  --gg-beam-end: #09090b;
+  --gg-beam-filter: none;
+}
+.dark .gg-beam-svg,
+[data-theme="dark"] .gg-beam-svg {
+  --gg-beam-rail: #262626;
+  --gg-beam-start: #d9c39b;
+  --gg-beam-end: #f0e2c8;
+  --gg-beam-filter: drop-shadow(0 0 4px rgba(240, 226, 200, 0.55));
+}
 @keyframes gg-beam-travel {
   0% { stroke-dashoffset: 100; }
-  100% { stroke-dashoffset: -32; }
+  100% { stroke-dashoffset: -18; }
 }
 @keyframes gg-beam-travel-reverse {
-  0% { stroke-dashoffset: -32; }
+  0% { stroke-dashoffset: -18; }
   100% { stroke-dashoffset: 100; }
 }
 .gg-beam-pulse {
   animation-name: gg-beam-travel;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
 .gg-beam-pulse-reverse {
   animation-name: gg-beam-travel-reverse;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -59,9 +73,10 @@ export function AnimatedBeam({
   toRef,
   curvature = 0,
   reverse = false,
-  duration = 3.2,
+  duration = 4,
   delay = 0,
-  pathWidth = 2,
+  pathWidth = 1.5,
+  pulseWidth = 2.5,
   startXOffset = 0,
   startYOffset = 0,
   endXOffset = 0,
@@ -74,6 +89,7 @@ export function AnimatedBeam({
 
   const [pathD, setPathD] = useState('')
   const [svgDimensions, setSvgDimensions] = useState({ width: 0, height: 0 })
+  const [coords, setCoords] = useState({ startX: 0, startY: 0, endX: 100, endY: 0 })
 
   useEffect(() => {
     const updatePath = () => {
@@ -94,6 +110,8 @@ export function AnimatedBeam({
       const startY = fromRect.top - containerRect.top + fromRect.height / 2 + startYOffset
       const endX = toRect.left - containerRect.left + toRect.width / 2 + endXOffset
       const endY = toRect.top - containerRect.top + toRect.height / 2 + endYOffset
+
+      setCoords({ startX, startY, endX, endY })
 
       const controlX = (startX + endX) / 2
       const controlY = (startY + endY) / 2 - curvature
@@ -145,24 +163,29 @@ export function AnimatedBeam({
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       className={
         className
-          ? `pointer-events-none absolute left-0 top-0 transform-gpu text-[#e6e0d4] dark:text-[#262626] ${className}`
-          : 'pointer-events-none absolute left-0 top-0 transform-gpu text-[#e6e0d4] dark:text-[#262626]'
+          ? `gg-beam-svg pointer-events-none absolute left-0 top-0 z-0 transform-gpu ${className}`
+          : 'gg-beam-svg pointer-events-none absolute left-0 top-0 z-0 transform-gpu'
       }
     >
       <style>{BEAM_CSS}</style>
       <defs>
-        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0" />
-          <stop offset="28%" stopColor="#d9c39b" stopOpacity="1" />
-          <stop offset="65%" stopColor="#f0e2c8" stopOpacity="1" />
-          <stop offset="100%" stopColor="#d9c39b" stopOpacity="0" />
+        <linearGradient
+          id={gradientId}
+          gradientUnits="userSpaceOnUse"
+          x1={coords.startX}
+          y1={coords.startY}
+          x2={coords.endX}
+          y2={coords.endY}
+        >
+          <stop offset="0%" stopColor="var(--gg-beam-start)" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="var(--gg-beam-end)" stopOpacity="1" />
         </linearGradient>
       </defs>
 
       {pathD && (
         <path
           d={pathD}
-          stroke="currentColor"
+          stroke="var(--gg-beam-rail)"
           strokeWidth={pathWidth}
           strokeLinecap="round"
         />
@@ -173,11 +196,12 @@ export function AnimatedBeam({
           d={pathD}
           pathLength={100}
           stroke={`url(#${gradientId})`}
-          strokeWidth={pathWidth + 0.5}
+          strokeWidth={pulseWidth}
           strokeLinecap="round"
-          strokeDasharray="28 104"
+          strokeDasharray="18 100"
           className={reverse ? 'gg-beam-pulse-reverse' : 'gg-beam-pulse'}
           style={{
+            filter: 'var(--gg-beam-filter)',
             animationDuration: `${duration}s`,
             animationDelay: `${delay}s`,
           }}

@@ -58,25 +58,27 @@ export function RoutingFlowSection() {
           </p>
         </div>
 
-        {/* Animated 5-stage signal pipeline: horizontal on desktop, vertical on mobile (<= 768px) */}
+        {/* Animated 5-stage signal pipeline: horizontal equal-width grid on desktop, vertical stack on mobile (<= 768px) */}
         <div
           ref={flowContainerRef}
-          className="relative mt-10 flex flex-col items-stretch justify-between gap-4 rounded-xl px-4 py-5 md:flex-row md:items-center md:gap-2 lg:mt-12 lg:px-6"
+          className="relative mt-10 grid grid-cols-1 gap-4 rounded-xl px-4 py-5 md:grid-cols-5 md:gap-4 lg:mt-12 lg:px-6"
           style={{
             backgroundColor: 'var(--color-canvas)',
             border: '1px solid var(--color-hairline)',
           }}
         >
-          <AnimatedBeam containerRef={flowContainerRef} fromRef={intakeNodeRef} toRef={classifyNodeRef} delay={0} duration={3} />
-          <AnimatedBeam containerRef={flowContainerRef} fromRef={classifyNodeRef} toRef={routeNodeRef} delay={0.5} duration={3} />
-          <AnimatedBeam containerRef={flowContainerRef} fromRef={routeNodeRef} toRef={slaNodeRef} delay={1.0} duration={3} />
-          <AnimatedBeam containerRef={flowContainerRef} fromRef={slaNodeRef} toRef={resolveNodeRef} delay={1.5} duration={3} />
+          <AnimatedBeam
+            containerRef={flowContainerRef}
+            fromRef={intakeNodeRef}
+            toRef={resolveNodeRef}
+            duration={4}
+          />
 
           {pipelineNodes.map(({ ref, step, label, Icon }) => (
             <div
               key={step}
               ref={ref}
-              className="relative z-10 flex items-center gap-2.5 rounded-lg px-3 py-2.5 md:flex-col md:text-center md:px-3.5 md:py-3"
+              className="relative z-10 flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 md:flex-col md:justify-center md:text-center md:px-3 md:py-3.5"
               style={{
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-hairline)',

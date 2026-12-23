@@ -227,10 +227,13 @@ export function AiOperationsPage() {
           Stateful 5-stage LangGraph pipeline executed on intake analysis with signed policy tokens.
         </p>
         <div ref={pipelineContainerRef} className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage1Ref} toRef={stage2Ref} delay={0} duration={3} className="hidden lg:block" />
-          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage2Ref} toRef={stage3Ref} delay={0.5} duration={3} className="hidden lg:block" />
-          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage3Ref} toRef={stage4Ref} delay={1.0} duration={3} className="hidden lg:block" />
-          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage4Ref} toRef={stage5Ref} delay={1.5} duration={3} className="hidden lg:block" />
+          <AnimatedBeam
+            containerRef={pipelineContainerRef}
+            fromRef={stage1Ref}
+            toRef={stage5Ref}
+            duration={4}
+            className="hidden lg:block"
+          />
           {LANGGRAPH_AGENTS.map((agent, idx) => (
             <div
               key={agent.name}
