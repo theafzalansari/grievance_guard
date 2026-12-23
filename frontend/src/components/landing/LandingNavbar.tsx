@@ -2,6 +2,7 @@ import { ArrowRight, Menu, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { BrandLogo } from '../BrandLogo'
 import { LanguageSwitcher } from '../LanguageSwitcher'
 import { ThemeToggle } from '../ThemeToggle'
 
@@ -36,13 +37,7 @@ export function LandingNavbar() {
             className="inline-flex min-h-[44px] md:min-h-0 md:h-9 shrink-0 items-center gap-2 no-underline hover:no-underline pl-1"
             style={{ color: 'var(--color-ink)' }}
           >
-            <img
-              src="/images/grievanceguard-icon.svg"
-              alt="GrievanceGuard"
-              width={24}
-              height={24}
-              className="shrink-0"
-            />
+            <BrandLogo size={24} />
             <span
               className="landing-display text-[15px] font-semibold tracking-[-0.025em] whitespace-nowrap"
               style={{ color: 'var(--color-ink)' }}

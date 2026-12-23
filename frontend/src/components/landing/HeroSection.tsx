@@ -2,7 +2,7 @@ import {
   ArrowRight,
   Building2,
   Camera,
-  CheckCircle2,
+  Check,
   Clock,
   Eye,
   Languages,
@@ -352,11 +352,11 @@ export function HeroSection() {
                 className="mt-5 pt-4"
                 style={{ borderTop: '1px solid var(--color-hairline)' }}
               >
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div className="grid grid-cols-2 items-center gap-3 sm:grid-cols-5">
                   {PREVIEW_STAGES.map((stage, idx) => (
-                    <div key={stage.key} className="flex items-center gap-2">
+                    <div key={stage.key} className="inline-flex items-center gap-2">
                       <span
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold"
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold leading-none"
                         style={
                           stage.done
                             ? {
@@ -377,7 +377,7 @@ export function HeroSection() {
                         }
                       >
                         {stage.done ? (
-                          <CheckCircle2 size={13} strokeWidth={2.2} aria-hidden="true" />
+                          <Check size={12} strokeWidth={2.5} aria-hidden="true" />
                         ) : (
                           idx + 1
                         )}

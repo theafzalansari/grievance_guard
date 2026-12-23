@@ -5,6 +5,7 @@ import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import type { TranslationKey } from '../i18n/translations'
 import { getDefaultRouteForRole } from '../services/authService'
+import { BrandLogo } from './BrandLogo'
 import { Button } from './Button'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { ThemeToggle } from './ThemeToggle'
@@ -65,13 +66,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
             className="inline-flex items-center gap-2 no-underline hover:no-underline shrink-0"
             style={{ minHeight: 'var(--target-min-height)', color: 'var(--color-ink)' }}
           >
-            <img
-              src="/images/grievanceguard-icon.svg"
-              alt="GrievanceGuard"
-              width={26}
-              height={26}
-              className="shrink-0"
-            />
+            <BrandLogo size={26} />
             <span
               className="text-[17px] font-semibold tracking-[-0.02em]"
               style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink)' }}

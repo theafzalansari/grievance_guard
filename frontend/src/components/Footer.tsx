@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
+import { BrandLogo } from './BrandLogo'
 import { Button } from './Button'
 import { Container } from './Container'
 
@@ -25,7 +26,7 @@ export function Footer({ variant = 'landing' }: FooterProps) {
         <Container>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
-              <img src="/images/grievanceguard-icon.svg" alt="" width={18} height={18} />
+              <BrandLogo size={18} />
               <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
                 {t('footer.compactTagline')}
               </span>
@@ -68,15 +69,16 @@ export function Footer({ variant = 'landing' }: FooterProps) {
             <div className="lg:col-span-5 flex flex-col items-start gap-4">
               <Link
                 to="/"
-                className="inline-flex items-center no-underline hover:no-underline"
-                style={{ minHeight: 'var(--target-min-height)' }}
+                className="inline-flex items-center gap-2 no-underline hover:no-underline"
+                style={{ minHeight: 'var(--target-min-height)', color: 'var(--color-ink)' }}
               >
-                <img
-                  src="/images/grievanceguard-logo.svg"
-                  alt="GrievanceGuard"
-                  height={32}
-                  style={{ height: '32px', width: 'auto' }}
-                />
+                <BrandLogo size={28} />
+                <span
+                  className="text-[19px] font-semibold tracking-[-0.025em]"
+                  style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink)' }}
+                >
+                  GrievanceGuard
+                </span>
               </Link>
 
               <p

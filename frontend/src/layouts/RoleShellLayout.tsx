@@ -2,6 +2,7 @@ import { LogOut, Menu, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Container, Footer } from '../components'
+import { BrandLogo } from '../components/BrandLogo'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { NotificationBell } from '../components/NotificationBell'
 import { StaffCopilot } from '../components/StaffCopilot'
@@ -48,7 +49,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
           style={{ minHeight: 'var(--header-height)', borderBottom: '1px solid var(--color-hairline)' }}
         >
           <Link to="/" className="flex items-center gap-2.5 no-underline hover:no-underline" style={{ color: 'var(--color-ink)' }}>
-            <img src="/images/grievanceguard-icon.svg" alt="" width={26} height={26} />
+            <BrandLogo size={26} />
             <span className="type-heading-sm">GrievanceGuard</span>
           </Link>
         </div>

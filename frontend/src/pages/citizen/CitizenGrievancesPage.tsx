@@ -1,6 +1,7 @@
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Modal } from '../../components'
+import { OrderTracker, trackerStateForStatus } from '../../components/animated/OrderTracker'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import {
   fetchCitizenGrievanceDetail,
@@ -202,6 +203,12 @@ export function CitizenGrievancesPage() {
             <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
               {selected.description}
             </p>
+            <div className="pt-3" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+              <OrderTracker
+                ariaLabel="Status stages"
+                {...trackerStateForStatus(selected.status)}
+              />
+            </div>
             <dl className="m-0 grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2" style={{ borderTop: '1px solid var(--color-hairline)' }}>
               <div>
                 <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>Current Status</dt>

@@ -1,6 +1,7 @@
 import { ArrowRight, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { BrandLogo } from '../BrandLogo'
 
 export function LandingFooter() {
   const { t } = useLanguage()
@@ -62,13 +63,7 @@ export function LandingFooter() {
                 className="inline-flex min-h-[44px] items-center gap-2 no-underline hover:no-underline"
                 style={{ color: 'var(--color-ink)' }}
               >
-                <img
-                  src="/images/grievanceguard-icon.svg"
-                  alt="GrievanceGuard"
-                  width={26}
-                  height={26}
-                  className="shrink-0"
-                />
+                <BrandLogo size={26} />
                 <span
                   className="landing-display text-[17px] font-semibold tracking-[-0.025em]"
                   style={{ color: 'var(--color-ink)' }}

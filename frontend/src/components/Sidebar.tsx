@@ -16,6 +16,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM, type NavItem } from '../routes/navigation'
+import { BrandLogo } from './BrandLogo'
 
 const ADMIN_ACCOUNTS_ITEM: NavItem = {
   path: '/app/admin/users',
@@ -140,13 +141,7 @@ export function Sidebar({
                 color: 'var(--color-ink)',
               }}
             >
-              <img
-                src="/images/grievanceguard-icon.svg"
-                alt=""
-                width={28}
-                height={28}
-                style={{ flexShrink: 0 }}
-              />
+              <BrandLogo size={28} />
               <span
                 style={{
                   fontFamily: 'var(--font-display)',
