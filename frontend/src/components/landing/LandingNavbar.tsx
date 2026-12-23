@@ -1,21 +1,33 @@
 import { ArrowRight, Menu, X } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, type MouseEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { BrandLogo } from '../BrandLogo'
 import { LanguageSwitcher } from '../LanguageSwitcher'
 import { ThemeToggle } from '../ThemeToggle'
 
 const NAV_LINKS = [
-  { href: '#how-it-works', labelKey: 'landing.ml.navHowItWorks' },
-  { href: '#features', labelKey: 'landing.ml.navFeatures' },
-  { href: '#departments', labelKey: 'landing.ml.navDepartments' },
-  { href: '#faq', labelKey: 'landing.ml.navFaq' },
+  { id: 'how-it-works', href: '/#how-it-works', labelKey: 'landing.ml.navHowItWorks' },
+  { id: 'features', href: '/#features', labelKey: 'landing.ml.navFeatures' },
+  { id: 'departments', href: '/#departments', labelKey: 'landing.ml.navDepartments' },
+  { id: 'faq', href: '/#faq', labelKey: 'landing.ml.navFaq' },
 ] as const
 
 export function LandingNavbar() {
   const { t } = useLanguage()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+
+  const handleSectionClick = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault()
+    setMobileOpen(false)
+    if (location.pathname === '/') {
+      document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth' })
+    } else {
+      navigate(`/#${id}`)
+    }
+  }
 
   return (
     <header className="fixed top-0 left-0 right-0 z-40 pointer-events-none px-3 pt-4 sm:px-6 sm:pt-5">
@@ -52,6 +64,7 @@ export function LandingNavbar() {
               <a
                 key={link.href}
                 href={link.href}
+                onClick={(e) => handleSectionClick(e, link.id)}
                 className="inline-flex h-9 items-center whitespace-nowrap text-[13.5px] font-medium no-underline transition-colors hover:no-underline hover:text-[var(--color-ink)]"
                 style={{ color: 'var(--color-body)' }}
               >
@@ -134,7 +147,7 @@ export function LandingNavbar() {
               <a
                 key={link.href}
                 href={link.href}
-                onClick={() => setMobileOpen(false)}
+                onClick={(e) => handleSectionClick(e, link.id)}
                 className="flex min-h-[44px] items-center rounded-lg px-2.5 text-[15px] font-medium no-underline transition-colors hover:no-underline hover:bg-[var(--color-surface)]"
                 style={{ color: 'var(--color-ink)' }}
               >

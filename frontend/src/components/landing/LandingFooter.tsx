@@ -1,10 +1,22 @@
 import { ArrowRight, Search } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import type { MouseEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { BrandLogo } from '../BrandLogo'
 
 export function LandingFooter() {
   const { t } = useLanguage()
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  const handleSectionClick = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault()
+    if (location.pathname === '/') {
+      document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth' })
+    } else {
+      navigate(`/#${id}`)
+    }
+  }
 
   return (
     <footer
@@ -149,7 +161,8 @@ export function LandingFooter() {
                 <ul className="m-0 p-0 list-none flex flex-col gap-2.5">
                   <li>
                     <a
-                      href="#how-it-works"
+                      href="/#how-it-works"
+                      onClick={(e) => handleSectionClick(e, 'how-it-works')}
                       className="text-[14px] no-underline hover:underline"
                       style={{ color: 'var(--color-muted)' }}
                     >
@@ -158,7 +171,8 @@ export function LandingFooter() {
                   </li>
                   <li>
                     <a
-                      href="#features"
+                      href="/#features"
+                      onClick={(e) => handleSectionClick(e, 'features')}
                       className="text-[14px] no-underline hover:underline"
                       style={{ color: 'var(--color-muted)' }}
                     >
@@ -167,7 +181,8 @@ export function LandingFooter() {
                   </li>
                   <li>
                     <a
-                      href="#departments"
+                      href="/#departments"
+                      onClick={(e) => handleSectionClick(e, 'departments')}
                       className="text-[14px] no-underline hover:underline"
                       style={{ color: 'var(--color-muted)' }}
                     >
@@ -176,7 +191,8 @@ export function LandingFooter() {
                   </li>
                   <li>
                     <a
-                      href="#faq"
+                      href="/#faq"
+                      onClick={(e) => handleSectionClick(e, 'faq')}
                       className="text-[14px] no-underline hover:underline"
                       style={{ color: 'var(--color-muted)' }}
                     >

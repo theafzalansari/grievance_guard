@@ -1,6 +1,6 @@
 import { ArrowRight, Menu, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import type { TranslationKey } from '../i18n/translations'
@@ -10,11 +10,11 @@ import { Button } from './Button'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { ThemeToggle } from './ThemeToggle'
 
-const LANDING_LINKS: ReadonlyArray<{ key: TranslationKey; href: string }> = [
-  { key: 'nav.overview', href: '#overview' },
-  { key: 'nav.howItWorks', href: '#how-it-works' },
-  { key: 'nav.features', href: '#features' },
-  { key: 'nav.responsibleAi', href: '#responsible-ai' },
+const LANDING_LINKS: ReadonlyArray<{ key: TranslationKey; id: string; href: string }> = [
+  { key: 'nav.overview', id: 'overview', href: '/#overview' },
+  { key: 'nav.howItWorks', id: 'how-it-works', href: '/#how-it-works' },
+  { key: 'nav.features', id: 'features', href: '/#features' },
+  { key: 'nav.responsibleAi', id: 'responsible-ai', href: '/#responsible-ai' },
 ] as const
 
 interface NavbarProps {
@@ -22,11 +22,22 @@ interface NavbarProps {
 }
 
 export function Navbar({ fixed = false }: NavbarProps) {
+  const location = useLocation()
   const navigate = useNavigate()
   const auth = useOptionalAuth()
   const { t } = useLanguage()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+
+  const handleSectionClick = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault()
+    setMobileMenuOpen(false)
+    if (location.pathname === '/') {
+      document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth' })
+    } else {
+      navigate(`/#${id}`)
+    }
+  }
 
   useEffect(() => {
     const handleScroll = () => {
@@ -81,6 +92,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
               <a
                 key={link.href}
                 href={link.href}
+                onClick={(e) => handleSectionClick(e, link.id)}
                 className="inline-flex items-center type-body-sm no-underline hover:no-underline transition-opacity hover:opacity-70"
                 style={{
                   minHeight: 'var(--target-min-height)',
@@ -163,7 +175,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
               <a
                 key={link.href}
                 href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={(e) => handleSectionClick(e, link.id)}
                 className="flex items-center px-3 type-body-md no-underline rounded-xl transition-colors"
                 style={{
                   minHeight: 'var(--target-min-height)',
