@@ -8,7 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, KpiCard, Modal } from '../components'
+import { Button, Card, KpiCard, Modal, NumberTicker } from '../components'
 import {
   fetchClusterById,
   fetchClusters,
@@ -145,14 +145,14 @@ export function IncidentClustersPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <KpiCard
           label="Total Clusters"
-          value={loading ? '…' : data ? String(data.total) : '—'}
+          value={loading ? '…' : data ? <NumberTicker value={data.total} /> : '—'}
           caption="MongoDB incident_clusters"
           delta="Live"
           icon={Layers}
         />
         <KpiCard
           label="Active Incidents"
-          value={loading ? '…' : String(activeCount)}
+          value={loading ? '…' : <NumberTicker value={activeCount} />}
           caption="Active or monitoring on current page"
           delta="Advisory"
           icon={AlertCircle}

@@ -1,11 +1,12 @@
 import { useLanguage } from '../../contexts/LanguageContext'
+import { NumberTicker } from '../animated/NumberTicker'
 
 const METRICS = [
-  { valueKey: 'landing.ml.metric1Value', labelKey: 'landing.ml.metric1Label' },
-  { valueKey: 'landing.ml.metric2Value', labelKey: 'landing.ml.metric2Label' },
-  { valueKey: 'landing.ml.metric3Value', labelKey: 'landing.ml.metric3Label' },
+  { value: 20, labelKey: 'landing.ml.metric1Label' },
+  { value: 30, labelKey: 'landing.ml.metric2Label' },
+  { value: 800, labelKey: 'landing.ml.metric3Label' },
   {
-    valueKey: 'landing.ml.metric4Value',
+    value: 3,
     labelKey: 'landing.ml.metric4Label',
     subKey: 'landing.ml.metric4Sub',
   },
@@ -74,7 +75,7 @@ export function DepartmentStrip() {
           {METRICS.map((metric, idx) => (
             <div
               key={metric.labelKey}
-              className={`flex flex-col items-center justify-center px-4 py-7 text-center sm:px-6 sm:py-8 ${
+              className={`flex flex-col items-center justify-start px-4 py-7 text-center sm:px-6 sm:py-8 ${
                 idx % 2 === 0 ? 'border-r' : ''
               } ${idx < 2 ? 'border-b lg:border-b-0' : ''} ${
                 idx < 3 ? 'lg:border-r' : 'lg:border-r-0'
@@ -85,7 +86,7 @@ export function DepartmentStrip() {
                 className="landing-display text-[32px] font-semibold leading-none tracking-[-0.03em] sm:text-[40px]"
                 style={{ color: 'var(--color-ink)' }}
               >
-                {t(metric.valueKey)}
+                <NumberTicker value={metric.value} />
               </span>
               <span
                 className="mt-2 text-[14px] font-medium"

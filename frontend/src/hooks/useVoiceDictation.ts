@@ -78,6 +78,7 @@ export function useVoiceDictation({
   const [error, setError] = useState<string | null>(null)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [lastTranscript, setLastTranscript] = useState<TranscribeResponse | null>(null)
+  const [activeStream, setActiveStream] = useState<MediaStream | null>(null)
 
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -101,6 +102,7 @@ export function useVoiceDictation({
     timerRef.current = null
     streamRef.current?.getTracks().forEach((track) => track.stop())
     streamRef.current = null
+    setActiveStream(null)
   }, [])
 
   const releaseAudioContext = useCallback(() => {
@@ -224,6 +226,7 @@ export function useVoiceDictation({
     try {
       const recorder = new MediaRecorder(stream)
       streamRef.current = stream
+      setActiveStream(stream)
       recorderRef.current = recorder
       chunksRef.current = []
 
@@ -270,6 +273,7 @@ export function useVoiceDictation({
     elapsedSeconds,
     maxSeconds,
     lastTranscript,
+    stream: activeStream,
     isSupported: isVoiceInputSupported(),
     start,
     stop,

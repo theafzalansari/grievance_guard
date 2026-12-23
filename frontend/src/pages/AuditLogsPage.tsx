@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Card, KpiCard, Modal } from '../components'
+import { Button, Card, KpiCard, Modal, NumberTicker } from '../components'
 import {
   fetchAuditEventById,
   fetchAuditLogs,
@@ -137,14 +137,14 @@ export function AuditLogsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KpiCard
           label="Total Audit Events"
-          value={loading ? '…' : summary ? String(summary.total_events) : '—'}
+          value={loading ? '…' : summary ? <NumberTicker value={summary.total_events} /> : '—'}
           caption="Sanitized append-only records"
           delta="Live"
           icon={ScrollText}
         />
         <KpiCard
           label="Event Types"
-          value={loading ? '…' : summary ? String(Object.keys(summary.by_event_type).length) : '—'}
+          value={loading ? '…' : summary ? <NumberTicker value={Object.keys(summary.by_event_type).length} /> : '—'}
           caption="Distinct tracked operations"
           delta="Active"
           icon={ScrollText}

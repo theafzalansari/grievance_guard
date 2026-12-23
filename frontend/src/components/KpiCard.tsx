@@ -1,9 +1,10 @@
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Card } from './Card'
 
 interface KpiCardProps {
   label: string
-  value: string
+  value: ReactNode
   caption: string
   delta?: string
   icon: LucideIcon

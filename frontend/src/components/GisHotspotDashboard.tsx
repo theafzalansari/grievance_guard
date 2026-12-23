@@ -15,6 +15,7 @@ import {
 import { Button } from './Button'
 import { Card } from './Card'
 import { KpiCard } from './KpiCard'
+import { NumberTicker } from './animated/NumberTicker'
 
 interface GisHotspotDashboardProps {
   scope: 'officer' | 'department'
@@ -149,10 +150,10 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <KpiCard label={t('gis.kpiMapped')} value={loading ? '…' : String(data?.summary.mapped_hotspots ?? 0)} caption="Taluka centroids" delta="GIS" icon={MapPin} />
-        <KpiCard label={t('gis.kpiOpen')} value={loading ? '…' : String(data?.summary.total_open_grievances ?? 0)} caption="Active cases" delta="Open" icon={AlertCircle} />
-        <KpiCard label={t('gis.kpiResolved')} value={loading ? '…' : String(data?.summary.total_resolved_grievances ?? 0)} caption="Closed / resolved" delta="Done" icon={CheckCircle2} />
-        <KpiCard label={t('gis.kpiUnmapped')} value={loading ? '…' : String(data?.summary.unmapped_hotspots ?? 0)} caption="Unmatched talukas" delta="Review" icon={Layers} />
+        <KpiCard label={t('gis.kpiMapped')} value={loading ? '…' : <NumberTicker value={data?.summary.mapped_hotspots ?? 0} />} caption="Taluka centroids" delta="GIS" icon={MapPin} />
+        <KpiCard label={t('gis.kpiOpen')} value={loading ? '…' : <NumberTicker value={data?.summary.total_open_grievances ?? 0} />} caption="Active cases" delta="Open" icon={AlertCircle} />
+        <KpiCard label={t('gis.kpiResolved')} value={loading ? '…' : <NumberTicker value={data?.summary.total_resolved_grievances ?? 0} />} caption="Closed / resolved" delta="Done" icon={CheckCircle2} />
+        <KpiCard label={t('gis.kpiUnmapped')} value={loading ? '…' : <NumberTicker value={data?.summary.unmapped_hotspots ?? 0} />} caption="Unmatched talukas" delta="Review" icon={Layers} />
       </div>
 
       {/* Filters & Visualization Mode */}

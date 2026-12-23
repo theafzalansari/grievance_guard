@@ -1,7 +1,7 @@
 import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, Clock, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, Card, KpiCard } from '../../components'
+import { Button, Card, KpiCard, NumberTicker } from '../../components'
 import { fetchAdminOfficerDetail, type AdminOfficerDetailResponse } from '../../services/adminOpsService'
 
 export function AdminOfficerDetailPage() {
@@ -47,11 +47,11 @@ export function AdminOfficerDetailPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-        <KpiCard label="Assigned" value={String(o.assigned_grievances)} caption="Total cases" delta="Load" icon={FileText} />
-        <KpiCard label="Pending" value={String(o.pending)} caption="Open" delta="Active" icon={Clock} />
-        <KpiCard label="Resolved" value={String(o.resolved)} caption="Closed" delta="Done" icon={CheckCircle2} />
-        <KpiCard label="Overdue" value={String(o.overdue)} caption="Breached" delta="Urgent" icon={AlertTriangle} />
-        <KpiCard label="Avg Resolution" value={o.avg_resolution_hours != null ? `${o.avg_resolution_hours}h` : '—'} caption="Mean time" delta="SLA" icon={Activity} />
+        <KpiCard label="Assigned" value={<NumberTicker value={o.assigned_grievances} />} caption="Total cases" delta="Load" icon={FileText} />
+        <KpiCard label="Pending" value={<NumberTicker value={o.pending} />} caption="Open" delta="Active" icon={Clock} />
+        <KpiCard label="Resolved" value={<NumberTicker value={o.resolved} />} caption="Closed" delta="Done" icon={CheckCircle2} />
+        <KpiCard label="Overdue" value={<NumberTicker value={o.overdue} />} caption="Breached" delta="Urgent" icon={AlertTriangle} />
+        <KpiCard label="Avg Resolution" value={o.avg_resolution_hours != null ? <NumberTicker value={o.avg_resolution_hours} decimals={Number.isInteger(o.avg_resolution_hours) ? 0 : 1} suffix="h" /> : '—'} caption="Mean time" delta="SLA" icon={Activity} />
       </div>
 
       <Card surface="canvas">

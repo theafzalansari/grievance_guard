@@ -7,11 +7,27 @@ import {
   RotateCcw,
   Scale,
 } from 'lucide-react'
+import { useRef } from 'react'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { AnimatedBeam } from '../animated/AnimatedBeam'
 import { DashedLine } from './DashedLine'
 
 export function RoutingFlowSection() {
   const { t } = useLanguage()
+  const flowContainerRef = useRef<HTMLDivElement>(null)
+  const intakeNodeRef = useRef<HTMLDivElement>(null)
+  const classifyNodeRef = useRef<HTMLDivElement>(null)
+  const routeNodeRef = useRef<HTMLDivElement>(null)
+  const slaNodeRef = useRef<HTMLDivElement>(null)
+  const resolveNodeRef = useRef<HTMLDivElement>(null)
+
+  const pipelineNodes = [
+    { ref: intakeNodeRef, step: '01', label: 'Intake', Icon: MessageSquarePlus },
+    { ref: classifyNodeRef, step: '02', label: 'AI Classification', Icon: Cpu },
+    { ref: routeNodeRef, step: '03', label: 'Department Routing', Icon: Scale },
+    { ref: slaNodeRef, step: '04', label: 'SLA Countdown', Icon: Clock },
+    { ref: resolveNodeRef, step: '05', label: 'Verified Resolution', Icon: CheckCircle2 },
+  ]
 
   return (
     <section
@@ -42,8 +58,60 @@ export function RoutingFlowSection() {
           </p>
         </div>
 
+        {/* Animated 5-stage signal pipeline: horizontal on desktop, vertical on mobile (<= 768px) */}
+        <div
+          ref={flowContainerRef}
+          className="relative mt-10 flex flex-col items-stretch justify-between gap-4 rounded-xl px-4 py-5 md:flex-row md:items-center md:gap-2 lg:mt-12 lg:px-6"
+          style={{
+            backgroundColor: 'var(--color-canvas)',
+            border: '1px solid var(--color-hairline)',
+          }}
+        >
+          <AnimatedBeam containerRef={flowContainerRef} fromRef={intakeNodeRef} toRef={classifyNodeRef} delay={0} duration={3} />
+          <AnimatedBeam containerRef={flowContainerRef} fromRef={classifyNodeRef} toRef={routeNodeRef} delay={0.5} duration={3} />
+          <AnimatedBeam containerRef={flowContainerRef} fromRef={routeNodeRef} toRef={slaNodeRef} delay={1.0} duration={3} />
+          <AnimatedBeam containerRef={flowContainerRef} fromRef={slaNodeRef} toRef={resolveNodeRef} delay={1.5} duration={3} />
+
+          {pipelineNodes.map(({ ref, step, label, Icon }) => (
+            <div
+              key={step}
+              ref={ref}
+              className="relative z-10 flex items-center gap-2.5 rounded-lg px-3 py-2.5 md:flex-col md:text-center md:px-3.5 md:py-3"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-hairline)',
+              }}
+            >
+              <span
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: 'var(--color-champagne)',
+                  border: '1px solid var(--color-champagne-border)',
+                  color: 'var(--color-champagne-ink)',
+                }}
+              >
+                <Icon size={15} strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <span
+                  className="block font-mono text-[10px] font-medium uppercase tracking-[0.06em]"
+                  style={{ color: 'var(--color-muted)' }}
+                >
+                  {step}
+                </span>
+                <span
+                  className="block text-[12px] font-semibold leading-tight"
+                  style={{ color: 'var(--color-ink)' }}
+                >
+                  {label}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+
         {/* Mainline Resource-Allocation Style Dashed Bento Grid */}
-        <div className="mt-10 lg:mt-14">
+        <div className="mt-8 lg:mt-10">
           <DashedLine orientation="horizontal" fade />
 
           {/* Top Row: 2 columns (01 Intake | 02 AI Classification) */}

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard } from '../../components'
+import { Button, Card, KpiCard, NumberTicker } from '../../components'
 import { useLanguage } from '../../contexts/LanguageContext'
 import {
   fetchAdminOverview,
@@ -84,13 +84,13 @@ export function AdminOverviewPage() {
 
       {/* 7 Operational KPI Cards */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
-        <KpiCard label={t('dashboard.totalGrievances')} value={loading ? '…' : String(data?.kpis.total_grievances ?? 0)} caption="All cases" delta="Total" icon={FileText} />
-        <KpiCard label={t('adminOps.kpiSubmitted')} value={loading ? '…' : String(data?.kpis.submitted ?? 0)} caption="New & triaged" delta="Queue" icon={Clock} />
-        <KpiCard label={t('dashboard.inProgress')} value={loading ? '…' : String(data?.kpis.in_progress ?? 0)} caption="Under review" delta="Active" icon={Activity} />
-        <KpiCard label={t('adminOps.kpiPendingConfirm')} value={loading ? '…' : String(data?.kpis.pending_citizen_confirmation ?? 0)} caption="Awaiting citizen" delta="Verify" icon={CheckCircle2} />
-        <KpiCard label={t('dashboard.resolved')} value={loading ? '…' : String(data?.kpis.resolved ?? 0)} caption="Confirmed / closed" delta="Done" icon={CheckCircle2} />
-        <KpiCard label={t('adminOps.kpiEscalated')} value={loading ? '…' : String(data?.kpis.escalated ?? 0)} caption="Escalated cases" delta="Alert" icon={ShieldAlert} />
-        <KpiCard label={t('adminOps.kpiOverdue')} value={loading ? '…' : String(data?.kpis.overdue_breached ?? 0)} caption="SLA breached" delta="Urgent" icon={AlertTriangle} />
+        <KpiCard label={t('dashboard.totalGrievances')} value={loading ? '…' : <NumberTicker value={data?.kpis.total_grievances ?? 0} />} caption="All cases" delta="Total" icon={FileText} />
+        <KpiCard label={t('adminOps.kpiSubmitted')} value={loading ? '…' : <NumberTicker value={data?.kpis.submitted ?? 0} />} caption="New & triaged" delta="Queue" icon={Clock} />
+        <KpiCard label={t('dashboard.inProgress')} value={loading ? '…' : <NumberTicker value={data?.kpis.in_progress ?? 0} />} caption="Under review" delta="Active" icon={Activity} />
+        <KpiCard label={t('adminOps.kpiPendingConfirm')} value={loading ? '…' : <NumberTicker value={data?.kpis.pending_citizen_confirmation ?? 0} />} caption="Awaiting citizen" delta="Verify" icon={CheckCircle2} />
+        <KpiCard label={t('dashboard.resolved')} value={loading ? '…' : <NumberTicker value={data?.kpis.resolved ?? 0} />} caption="Confirmed / closed" delta="Done" icon={CheckCircle2} />
+        <KpiCard label={t('adminOps.kpiEscalated')} value={loading ? '…' : <NumberTicker value={data?.kpis.escalated ?? 0} />} caption="Escalated cases" delta="Alert" icon={ShieldAlert} />
+        <KpiCard label={t('adminOps.kpiOverdue')} value={loading ? '…' : <NumberTicker value={data?.kpis.overdue_breached ?? 0} />} caption="SLA breached" delta="Urgent" icon={AlertTriangle} />
       </div>
 
       {/* Priority Attention */}

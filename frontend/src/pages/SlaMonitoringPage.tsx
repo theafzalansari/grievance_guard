@@ -7,7 +7,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, KpiCard } from '../components'
+import { Button, Card, KpiCard, NumberTicker } from '../components'
 import {
   fetchSlaAlerts,
   fetchSlaEscalations,
@@ -156,42 +156,54 @@ export function SlaMonitoringPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="Active Grievances"
-          value={loading ? '…' : summary ? String(summary.total_active) : '—'}
+          value={loading ? '…' : summary ? <NumberTicker value={summary.total_active} /> : '—'}
           caption="Open SLA queue"
           delta="Live"
           icon={Clock}
         />
         <KpiCard
           label="On Track"
-          value={loading ? '…' : summary ? String(summary.on_track) : '—'}
+          value={loading ? '…' : summary ? <NumberTicker value={summary.on_track} /> : '—'}
           caption="Within threshold"
           delta="Healthy"
           icon={CheckCircle2}
         />
         <KpiCard
           label="At Risk"
-          value={loading ? '…' : summary ? String(summary.at_risk) : '—'}
+          value={loading ? '…' : summary ? <NumberTicker value={summary.at_risk} /> : '—'}
           caption="Approaching deadline"
           delta="Escalated"
           icon={AlertCircle}
         />
         <KpiCard
           label="Breached"
-          value={loading ? '…' : summary ? String(summary.breached) : '—'}
+          value={loading ? '…' : summary ? <NumberTicker value={summary.breached} /> : '—'}
           caption="Past due date"
           delta="Overdue"
           icon={AlertCircle}
         />
         <KpiCard
           label="Resolved"
-          value={loading ? '…' : summary ? String(summary.resolved) : '—'}
+          value={loading ? '…' : summary ? <NumberTicker value={summary.resolved} /> : '—'}
           caption="Closed / resolved"
           delta="Complete"
           icon={CheckCircle2}
         />
         <KpiCard
           label="Compliance"
-          value={loading ? '…' : summary ? `${summary.compliance_percentage}%` : '—'}
+          value={
+            loading ? (
+              '…'
+            ) : summary ? (
+              <NumberTicker
+                value={summary.compliance_percentage}
+                decimals={Number.isInteger(summary.compliance_percentage) ? 0 : 1}
+                suffix="%"
+              />
+            ) : (
+              '—'
+            )
+          }
           caption="On-track + resolved"
           delta="Rate"
           icon={CheckCircle2}

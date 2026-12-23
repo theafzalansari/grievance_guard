@@ -7,7 +7,9 @@ import {
   Sparkles,
   Workflow,
 } from 'lucide-react'
+import { useRef } from 'react'
 import { Button, Card, SystemHealthCard } from '../components'
+import { AnimatedBeam } from '../components/animated/AnimatedBeam'
 import { getPhaseLabel } from '../data/roadmap'
 import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
@@ -38,6 +40,13 @@ const LANGGRAPH_AGENTS = [
 export function AiOperationsPage() {
   const systemStatus = useSystemStatus()
   const summary = useDashboardSummary()
+  const pipelineContainerRef = useRef<HTMLDivElement>(null)
+  const stage1Ref = useRef<HTMLDivElement>(null)
+  const stage2Ref = useRef<HTMLDivElement>(null)
+  const stage3Ref = useRef<HTMLDivElement>(null)
+  const stage4Ref = useRef<HTMLDivElement>(null)
+  const stage5Ref = useRef<HTMLDivElement>(null)
+  const stageRefs = [stage1Ref, stage2Ref, stage3Ref, stage4Ref, stage5Ref]
 
   const refCounts = summary.state === 'ready' ? summary.data.reference_counts : null
   const lastHealthCheck =
@@ -217,11 +226,16 @@ export function AiOperationsPage() {
         <p className="type-body-sm m-0 mb-4" style={{ color: 'var(--color-muted)' }}>
           Stateful 5-stage LangGraph pipeline executed on intake analysis with signed policy tokens.
         </p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div ref={pipelineContainerRef} className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage1Ref} toRef={stage2Ref} delay={0} duration={3} className="hidden lg:block" />
+          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage2Ref} toRef={stage3Ref} delay={0.5} duration={3} className="hidden lg:block" />
+          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage3Ref} toRef={stage4Ref} delay={1.0} duration={3} className="hidden lg:block" />
+          <AnimatedBeam containerRef={pipelineContainerRef} fromRef={stage4Ref} toRef={stage5Ref} delay={1.5} duration={3} className="hidden lg:block" />
           {LANGGRAPH_AGENTS.map((agent, idx) => (
             <div
               key={agent.name}
-              className="p-3.5 flex flex-col gap-1.5"
+              ref={stageRefs[idx]}
+              className="relative z-10 p-3.5 flex flex-col gap-1.5"
               style={{
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-hairline)',

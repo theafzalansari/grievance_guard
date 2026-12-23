@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card } from '../../components'
+import { Soundwave } from '../../components/animated/Soundwave'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { convertToWav } from '../../services/audioEncoding'
 import type { Grievance, GrievanceLanguage } from '../../services/grievanceService'
@@ -43,6 +44,7 @@ export function CitizenVoiceCompanionPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [transcriptDraft, setTranscriptDraft] = useState('')
   const [isRecording, setIsRecording] = useState(false)
+  const [activeStream, setActiveStream] = useState<MediaStream | null>(null)
   const [isTranscribing, setIsTranscribing] = useState(false)
   const [isSending, setIsSending] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
@@ -155,6 +157,7 @@ export function CitizenVoiceCompanionPage() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = stream
+      setActiveStream(stream)
       chunksRef.current = []
       const recorder = new MediaRecorder(stream)
       recorderRef.current = recorder
@@ -166,6 +169,7 @@ export function CitizenVoiceCompanionPage() {
       recorder.onstop = async () => {
         stream.getTracks().forEach((tr) => tr.stop())
         streamRef.current = null
+        setActiveStream(null)
         setIsRecording(false)
         const recordedBlob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
         if (recordedBlob.size === 0) {
@@ -448,6 +452,7 @@ export function CitizenVoiceCompanionPage() {
                 >
                   <Mic size={14} strokeWidth={2} aria-hidden="true" />
                 </span>
+                <Soundwave active={isRecording} stream={activeStream} barCount={7} />
                 <span>{t('voice.listening')}</span>
               </span>
             )}

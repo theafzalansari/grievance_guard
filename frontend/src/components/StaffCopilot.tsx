@@ -22,6 +22,7 @@ import {
   type CopilotReference,
   type CopilotSuggestionItem,
 } from '../services/copilotService'
+import { ChainOfThought } from './animated/ChainOfThought'
 
 interface ChatMessage {
   id: string
@@ -382,6 +383,20 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                     }}
                   >
                     <p className="type-body-sm m-0 whitespace-pre-wrap">{msg.text}</p>
+
+                    {msg.sender === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 && (
+                      <div className="mt-3">
+                        <ChainOfThought
+                          title={`Reasoning steps (${msg.toolCalls.length})`}
+                          defaultOpen={false}
+                          steps={msg.toolCalls.map((toolName, idx) => ({
+                            id: `${msg.id}-tool-${idx}`,
+                            title: toolName.replace(/_/g, ' '),
+                            status: 'complete',
+                          }))}
+                        />
+                      </div>
+                    )}
 
                     {msg.sender === 'assistant' && msg.recommendations && msg.recommendations.length > 0 && (
                       <div className="mt-3 pt-2.5" style={{ borderTop: '1px solid var(--color-hairline)' }}>

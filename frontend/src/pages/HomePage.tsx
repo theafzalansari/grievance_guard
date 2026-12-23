@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard } from '../components'
+import { Button, Card, KpiCard, NumberTicker } from '../components'
 import { PROJECT_ROADMAP } from '../data/roadmap'
 import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
@@ -193,28 +193,28 @@ export function HomePage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
             label="Total Grievances"
-            value={isLoading ? '…' : summaryData ? String(summaryData.total_grievances) : '—'}
+            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.total_grievances} /> : '—'}
             caption="Operational MongoDB records"
             delta="Live count"
             icon={FileText}
           />
           <KpiCard
             label="Pending Review"
-            value={isLoading ? '…' : summaryData ? String(summaryData.pending_review) : '—'}
+            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.pending_review} /> : '—'}
             caption="Submitted, triaged, in review, escalated"
             delta="Active queue"
             icon={Inbox}
           />
           <KpiCard
             label="SLA At Risk"
-            value={isLoading ? '…' : summaryData ? String(summaryData.sla_at_risk) : '—'}
+            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.sla_at_risk} /> : '—'}
             caption="Elapsed category SLA days"
             delta="Basic SLA check"
             icon={AlertCircle}
           />
           <KpiCard
             label="Resolved"
-            value={isLoading ? '…' : summaryData ? String(summaryData.resolved) : '—'}
+            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.resolved} /> : '—'}
             caption="Resolved or closed grievances"
             delta="Completed"
             icon={CheckCircle2}

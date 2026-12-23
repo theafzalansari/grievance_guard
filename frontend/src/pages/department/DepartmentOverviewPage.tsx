@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Clock, FileText, Inbox } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard } from '../../components'
+import { Button, Card, KpiCard, NumberTicker } from '../../components'
 import {
   fetchDepartmentOverview,
   type DepartmentOverviewResponse,
@@ -61,25 +61,25 @@ export function DepartmentOverviewPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Assigned"
-          value={data ? String(data.total_assigned) : '—'}
+          value={data ? <NumberTicker value={data.total_assigned} /> : '—'}
           caption={loading ? 'Loading…' : 'Scoped to department'}
           icon={FileText}
         />
         <KpiCard
           label="Newly Assigned"
-          value={data ? String(data.newly_assigned) : '—'}
+          value={data ? <NumberTicker value={data.newly_assigned} /> : '—'}
           caption="Submitted or triaged"
           icon={Inbox}
         />
         <KpiCard
           label="Pending / In Progress"
-          value={data ? String(data.in_progress) : '—'}
+          value={data ? <NumberTicker value={data.in_progress} /> : '—'}
           caption={`${data?.pending_review ?? 0} in review`}
           icon={Clock}
         />
         <KpiCard
           label="Resolved"
-          value={data ? String(data.resolved) : '—'}
+          value={data ? <NumberTicker value={data.resolved} /> : '—'}
           caption="Completed by department"
           icon={CheckCircle2}
         />
@@ -88,13 +88,13 @@ export function DepartmentOverviewPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <KpiCard
           label="SLA At Risk"
-          value={data ? String(data.sla_at_risk) : '—'}
+          value={data ? <NumberTicker value={data.sla_at_risk} /> : '—'}
           caption="Approaching SLA deadline"
           icon={AlertTriangle}
         />
         <KpiCard
           label="Overdue (Breached)"
-          value={data ? String(data.overdue) : '—'}
+          value={data ? <NumberTicker value={data.overdue} /> : '—'}
           caption="Exceeded category SLA target"
           icon={AlertTriangle}
         />
