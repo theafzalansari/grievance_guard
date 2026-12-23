@@ -53,10 +53,54 @@ export function HeroSection() {
   return (
     <section
       id="overview"
-      className="landing-hero-gradient pt-24 pb-10 sm:pt-28 sm:pb-12 lg:pt-28 lg:pb-16"
+      className="relative overflow-hidden landing-hero-gradient pt-24 pb-10 sm:pt-28 sm:pb-12 lg:pt-28 lg:pb-16"
       style={{ scrollMarginTop: '72px' }}
     >
-      <div className="landing-container">
+      {/* Subtle fading GrievanceGuard shield watermark behind hero headline */}
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 64 64"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute -top-6 -left-12 z-0 w-[260px] h-auto sm:-top-8 sm:-left-14 sm:w-[340px] lg:-top-8 lg:-left-16 lg:w-[430px]"
+      >
+        <defs>
+          <linearGradient id="hero-shield-wm-light" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e8d5b3" stopOpacity="0.45" />
+            <stop offset="68%" stopColor="#e8d5b3" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#e8d5b3" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="hero-shield-wm-dark" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0.14" />
+            <stop offset="68%" stopColor="#f0e2c8" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="#f0e2c8" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        <g className="block dark:hidden" stroke="url(#hero-shield-wm-light)" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+          <path
+            d="M32 5L9 14.5V30.5C9 45.2 18.8 57.1 32 60C45.2 57.1 55 45.2 55 30.5V14.5L32 5Z"
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            d="M23 32.5L29.2 38.7L42 25.5"
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
+
+        <g className="hidden dark:block" stroke="url(#hero-shield-wm-dark)" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+          <path
+            d="M32 5L9 14.5V30.5C9 45.2 18.8 57.1 32 60C45.2 57.1 55 45.2 55 30.5V14.5L32 5Z"
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            d="M23 32.5L29.2 38.7L42 25.5"
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
+      </svg>
+
+      <div className="landing-container relative z-10">
         {/* Mainline-style 2-column split */}
         <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-center lg:gap-14">
           {/* Left column: headline, subtitle, 2 crisp CTAs */}
