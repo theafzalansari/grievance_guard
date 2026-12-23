@@ -62,7 +62,7 @@ export function HeroSection() {
         viewBox="0 0 240 280"
         fill="none"
         aria-hidden="true"
-        className="pointer-events-none select-none absolute top-14 left-6 z-0 w-[280px] h-auto md:top-20 md:left-12 md:w-[400px] lg:left-20"
+        className="pointer-events-none select-none absolute -top-6 -left-20 z-0 w-[420px] h-auto md:-top-14 md:-left-28 md:w-[580px] lg:-left-24 lg:w-[640px]"
         style={{
           transform: 'perspective(900px) rotateY(20deg) rotateX(8deg) rotateZ(-8deg)',
           transformOrigin: 'center center',
@@ -70,24 +70,24 @@ export function HeroSection() {
       >
         <defs>
           <linearGradient id="hero-shield-stroke-light" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#d9c192" stopOpacity="0.65" />
-            <stop offset="55%" stopColor="#e8d5b3" stopOpacity="0.30" />
-            <stop offset="100%" stopColor="#e8d5b3" stopOpacity="0" />
+            <stop offset="0%" stopColor="#bfa065" stopOpacity="0.80" />
+            <stop offset="55%" stopColor="#d6be8c" stopOpacity="0.42" />
+            <stop offset="100%" stopColor="#d6be8c" stopOpacity="0" />
           </linearGradient>
           <linearGradient id="hero-shield-fill-light" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#d9c192" stopOpacity="0.1" />
-            <stop offset="65%" stopColor="#e8d5b3" stopOpacity="0" />
-            <stop offset="100%" stopColor="#e8d5b3" stopOpacity="0" />
+            <stop offset="0%" stopColor="#bfa065" stopOpacity="0.1" />
+            <stop offset="65%" stopColor="#d6be8c" stopOpacity="0" />
+            <stop offset="100%" stopColor="#d6be8c" stopOpacity="0" />
           </linearGradient>
           <linearGradient id="hero-shield-stroke-dark" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0.24" />
-            <stop offset="55%" stopColor="#d9c39b" stopOpacity="0.10" />
-            <stop offset="100%" stopColor="#d9c39b" stopOpacity="0" />
+            <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0.34" />
+            <stop offset="55%" stopColor="#c9ad76" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#c9ad76" stopOpacity="0" />
           </linearGradient>
           <linearGradient id="hero-shield-fill-dark" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#f0e2c8" stopOpacity="0.1" />
-            <stop offset="65%" stopColor="#d9c39b" stopOpacity="0" />
-            <stop offset="100%" stopColor="#d9c39b" stopOpacity="0" />
+            <stop offset="65%" stopColor="#c9ad76" stopOpacity="0" />
+            <stop offset="100%" stopColor="#c9ad76" stopOpacity="0" />
           </linearGradient>
         </defs>
 
