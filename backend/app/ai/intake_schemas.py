@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.grievance import GrievanceLanguage, GrievanceStatus
 from app.policies.schemas import PolicyEvaluationResult
+from app.schemas.cluster import NearbyIncidentSuggestion
 
 ConfidenceLevel = Literal["high", "medium", "low"]
 
@@ -97,3 +98,5 @@ class IntakeAnalyzeResponse(BaseModel):
     analysis_token: str | None = None
     policy_evaluation: PolicyEvaluationResult | None = None
     trace_id: str | None = None
+    nearby_incident: NearbyIncidentSuggestion | None = None
+

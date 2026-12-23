@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.ai.image_check_schemas import BeforeAfterImageCheckResult
+
 GrievanceLanguage = Literal["Marathi", "Hindi", "English"]
 GrievanceStatus = Literal[
     "submitted",
@@ -111,6 +113,7 @@ class GrievanceDocument(BaseModel):
     is_sensitive: bool = False
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False
+    followed_cluster_id: str | None = None
     submission_date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -120,6 +123,7 @@ class GrievanceDocument(BaseModel):
     resolution_proposed_by_name: str | None = None
     resolution_proposed_at: datetime | None = None
     resolution_attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    resolution_image_check: BeforeAfterImageCheckResult | None = None
     resolution_history: list[dict[str, object]] = Field(default_factory=list)
     citizen_confirmation_status: Literal["pending", "confirmed", "disputed"] | None = None
     citizen_confirmed_at: datetime | None = None

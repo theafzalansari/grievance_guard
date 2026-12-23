@@ -92,3 +92,31 @@ class ClusterUpdateRequest(BaseModel):
     title: str | None = Field(default=None, min_length=3, max_length=240)
     summary: str | None = Field(default=None, min_length=5, max_length=2000)
     status: ClusterStatus | None = None
+
+    
+class NearbyIncidentSuggestion(BaseModel):
+    """Privacy-safe advisory incident suggestion for citizen intake."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cluster_id: str
+    category: str
+    district: str
+    taluka: str
+    similarity_score: float = Field(..., ge=0.0, le=1.0)
+    status: Literal["active", "monitoring"]
+
+
+class LinkedIncidentSummary(BaseModel):
+    """Privacy-safe aggregate status of a followed incident cluster for citizen tracking."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cluster_id: str
+    category: str
+    district: str
+    taluka: str | None = None
+    status: ClusterStatus
+    affected_grievances_count: int = Field(..., ge=1)
+    progress_summary: str
+    updated_at: datetime

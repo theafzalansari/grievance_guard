@@ -1,5 +1,7 @@
 """AI-assisted citizen intake analysis REST endpoint."""
-
+from app.database.cluster_repository import ClusterRepository
+from app.database.grievance_repository import GrievanceRepository
+from app.services.cluster_service import ClusterService
 from functools import lru_cache
 from typing import Any
 
@@ -173,7 +175,62 @@ async def analyze_citizen_intake(
             },
         )
 
-    return result.to_intake_analyze_response(analysis_token=token)
+    response = result.to_intake_analyze_response(analysis_token=token)
+    fields = response.extracted_fields
+    location = fields.location
+    policy_eval = response.policy_evaluation
+    policy_allows_nearby = (
+        policy_eval is None
+        or (
+            not policy_eval.is_sensitive
+            and not policy_eval.identity_hiding_required
+            and policy_eval.policy_status != "blocked_missing_policy"
+        )
+    )
+
+    if (
+        response.relevance_status == "relevant"
+        and not response.is_sensitive_category
+        and not response.identity_hiding_required
+        and not response.requires_clarification
+        and policy_allows_nearby
+        and fields.category_id
+        and location.district
+        and location.taluka
+        and not GeminiClient._is_placeholder_key(settings.gemini_api_key)
+    ):
+        try:
+            category_doc = await ReferenceRepository(database).get_category_by_id(
+                fields.category_id
+            )
+
+            if (
+                category_doc
+                and category_doc.get("sensitive") is False
+                and category_doc.get("identity_hiding") is False
+            ):
+                cluster_service = ClusterService(
+                    cluster_repository=ClusterRepository(database),
+                    grievance_repository=GrievanceRepository(database),
+                    embedding_service=_get_singleton_embedding_service(
+                        settings.gemini_api_key,
+                        settings.rag_embedding_timeout_seconds,
+                    ),
+                    duplicate_similarity_threshold=settings.duplicate_similarity_threshold,
+                    time_window_days=settings.cluster_time_window_days,
+                )
+
+                response.nearby_incident = await cluster_service.find_nearby_incident(
+                    text=f"{fields.title} {fields.description}",
+                    district=location.district,
+                    taluka=location.taluka,
+                    category_id=fields.category_id,
+                )
+        except Exception:
+            # Advisory search must never block normal intake.
+            pass
+
+    return response
 
 
 def get_transcription_service(

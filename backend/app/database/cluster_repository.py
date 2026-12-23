@@ -1,7 +1,7 @@
 """MongoDB repository for incident_clusters collection."""
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from pymongo import DESCENDING, ReturnDocument
@@ -93,3 +93,66 @@ class ClusterRepository:
         )
         items = await cursor.to_list(length=page_size)
         return items, int(total)
+    async def find_nearby_active_clusters(
+        self,
+        *,
+        district: str,
+        taluka: str,
+        category_id: str,
+        time_window_days: int = 30,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        """Find recent active clusters in the same geographic area."""
+
+        district = district.strip()
+        taluka = taluka.strip()
+        category_id = category_id.strip()
+
+        if not district or not taluka or not category_id:
+            return []
+
+        cutoff = datetime.now(timezone.utc) - timedelta(
+            days=time_window_days
+        )
+
+        query = {
+            "status": {"$in": ["active", "monitoring"]},
+            "category_id": category_id,
+            "location.district": {
+                "$regex": f"^{re.escape(district)}$",
+                "$options": "i",
+            },
+            "location.taluka": {
+                "$regex": f"^{re.escape(taluka)}$",
+                "$options": "i",
+            },
+            "created_at": {"$gte": cutoff},
+        }
+
+        cursor = (
+            self._collection.find(query)
+            .sort("updated_at", DESCENDING)
+            .limit(limit)
+        )
+
+        return await cursor.to_list(length=limit)
+
+    async def add_grievance_atomically(
+        self,
+        *,
+        cluster_id: str,
+        grievance_id: str,
+        updated_at: datetime,
+    ) -> dict[str, Any] | None:
+        """Atomically attach a grievance_id to an active/monitoring cluster without duplicates."""
+        return await self._collection.find_one_and_update(
+            {
+                "cluster_id": cluster_id,
+                "status": {"$in": ["active", "monitoring"]},
+            },
+            {
+                "$addToSet": {"grievance_ids": grievance_id},
+                "$set": {"updated_at": updated_at},
+            },
+            return_document=ReturnDocument.AFTER,
+        )

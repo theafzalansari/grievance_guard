@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Card } from '../../components'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
+import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { formatStatusLabel } from '../../i18n/formatters'
 import {
@@ -124,6 +125,12 @@ export function CitizenTrackPage() {
               SLA: <strong>{record.sla.sla_status}</strong>
               {record.sla.due_date ? ` · Due ${new Date(record.sla.due_date).toLocaleDateString()}` : ''}
             </p>
+          )}
+
+          {record.linked_incident && (
+            <div className="mb-4">
+              <LinkedIncidentCard incident={record.linked_incident} />
+            </div>
           )}
 
           <CitizenResolutionPanel

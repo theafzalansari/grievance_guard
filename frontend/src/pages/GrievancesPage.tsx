@@ -3,8 +3,11 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Modal } from '../components'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
+import { PhotoUploadInput } from '../components/PhotoUploadInput'
+import { ResolutionEvidenceSection } from '../components/ResolutionEvidenceSection'
 import { GrievanceAssignmentPanel } from '../components/GrievanceAssignmentPanel'
 import { useLanguage } from '../contexts/LanguageContext'
+import type { UiLanguage } from '../i18n/translations'
 import { formatLocaleDateTime } from '../i18n/formatters'
 import { useGrievances } from '../hooks/useGrievances'
 import {
@@ -12,9 +15,16 @@ import {
   proposeGrievanceResolution,
   updateGrievanceStatus,
   type Grievance,
+  type GrievanceAttachment,
   type GrievanceLanguage,
   type GrievanceStatus,
 } from '../services/grievanceService'
+
+function toGrievanceLanguage(uiLang: UiLanguage): GrievanceLanguage {
+  if (uiLang === 'hi') return 'Hindi'
+  if (uiLang === 'mr') return 'Marathi'
+  return 'English'
+}
 
 const ALLOWED_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> = {
   submitted: ['triaged', 'in_review', 'escalated'],
@@ -53,6 +63,7 @@ export function GrievancesPage() {
   const [statusUpdating, setStatusUpdating] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [resolutionRemarks, setResolutionRemarks] = useState('')
+  const [afterAttachments, setAfterAttachments] = useState<GrievanceAttachment[]>([])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -68,6 +79,7 @@ export function GrievancesPage() {
     setDetailError(null)
     setStatusMessage(null)
     setResolutionRemarks('')
+    setAfterAttachments([])
     try {
       const detail = await fetchGrievanceById(grievanceId)
       setSelectedDetail(detail)
@@ -92,10 +104,12 @@ export function GrievancesPage() {
     try {
       const updated = await proposeGrievanceResolution(selectedDetail.grievance_id, {
         resolution_remarks: trimmed,
+        ...(afterAttachments.length > 0 ? { attachments: afterAttachments } : {}),
       })
       setSelectedDetail(updated)
       setResolutionRemarks('')
-      setStatusMessage('Resolution proposal sent for citizen confirmation.')
+      setAfterAttachments([])
+      setStatusMessage(t('resolution.proposeSuccess'))
       grievances.refresh()
     } catch (err: unknown) {
       setDetailError(err instanceof Error ? err.message : 'Unable to propose resolution')
@@ -812,6 +826,19 @@ export function GrievancesPage() {
                 </div>
               )}
 
+              {(Boolean(selectedDetail.resolution_attachments?.length) ||
+                Boolean(selectedDetail.resolution_image_check) ||
+                selectedDetail.status === 'pending_citizen_confirmation') && (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <ResolutionEvidenceSection
+                    beforeAttachments={selectedDetail.attachments}
+                    afterAttachments={selectedDetail.resolution_attachments}
+                    imageCheck={selectedDetail.resolution_image_check}
+                    showMissingCheckNotice={selectedDetail.status === 'pending_citizen_confirmation'}
+                  />
+                </div>
+              )}
+
               {['triaged', 'in_review', 'escalated', 'reopened'].includes(selectedDetail.status) && (
                 <form
                   onSubmit={handleProposeResolution}
@@ -841,6 +868,28 @@ export function GrievancesPage() {
                       }}
                     />
                   </label>
+
+                  <div className="flex flex-col gap-1">
+                    <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                      {t('resolution.afterPhotosLabel')}
+                    </span>
+                    <div
+                      style={{
+                        borderRadius: 'var(--radius-xs)',
+                        border: '1px solid var(--color-hairline)',
+                        backgroundColor: 'var(--color-canvas)',
+                      }}
+                    >
+                      <PhotoUploadInput
+                        attachments={afterAttachments}
+                        language={toGrievanceLanguage(language)}
+                        onChange={setAfterAttachments}
+                        buttonLabel={t('resolution.addAfterPhotoBtn')}
+                        disabled={statusUpdating}
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <Button type="submit" variant="primary" disabled={statusUpdating}>
                       <span>{t('resolution.proposeBtn')}</span>
