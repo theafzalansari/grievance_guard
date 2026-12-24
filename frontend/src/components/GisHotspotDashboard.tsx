@@ -1,7 +1,9 @@
+import { ThemedSelect } from './ThemedSelect'
 import 'leaflet/dist/leaflet.css'
+import L from 'leaflet'
 import { AlertCircle, CheckCircle2, Layers, MapPin, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet'
+import { useCallback, useEffect, useState } from 'react'
+import { MapContainer, Marker, TileLayer, Tooltip } from 'react-leaflet'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
 import {
@@ -25,26 +27,45 @@ interface GisHotspotDashboardProps {
 
 const NANDED_CENTER: [number, number] = [19.1383, 77.521]
 
-function circleRadius(weight: number, maxWeight: number): number {
-  if (maxWeight <= 0) return 10
-  const ratio = Math.max(0.15, Math.min(1, weight / maxWeight))
-  return Math.round(10 + ratio * 18)
+type PriorityLevel = 'critical' | 'high' | 'medium' | 'low'
+
+const PRIORITY_MARKER_STYLES: Record<PriorityLevel, { color: string; fillColor: string; fillOpacity: number; label: string }> = {
+  critical: { color: '#dc2626', fillColor: '#ef4444', fillOpacity: 0.42, label: 'Critical' },
+  high: { color: '#ea580c', fillColor: '#f97316', fillOpacity: 0.4, label: 'High' },
+  medium: { color: '#d97706', fillColor: '#f59e0b', fillOpacity: 0.38, label: 'Medium' },
+  low: { color: '#059669', fillColor: '#10b981', fillOpacity: 0.38, label: 'Low' },
 }
 
-function markerColor(mode: GisVisualizationMode, hotspot: GisHotspotItem): string {
-  if (mode === 'priority_weighted') {
-    if (hotspot.priority_weight_score >= 120) return '#0a0a0a'
-    if (hotspot.priority_weight_score >= 60) return '#404040'
-    return '#737373'
-  }
-  if (mode === 'recurrence') {
-    if (hotspot.recurrence_count >= 5) return '#0a0a0a'
-    if (hotspot.recurrence_count >= 3) return '#404040'
-    return '#737373'
-  }
-  if (hotspot.open_grievances >= 5) return '#0a0a0a'
-  if (hotspot.open_grievances >= 2) return '#404040'
-  return '#737373'
+function hotspotPriority(hotspot: GisHotspotItem): PriorityLevel {
+  const explicitPriority = (hotspot as GisHotspotItem & { priority?: string | null }).priority?.trim().toLowerCase()
+  if (explicitPriority === 'critical' || explicitPriority === 'urgent' || explicitPriority === 'p1') return 'critical'
+  if (explicitPriority === 'high' || explicitPriority === 'p2') return 'high'
+  if (explicitPriority === 'medium' || explicitPriority === 'normal' || explicitPriority === 'p3') return 'medium'
+  if (explicitPriority === 'low' || explicitPriority === 'p4') return 'low'
+
+  const total = Math.max(0, hotspot.total_grievances)
+  const open = Math.max(0, hotspot.open_grievances)
+  const openRatio = total > 0 ? Math.min(1, open / total) : 0
+  if (openRatio >= 0.75) return 'critical'
+  if (openRatio >= 0.5) return 'high'
+  if (openRatio >= 0.25) return 'medium'
+  return 'low'
+}
+
+function priorityPinIcon(level: PriorityLevel, state: 'normal' | 'active' | 'dim'): L.DivIcon {
+  const markerStyle = PRIORITY_MARKER_STYLES[level]
+  return L.divIcon({
+    className: 'gg-priority-pin-icon',
+    html: `<div class="gg-priority-pin gg-priority-pin-${state}" style="--pin-color:${markerStyle.color}">
+      <svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M14 1.25C7.1 1.25 1.5 6.85 1.5 13.75C1.5 21.65 14 34.5 14 34.5C14 34.5 26.5 21.65 26.5 13.75C26.5 6.85 20.9 1.25 14 1.25Z" fill="${markerStyle.color}" stroke="rgba(9,9,11,0.28)" stroke-width="1.5" stroke-linejoin="round"/>
+        <circle cx="14" cy="13.5" r="4.25" fill="white" stroke="rgba(255,255,255,0.8)" stroke-width="1"/>
+      </svg>
+    </div>`,
+    iconSize: [28, 36],
+    iconAnchor: [14, 36],
+    tooltipAnchor: [0, -32],
+  })
 }
 
 export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashboardProps) {
@@ -53,6 +74,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
   const [category, setCategory] = useState('')
   const [slaStatus, setSlaStatus] = useState('')
   const [priority, setPriority] = useState('')
+  const [selectedPriority, setSelectedPriority] = useState<PriorityLevel | null>(null)
   const [mode, setMode] = useState<GisVisualizationMode>('open_cases')
   const [data, setData] = useState<GisHotspotListResponse | null>(null)
   const [selectedDetail, setSelectedDetail] = useState<GisHotspotDetailResponse | null>(null)
@@ -111,15 +133,94 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
     }
   }
 
-  const maxWeight = useMemo(() => {
-    if (!data || data.hotspots.length === 0) return 1
-    return Math.max(...data.hotspots.map((h) => h.marker_weight), 1)
-  }, [data])
-
   const grievanceTargetBase = scope === 'department' ? '/department/grievances' : '/app/grievances'
 
   return (
     <div className="flex flex-col gap-6">
+      <style>{`
+        .gg-hotspot-tooltip.leaflet-tooltip {
+          background: #ffffff !important;
+          opacity: 1 !important;
+          border: 1px solid #e6e0d4 !important;
+          border-radius: 8px;
+          box-shadow: 0 4px 14px rgba(9, 9, 11, 0.16);
+          color: #09090b !important;
+        }
+        .gg-hotspot-tooltip.leaflet-tooltip::before {
+          background: #ffffff;
+          border-color: #e6e0d4;
+        }
+        .dark .gg-hotspot-tooltip.leaflet-tooltip,
+        [data-theme="dark"] .gg-hotspot-tooltip.leaflet-tooltip {
+          background: #141414 !important;
+          border-color: #262626 !important;
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+          color: #fafafa !important;
+        }
+        .dark .gg-hotspot-tooltip.leaflet-tooltip::before,
+        [data-theme="dark"] .gg-hotspot-tooltip.leaflet-tooltip::before {
+          background: #141414;
+          border-color: #262626;
+        }
+        .gg-map-priority-legend {
+          background: #ffffff;
+          border-color: #e6e0d4;
+          color: #09090b;
+        }
+        .dark .gg-map-priority-legend,
+        [data-theme="dark"] .gg-map-priority-legend {
+          background: #141414;
+          border-color: #262626;
+          color: #fafafa;
+        }
+        .gg-priority-pin-icon {
+          background: transparent;
+          border: 0;
+        }
+        .gg-priority-pin {
+          position: relative;
+          width: 28px;
+          height: 36px;
+          transform: scale(1);
+          transform-origin: 50% 100%;
+          opacity: 1;
+          transition: transform 180ms ease, opacity 180ms ease;
+          filter: drop-shadow(0 2px 3px rgba(9, 9, 11, 0.3));
+        }
+        .gg-priority-pin svg {
+          position: relative;
+          z-index: 1;
+          display: block;
+        }
+        .gg-priority-pin-active { transform: scale(1.22); }
+        .gg-priority-pin-dim { transform: scale(0.85); opacity: 0.22; }
+        .gg-priority-pin-active::before {
+          content: '';
+          position: absolute;
+          z-index: 0;
+          left: 4px;
+          top: 3px;
+          width: 20px;
+          height: 20px;
+          border: 2px solid var(--pin-color);
+          border-radius: 9999px;
+          animation: gg-pin-pulse 1.8s ease-out infinite;
+        }
+        @keyframes gg-pin-pulse {
+          0% { transform: scale(0.75); opacity: 0.55; }
+          100% { transform: scale(1.65); opacity: 0; }
+        }
+        .gg-map-priority-button {
+          border: 1px solid var(--color-hairline);
+          background: transparent;
+          color: inherit;
+          transition: background-color 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+        }
+        .dark .gg-map-priority-button,
+        [data-theme="dark"] .gg-map-priority-button {
+          border-color: #3f3f46;
+        }
+      `}</style>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="type-heading-md m-0">{title}</h2>
@@ -158,7 +259,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
 
       {/* Filters & Visualization Mode */}
       <Card>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
+        <div className="relative z-30 grid grid-cols-1 items-end gap-3 overflow-visible sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex flex-col gap-1">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               {t('gis.categoryFilter')}
@@ -177,7 +278,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               SLA Status
             </span>
-            <select
+            <ThemedSelect
               aria-label="Filter SLA Status"
               value={slaStatus}
               onChange={(e) => setSlaStatus(e.target.value)}
@@ -189,13 +290,13 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
               <option value="AT_RISK">AT_RISK</option>
               <option value="BREACHED">BREACHED</option>
               <option value="RESOLVED">RESOLVED</option>
-            </select>
+            </ThemedSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               Priority
             </span>
-            <select
+            <ThemedSelect
               aria-label="Filter Priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value)}
@@ -203,17 +304,17 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
               style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
             >
               <option value="">All Priorities</option>
-              <option value="low">LOW</option>
-              <option value="medium">MEDIUM</option>
-              <option value="high">HIGH</option>
-              <option value="critical">CRITICAL</option>
-            </select>
+              <option value="low" data-dot-color="#059669">LOW</option>
+              <option value="medium" data-dot-color="#d97706">MEDIUM</option>
+              <option value="high" data-dot-color="#ea580c">HIGH</option>
+              <option value="critical" data-dot-color="#dc2626">CRITICAL</option>
+            </ThemedSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               {t('gis.modeLabel')}
             </span>
-            <select
+            <ThemedSelect
               aria-label={t('gis.modeLabel')}
               value={mode}
               onChange={(e) => setMode(e.target.value as GisVisualizationMode)}
@@ -223,7 +324,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
               <option value="open_cases">{t('gis.modeOpenCases')}</option>
               <option value="priority_weighted">{t('gis.modePriority')}</option>
               <option value="recurrence">{t('gis.modeRecurrence')}</option>
-            </select>
+            </ThemedSelect>
           </label>
           <Button variant="secondary" onClick={clearFilters}>
             {t('gis.clearFilters')}
@@ -254,44 +355,92 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
               <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>{t('gis.empty')}</p>
             </div>
           ) : (
-            <div style={{ height: '420px', width: '100%' }}>
-              <MapContainer
-                center={NANDED_CENTER}
-                zoom={9}
-                scrollWheelZoom
-                style={{ height: '100%', width: '100%' }}
+            <div className="relative z-0 isolate" style={{ height: '420px', width: '100%' }}>
+              <div className="absolute inset-0 overflow-hidden">
+                <MapContainer
+                  center={NANDED_CENTER}
+                  zoom={9}
+                  scrollWheelZoom
+                  style={{ height: '100%', width: '100%' }}
+                >
+                  <TileLayer
+                    attribution="&copy; OpenStreetMap contributors"
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  {data?.hotspots.map((h) => {
+                    const markerPriority = hotspotPriority(h)
+                    const markerStyle = PRIORITY_MARKER_STYLES[markerPriority]
+                    const isHighlighted = selectedPriority === markerPriority
+                    const isDimmed = selectedPriority !== null && !isHighlighted
+                    return (
+                      <Marker
+                        key={h.cluster_id}
+                        position={[h.latitude, h.longitude]}
+                        icon={priorityPinIcon(markerPriority, isHighlighted ? 'active' : isDimmed ? 'dim' : 'normal')}
+                        opacity={isDimmed ? 0.22 : 1}
+                        zIndexOffset={isHighlighted ? 1000 : 0}
+                        eventHandlers={{
+                          click: () => {
+                            void handleSelectHotspot(h)
+                          },
+                        }}
+                      >
+                        <Tooltip className="gg-hotspot-tooltip" opacity={1}>
+                          <div className="min-w-[176px] px-1 py-0.5 text-xs font-medium">
+                            <strong className="block">{h.taluka} {'\u00b7'} {h.category}</strong>
+                            <div className="mt-1.5 flex items-center gap-1.5">
+                              <span
+                                aria-hidden="true"
+                                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: markerStyle.color }}
+                              />
+                              <span>{markerStyle.label} priority</span>
+                              <span className="ml-auto">Open {h.open_grievances} / Total {h.total_grievances}</span>
+                            </div>
+                            <div className="mt-1 opacity-75">{h.location_precision_label}</div>
+                          </div>
+                        </Tooltip>
+                      </Marker>
+                    )
+                  })}
+                </MapContainer>
+              </div>
+              <div
+                className="gg-map-priority-legend absolute bottom-3 left-3 z-[500] flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border px-2.5 py-2 text-[11px] font-semibold shadow-md"
+                aria-label="Priority legend: red critical, orange high, yellow medium, green low"
               >
-                <TileLayer
-                  attribution="&copy; OpenStreetMap contributors"
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-                {data?.hotspots.map((h) => (
-                  <CircleMarker
-                    key={h.cluster_id}
-                    center={[h.latitude, h.longitude]}
-                    radius={circleRadius(h.marker_weight, maxWeight)}
-                    pathOptions={{
-                      color: markerColor(mode, h),
-                      fillColor: markerColor(mode, h),
-                      fillOpacity: 0.55,
-                      weight: 2,
-                    }}
-                    eventHandlers={{
-                      click: () => {
-                        void handleSelectHotspot(h)
-                      },
-                    }}
+                {(['critical', 'high', 'medium', 'low'] as const).map((level) => {
+                  const markerStyle = PRIORITY_MARKER_STYLES[level]
+                  const isSelected = selectedPriority === level
+                  return (
+                    <button
+                      key={level}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedPriority((current) => current === level ? null : level)}
+                      className="gg-map-priority-button inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold"
+                      style={isSelected ? {
+                        borderColor: markerStyle.color,
+                        backgroundColor: `color-mix(in srgb, ${markerStyle.color} 12%, white)`,
+                        boxShadow: `0 0 0 2px color-mix(in srgb, ${markerStyle.color} 28%, transparent)`,
+                      } : undefined}
+                    >
+                      <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: markerStyle.color }} />
+                      {markerStyle.label}
+                    </button>
+                  )
+                })}
+                {selectedPriority && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPriority(null)}
+                    className="ml-0.5 rounded-full px-1.5 py-1 text-[10px] underline underline-offset-2"
+                    aria-label="Clear priority highlight"
                   >
-                    <Tooltip>
-                      <div className="text-xs">
-                        <strong>{h.taluka} · {h.category}</strong>
-                        <div>Open: {h.open_grievances} | Total: {h.total_grievances}</div>
-                        <div>{h.location_precision_label}</div>
-                      </div>
-                    </Tooltip>
-                  </CircleMarker>
-                ))}
-              </MapContainer>
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {/* Legend */}
@@ -300,7 +449,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
             style={{ backgroundColor: 'var(--color-surface)', borderTop: '1px solid var(--color-hairline)', color: 'var(--color-muted)' }}
           >
             <span>{t('gis.legendTitle')}: {mode === 'open_cases' ? t('gis.modeOpenCases') : mode === 'priority_weighted' ? t('gis.modePriority') : t('gis.modeRecurrence')}</span>
-            <span>Circle size &amp; shade scale proportionally with intensity</span>
+            <span>Pin color shows priority; click a legend item to highlight</span>
           </div>
         </Card>
 

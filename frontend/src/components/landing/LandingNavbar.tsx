@@ -1,7 +1,9 @@
 import { ArrowRight, Menu, X } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { getDefaultRouteForRole } from '../../services/authService'
 import { BrandLogo } from '../BrandLogo'
 import { LanguageSwitcher } from '../LanguageSwitcher'
 import { ThemeToggle } from '../ThemeToggle'
@@ -14,10 +16,13 @@ const NAV_LINKS = [
 ] as const
 
 export function LandingNavbar() {
+  const { status, user } = useAuth()
   const { t } = useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const dashboardPath = user ? getDefaultRouteForRole(user.role) : null
+  const isLoggedOut = status === 'unauthenticated'
 
   const handleSectionClick = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     e.preventDefault()
@@ -80,12 +85,22 @@ export function LandingNavbar() {
               <LanguageSwitcher />
             </div>
 
-            <Link
-              to="/login"
-              className="hidden md:inline-flex md:h-9 items-center justify-center whitespace-nowrap rounded-lg px-3.5 text-[13.5px] font-medium no-underline hover:no-underline btn-mainline-secondary"
-            >
-              {t('landing.ml.navSignIn')}
-            </Link>
+            {dashboardPath ? (
+              <Link
+                to={dashboardPath}
+                className="hidden md:inline-flex md:h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-3.5 text-[13.5px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+              >
+                <span>Dashboard</span>
+                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+              </Link>
+            ) : isLoggedOut ? (
+              <Link
+                to="/login"
+                className="hidden md:inline-flex md:h-9 items-center justify-center whitespace-nowrap rounded-lg px-3.5 text-[13.5px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+              >
+                {t('landing.ml.navSignIn')}
+              </Link>
+            ) : null}
 
             <Link
               to="/submit-grievance"
@@ -156,13 +171,24 @@ export function LandingNavbar() {
             ))}
 
             <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
-              <Link
-                to="/login"
-                onClick={() => setMobileOpen(false)}
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-5 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
-              >
-                {t('landing.ml.navSignIn')}
-              </Link>
+              {dashboardPath ? (
+                <Link
+                  to={dashboardPath}
+                  onClick={() => setMobileOpen(false)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-lg px-5 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+                >
+                  <span>Dashboard</span>
+                  <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+                </Link>
+              ) : isLoggedOut ? (
+                <Link
+                  to="/login"
+                  onClick={() => setMobileOpen(false)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-5 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+                >
+                  {t('landing.ml.navSignIn')}
+                </Link>
+              ) : null}
               <Link
                 to="/submit-grievance"
                 onClick={() => setMobileOpen(false)}

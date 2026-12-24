@@ -1,3 +1,4 @@
+import { ThemedSelect } from './ThemedSelect'
 import { MapPin } from 'lucide-react'
 import { Card } from './Card'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -45,7 +46,7 @@ export function GisPlaceholderPanel({ title, subtitle, scopeNote }: GisPlacehold
           </label>
           <label className="flex flex-col gap-1">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>{t('gis.categoryFilter')}</span>
-            <select
+            <ThemedSelect
               disabled
               aria-label={t('gis.categoryFilter')}
               className="px-3 type-body-sm"
@@ -58,7 +59,7 @@ export function GisPlaceholderPanel({ title, subtitle, scopeNote }: GisPlacehold
               }}
             >
               <option value="">—</option>
-            </select>
+            </ThemedSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>{t('gis.dateRangeFilter')}</span>

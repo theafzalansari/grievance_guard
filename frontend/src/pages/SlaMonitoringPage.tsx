@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../components/ThemedSelect'
 import {
   AlertCircle,
   CheckCircle2,
@@ -7,7 +8,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, KpiCard, NumberTicker } from '../components'
+import { Button, Card, KpiCard, NumberTicker, PriorityBadge } from '../components'
 import {
   fetchSlaAlerts,
   fetchSlaEscalations,
@@ -153,7 +154,7 @@ export function SlaMonitoringPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
         <KpiCard
           label="Active Grievances"
           value={loading ? '…' : summary ? <NumberTicker value={summary.total_active} /> : '—'}
@@ -265,7 +266,7 @@ export function SlaMonitoringPage() {
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               SLA Status
             </span>
-            <select
+            <ThemedSelect
               value={filters.sla_status ?? ''}
               onChange={(e) => updateFilter({ sla_status: e.target.value as SlaStatus | '' })}
               className="px-3 type-body-sm"
@@ -282,7 +283,7 @@ export function SlaMonitoringPage() {
                   {st || 'All SLA Statuses'}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
 
           <label className="flex flex-col gap-1.5">
@@ -309,7 +310,7 @@ export function SlaMonitoringPage() {
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               Priority
             </span>
-            <select
+            <ThemedSelect
               value={filters.priority ?? ''}
               onChange={(e) => updateFilter({ priority: e.target.value })}
               className="px-3 type-body-sm"
@@ -322,11 +323,15 @@ export function SlaMonitoringPage() {
               }}
             >
               {PRIORITIES.map((p) => (
-                <option key={p || 'all'} value={p}>
+                <option
+                  key={p || 'all'}
+                  value={p}
+                  data-dot-color={p === 'critical' ? '#dc2626' : p === 'high' ? '#ea580c' : p === 'medium' ? '#d97706' : p === 'low' ? '#059669' : undefined}
+                >
                   {p ? p.toUpperCase() : 'All Priorities'}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
         </div>
       </Card>
@@ -405,7 +410,7 @@ export function SlaMonitoringPage() {
                           {item.title}
                         </p>
                         <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-                          {item.assigned_department || 'Unassigned'} · {item.priority.toUpperCase()}
+                          {item.assigned_department || 'Unassigned'} {'\u00b7'} <PriorityBadge priority={item.priority.toUpperCase()} />
                           {typeof item.priority_score === 'number' ? ` (${item.priority_score}/125)` : ''}
                         </p>
                         {item.risk_explanation && (

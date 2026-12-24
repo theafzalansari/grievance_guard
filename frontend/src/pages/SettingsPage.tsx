@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../components/ThemedSelect'
 import { Bell, CheckCircle2, Info, Lock, RotateCcw, Save, Sliders } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card, SystemHealthCard } from '../components'
@@ -67,7 +68,7 @@ export function SettingsPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Dashboard Refresh Interval
               </span>
-              <select
+              <ThemedSelect
                 aria-label="Dashboard Refresh Interval"
                 value={String(prefs.general.refreshIntervalSeconds)}
                 onChange={(e) => {
@@ -93,14 +94,14 @@ export function SettingsPage() {
                 <option value="30">Every 30 seconds</option>
                 <option value="60">Every 1 minute</option>
                 <option value="300">Every 5 minutes</option>
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Preferred Landing Page
               </span>
-              <select
+              <ThemedSelect
                 aria-label="Preferred Landing Page"
                 value={prefs.general.preferredLandingPage}
                 onChange={(e) => {
@@ -126,14 +127,14 @@ export function SettingsPage() {
                 <option value="/app/grievances">Grievances</option>
                 <option value="/app/sla">SLA Monitoring</option>
                 <option value="/app/clusters">Incident Clusters</option>
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Table Density
               </span>
-              <select
+              <ThemedSelect
                 aria-label="Table Density"
                 value={prefs.general.tableDensity}
                 onChange={(e) => {
@@ -157,14 +158,14 @@ export function SettingsPage() {
               >
                 <option value="comfortable">Comfortable</option>
                 <option value="compact">Compact</option>
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Date &amp; Time Display
               </span>
-              <select
+              <ThemedSelect
                 aria-label="Date and Time Display"
                 value={prefs.general.dateTimeFormat}
                 onChange={(e) => {
@@ -188,7 +189,7 @@ export function SettingsPage() {
               >
                 <option value="local">Local browser time</option>
                 <option value="iso">ISO-8601 (UTC)</option>
-              </select>
+              </ThemedSelect>
             </label>
           </div>
         </Card>

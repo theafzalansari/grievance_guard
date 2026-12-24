@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import {
   AlertCircle,
   CheckCircle2,
@@ -279,8 +280,8 @@ export function CitizenVoiceCompanionPage() {
   return (
     <div className="flex flex-col gap-6">
       <Card surface="canvas">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <h2 className="type-heading-lg m-0">{t('voice.title')}</h2>
             <p className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
               {t('voice.subtitle')}
@@ -291,11 +292,11 @@ export function CitizenVoiceCompanionPage() {
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               {t('voice.languageLabel')}
             </span>
-            <select
+            <ThemedSelect
               aria-label={t('voice.languageLabel')}
               value={language}
               onChange={(e) => setLanguage(e.target.value as GrievanceLanguage)}
-              className="px-3 type-body-sm"
+              className="min-w-[130px] max-w-full px-3 type-body-sm"
               style={{
                 minHeight: 'var(--target-min-height)',
                 borderRadius: 'var(--radius-xs)',
@@ -309,7 +310,7 @@ export function CitizenVoiceCompanionPage() {
                   {item.label}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
         </div>
       </Card>
@@ -335,11 +336,7 @@ export function CitizenVoiceCompanionPage() {
       <Card surface="canvas">
         <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
           <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-            {ttsMode === 'edge'
-              ? 'Edge TTS (mr-IN / hi-IN / en-IN)'
-              : ttsMode === 'browser'
-                ? 'Browser SpeechSynthesis Fallback'
-                : 'Text Response Mode'}
+            {ttsMode === 'text' ? 'Text reply' : 'Voice Assistant'}
           </span>
 
           <div className="flex items-center gap-2">
@@ -411,9 +408,10 @@ export function CitizenVoiceCompanionPage() {
           <div className="flex flex-wrap items-center gap-3">
             {!isRecording ? (
               <Button
-                variant="secondary"
+                variant="primary"
                 onClick={() => void startRecording()}
                 disabled={!micSupported || isTranscribing}
+                className="border border-[#d9c39b] bg-[#f0e2c8] text-[#09090b] hover:bg-[#e4cfab]"
               >
                 {micSupported ? (
                   <Mic size={16} strokeWidth={1.75} aria-hidden="true" />

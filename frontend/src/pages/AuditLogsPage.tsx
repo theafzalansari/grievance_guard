@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../components/ThemedSelect'
 import {
   AlertCircle,
   ChevronLeft,
@@ -195,7 +196,7 @@ export function AuditLogsPage() {
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               Actor Type
             </span>
-            <select
+            <ThemedSelect
               value={filters.actor_type ?? ''}
               onChange={(e) =>
                 setFilters((prev) => ({
@@ -218,7 +219,7 @@ export function AuditLogsPage() {
                   {at || 'All Actors'}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
 
           <label className="flex flex-col gap-1.5">

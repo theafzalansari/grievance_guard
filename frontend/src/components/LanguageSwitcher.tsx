@@ -1,3 +1,4 @@
+import { ThemedSelect } from './ThemedSelect'
 import { Globe } from 'lucide-react'
 import { useLanguage } from '../contexts/LanguageContext'
 import { UI_LANGUAGES, type UiLanguage } from '../i18n/translations'
@@ -16,12 +17,12 @@ export function LanguageSwitcher() {
       }}
     >
       <Globe size={14} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-muted)' }} />
-      <select
+      <ThemedSelect
         aria-label="Website language"
         value={language}
         onChange={(e) => setLanguage(e.target.value as UiLanguage)}
-        className="type-body-xs cursor-pointer bg-transparent border-0 outline-none"
-        style={{ color: 'var(--color-ink)', fontWeight: 500 }}
+        className="type-body-xs"
+        style={{ minHeight: '28px', color: 'var(--color-ink)', fontWeight: 500 }}
       >
         {UI_LANGUAGES.map((item) => (
           <option
@@ -35,7 +36,7 @@ export function LanguageSwitcher() {
             {item.label}
           </option>
         ))}
-      </select>
+      </ThemedSelect>
     </label>
   )
 }

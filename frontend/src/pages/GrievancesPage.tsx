@@ -1,7 +1,8 @@
+import { ThemedSelect } from '../components/ThemedSelect'
 import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Modal } from '../components'
+import { Button, Card, Modal, PriorityBadge } from '../components'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
 import { GrievanceAssignmentPanel } from '../components/GrievanceAssignmentPanel'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -150,7 +151,7 @@ export function GrievancesPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Language
               </span>
-              <select
+              <ThemedSelect
                 value={grievances.filters.language ?? ''}
                 onChange={(e) =>
                   grievances.updateFilters({
@@ -171,14 +172,14 @@ export function GrievancesPage() {
                     {lang || 'All Languages'}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Status
               </span>
-              <select
+              <ThemedSelect
                 value={grievances.filters.status ?? ''}
                 onChange={(e) =>
                   grievances.updateFilters({
@@ -199,14 +200,14 @@ export function GrievancesPage() {
                     {st ? st.replace('_', ' ') : 'All Statuses'}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Priority
               </span>
-              <select
+              <ThemedSelect
                 value={grievances.filters.priority ?? ''}
                 onChange={(e) =>
                   grievances.updateFilters({
@@ -223,11 +224,15 @@ export function GrievancesPage() {
                 }}
               >
                 {PRIORITIES.map((p) => (
-                  <option key={p || 'all'} value={p}>
+                  <option
+                    key={p || 'all'}
+                    value={p}
+                    data-dot-color={p === 'critical' ? '#dc2626' : p === 'high' ? '#ea580c' : p === 'medium' ? '#d97706' : p === 'low' ? '#059669' : undefined}
+                  >
                     {p ? p.toUpperCase() : 'All Priorities'}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">
@@ -274,7 +279,7 @@ export function GrievancesPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 {t('predictive.slaRisk')}
               </span>
-              <select
+              <ThemedSelect
                 aria-label="Filter SLA Risk"
                 value={grievances.filters.sla_risk ?? ''}
                 onChange={(e) =>
@@ -295,14 +300,14 @@ export function GrievancesPage() {
                 <option value="ON_TRACK">{t('predictive.riskOnTrack')}</option>
                 <option value="AT_RISK">{t('predictive.riskAtRisk')}</option>
                 <option value="BREACHED">{t('predictive.riskBreached')}</option>
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Sort Queue
               </span>
-              <select
+              <ThemedSelect
                 aria-label="Sort Queue"
                 value={grievances.filters.sort_by ?? ''}
                 onChange={(e) =>
@@ -321,7 +326,7 @@ export function GrievancesPage() {
               >
                 <option value="">{t('priority.sortNewest')}</option>
                 <option value="priority_score">{t('priority.sortHighest')}</option>
-              </select>
+              </ThemedSelect>
             </label>
           </div>
 
@@ -477,9 +482,7 @@ export function GrievancesPage() {
                         </span>
                       </td>
                       <td className="px-4 py-4 align-top whitespace-nowrap">
-                        <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                          {(item.priority ?? 'medium').toUpperCase()}
-                        </span>
+                        <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
                       </td>
                       <td className="px-4 py-4 align-top whitespace-nowrap">
                         <span
@@ -628,7 +631,7 @@ export function GrievancesPage() {
                       }}
                     >
                       <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                        {t('priority.scoreTitle')} · {selectedDetail.priority_explanation.priority_score}/125 ({selectedDetail.priority_explanation.priority_band.toUpperCase()})
+                        {t('priority.scoreTitle')} {'\u00b7'} {selectedDetail.priority_explanation.priority_score}/125 <PriorityBadge priority={selectedDetail.priority_explanation.priority_band.toUpperCase()} />
                       </p>
                       <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                         {selectedDetail.priority_explanation.explanation_text}

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { PriorityBadge } from '../PriorityBadge'
 import { DashedLine } from './DashedLine'
 
 const TRUST_HIGHLIGHTS = [
@@ -387,12 +388,7 @@ export function HeroSection() {
                     >
                       {t('landing.ml.previewPriorityLabel')}
                     </p>
-                    <p
-                      className="m-0 mt-0.5 text-[14px] font-semibold"
-                      style={{ color: 'var(--color-ink)' }}
-                    >
-                      {t('landing.ml.previewPriorityValue')}
-                    </p>
+                    <div className="mt-1"><PriorityBadge priority="high" label={t('landing.ml.previewPriorityValue')} /></div>
                   </div>
 
                   <div

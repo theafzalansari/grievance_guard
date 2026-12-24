@@ -6,6 +6,7 @@ import {
   type GlassBoxCaseCard,
 } from '../services/explainabilityService'
 import { ChainOfThought, type ChainOfThoughtStep } from './animated/ChainOfThought'
+import { PriorityBadge } from './PriorityBadge'
 
 interface GlassBoxCaseCardProps {
   grievanceId: string
@@ -132,7 +133,7 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
           <span>Rules: {data.policy.applied_rule_ids.length > 0 ? data.policy.applied_rule_ids.join(', ') : t('glassbox.notAvailable')}</span>
           <span>Human Review: {data.policy.requires_human_review ? 'Required' : 'Standard'}</span>
           {data.policy.priority_score != null && (
-            <span>Priority: {data.policy.priority_score}/125 ({data.policy.priority_band})</span>
+            <span className="inline-flex flex-wrap items-center gap-1.5">Priority: {data.policy.priority_score}/125 <PriorityBadge priority={data.policy.priority_band} /></span>
           )}
         </div>
       ),

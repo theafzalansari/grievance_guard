@@ -1,3 +1,4 @@
+import { ThemedSelect } from './ThemedSelect'
 import {
   Bot,
   Check,
@@ -301,7 +302,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
             >
               <label className="flex items-center gap-2 type-body-xs" style={{ color: 'var(--color-muted)' }}>
                 <span>{t('copilot.languageLabel')}:</span>
-                <select
+                <ThemedSelect
                   aria-label={t('copilot.languageLabel')}
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as CopilotLanguageOption)}
@@ -317,7 +318,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                   <option value="English">English</option>
                   <option value="Hindi">हिन्दी (Hindi)</option>
                   <option value="Marathi">मराठी (Marathi)</option>
-                </select>
+                </ThemedSelect>
               </label>
               <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
                 Groq Advisory

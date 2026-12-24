@@ -1,3 +1,4 @@
+import { selectThemedOptionByClick } from './themedSelectHelpers'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,17 @@ vi.mock('react-leaflet', () => ({
   ),
   TileLayer: () => <div data-testid="leaflet-tiles" />,
   CircleMarker: ({
+    children,
+    eventHandlers,
+  }: {
+    children: React.ReactNode
+    eventHandlers?: { click?: () => void }
+  }) => (
+    <button type="button" data-testid="hotspot-marker" onClick={() => eventHandlers?.click?.()}>
+      {children}
+    </button>
+  ),
+  Marker: ({
     children,
     eventHandlers,
   }: {
@@ -107,9 +119,7 @@ describe('GIS Hotspot Mapping & Officer Grievance Assignment', () => {
     expect(screen.getAllByText('Approximate hotspot location — taluka-level data').length).toBeGreaterThan(0)
 
     // Switch visualization mode
-    fireEvent.change(screen.getByLabelText('Visualization Mode'), {
-      target: { value: 'priority_weighted' },
-    })
+    selectThemedOptionByClick(screen.getByLabelText('Visualization Mode'), 'priority_weighted')
     await waitFor(() =>
       expect(vi.mocked(gisService.fetchGisHotspots)).toHaveBeenLastCalledWith(
         expect.objectContaining({ visualization_mode: 'priority_weighted' }),
@@ -212,7 +222,7 @@ describe('GIS Hotspot Mapping & Officer Grievance Assignment', () => {
     })
     expect(screen.getByText(/Initial assignment/)).toBeTruthy()
 
-    fireEvent.change(screen.getByLabelText('Officer / Staff'), { target: { value: 'USR-STAFF-B' } })
+    selectThemedOptionByClick(screen.getByLabelText('Officer / Staff'), 'USR-STAFF-B')
     fireEvent.click(screen.getByRole('button', { name: 'Reassign Case' }))
 
     await waitFor(() =>

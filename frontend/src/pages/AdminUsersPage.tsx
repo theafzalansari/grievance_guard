@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../components/ThemedSelect'
 import { AlertCircle, CheckCircle2, RefreshCw, Shield, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Card } from '../components'
@@ -198,7 +199,7 @@ export function AdminUsersPage() {
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               Role
             </span>
-            <select
+            <ThemedSelect
               aria-label="Account Role"
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
@@ -216,7 +217,7 @@ export function AdminUsersPage() {
                   {r}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
 
           {role === 'department_user' && (
@@ -224,7 +225,7 @@ export function AdminUsersPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Department
               </span>
-              <select
+              <ThemedSelect
                 aria-label="Department"
                 required
                 value={departmentId}
@@ -244,7 +245,7 @@ export function AdminUsersPage() {
                     {d.department_id} — {d.department_name}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
           )}
 

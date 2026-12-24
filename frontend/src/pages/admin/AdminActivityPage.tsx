@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import { RefreshCw, ScrollText } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card } from '../../components'
@@ -63,7 +64,7 @@ export function AdminActivityPage() {
               className="px-3 type-body-sm"
               style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
             />
-            <select
+            <ThemedSelect
               aria-label="Filter Actor Type"
               value={actorType}
               onChange={(e) => setActorType(e.target.value)}
@@ -74,7 +75,7 @@ export function AdminActivityPage() {
               <option value="officer">Officer / Admin</option>
               <option value="citizen">Citizen</option>
               <option value="AI_SYSTEM">AI_SYSTEM</option>
-            </select>
+            </ThemedSelect>
             <label className="flex items-center gap-1.5 type-body-xs cursor-pointer">
               <input type="checkbox" checked={includeAi} onChange={(e) => setIncludeAi(e.target.checked)} />
               Include AI_SYSTEM events

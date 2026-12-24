@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import {
   Activity,
   AlertTriangle,
@@ -140,7 +141,7 @@ export function AdminOverviewPage() {
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <h3 className="type-heading-sm m-0">{t('adminOps.departmentPerformance')}</h3>
-          <select
+          <ThemedSelect
             aria-label="Sort Departments"
             value={deptSort}
             onChange={(e) => setDeptSort(e.target.value as typeof deptSort)}
@@ -150,7 +151,7 @@ export function AdminOverviewPage() {
             <option value="overdue">Sort: Overdue</option>
             <option value="total_assigned">Sort: Total Assigned</option>
             <option value="resolution_rate">Sort: Resolution Rate</option>
-          </select>
+          </ThemedSelect>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
@@ -193,7 +194,7 @@ export function AdminOverviewPage() {
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <h3 className="type-heading-sm m-0">{t('adminOps.officerPerformance')}</h3>
-          <select
+          <ThemedSelect
             aria-label="Sort Officers"
             value={officerSort}
             onChange={(e) => setOfficerSort(e.target.value as typeof officerSort)}
@@ -203,7 +204,7 @@ export function AdminOverviewPage() {
             <option value="overdue">Sort: Overdue</option>
             <option value="assigned_grievances">Sort: Workload</option>
             <option value="resolved">Sort: Resolved</option>
-          </select>
+          </ThemedSelect>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">

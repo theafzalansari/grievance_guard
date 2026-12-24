@@ -1,3 +1,4 @@
+import { selectThemedOption } from './themedSelectHelpers'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -200,8 +201,8 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     expect(screen.getByText(/Please enter your district/i)).toBeInTheDocument()
 
     // Select Category & Subcategory
-    await user.selectOptions(screen.getByRole('combobox', { name: /तक्रार श्रेणी/i }), 'Water Supply')
-    await user.selectOptions(screen.getByRole('combobox', { name: /उपश्रेणी/i }), 'C003')
+    await selectThemedOption(user, screen.getByRole('combobox', { name: /तक्रार श्रेणी/i }), 'Water Supply')
+    await selectThemedOption(user, screen.getByRole('combobox', { name: /उपश्रेणी/i }), 'C003')
 
     // Responsible department resolved automatically
     expect(screen.getByText('Water Supply Department')).toBeInTheDocument()
@@ -257,7 +258,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: /^Category/i })).toBeInTheDocument()
     })
-    await user.selectOptions(
+    await selectThemedOption(user,
       screen.getByRole('combobox', { name: /^Category/i }),
       'Roads and Infrastructure',
     )
@@ -610,7 +611,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: /^Category/i })).toBeInTheDocument()
     })
-    await user.selectOptions(
+    await selectThemedOption(user,
       screen.getByRole('combobox', { name: /^Category/i }),
       'Roads and Infrastructure',
     )

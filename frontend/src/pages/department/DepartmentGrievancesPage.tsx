@@ -1,6 +1,7 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Button, Card, Modal } from '../../components'
+import { Button, Card, Modal, PriorityBadge } from '../../components'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
 import type { UserProfile } from '../../services/authService'
 import type { Grievance, GrievanceListResponse, GrievanceStatus } from '../../services/grievanceService'
@@ -134,7 +135,7 @@ export function DepartmentGrievancesPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Status
               </span>
-              <select
+              <ThemedSelect
                 value={statusFilter}
                 onChange={(e) => {
                   setLoading(true)
@@ -153,13 +154,13 @@ export function DepartmentGrievancesPage() {
                 {(['submitted', 'triaged', 'in_review', 'escalated', 'resolved', 'closed'] as const).map((s) => (
                   <option key={s} value={s}>{s.replace('_', ' ')}</option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 SLA Risk
               </span>
-              <select
+              <ThemedSelect
                 value={slaRiskFilter}
                 onChange={(e) => {
                   setLoading(true)
@@ -178,13 +179,13 @@ export function DepartmentGrievancesPage() {
                 <option value="ON_TRACK">ON_TRACK</option>
                 <option value="AT_RISK">AT_RISK</option>
                 <option value="BREACHED">BREACHED</option>
-              </select>
+              </ThemedSelect>
             </label>
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Sort Queue
               </span>
-              <select
+              <ThemedSelect
                 value={sortBy}
                 onChange={(e) => {
                   setLoading(true)
@@ -201,7 +202,7 @@ export function DepartmentGrievancesPage() {
               >
                 <option value="priority_score">Highest Priority Score</option>
                 <option value="">Newest First</option>
-              </select>
+              </ThemedSelect>
             </label>
           </div>
           <Button variant="secondary" onClick={refresh}>
@@ -250,8 +251,8 @@ export function DepartmentGrievancesPage() {
                       <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{item.title}</p>
                       <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{item.category}</p>
                     </td>
-                    <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {(item.priority ?? 'medium').toUpperCase()}
+                    <td className="px-4 py-3.5">
+                      <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
                     </td>
                     <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                       {item.status.replace('_', ' ')}
@@ -288,7 +289,7 @@ export function DepartmentGrievancesPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Assign to Department Staff
               </span>
-              <select
+              <ThemedSelect
                 value={staffId}
                 onChange={(e) => setStaffId(e.target.value)}
                 className="px-3 type-body-sm"
@@ -306,7 +307,7 @@ export function DepartmentGrievancesPage() {
                     {m.full_name} ({m.email})
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
 
             <label className="flex flex-col gap-1.5">

@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Modal } from '../../components'
@@ -101,7 +102,7 @@ export function CitizenGrievancesPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Status
               </span>
-              <select
+              <ThemedSelect
                 value={statusFilter}
                 onChange={(e) => {
                   setLoading(true)
@@ -122,7 +123,7 @@ export function CitizenGrievancesPage() {
                     {st ? st.replace('_', ' ') : 'All Statuses'}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
           </div>
           <Button variant="secondary" onClick={refresh}>

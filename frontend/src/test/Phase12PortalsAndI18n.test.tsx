@@ -1,3 +1,4 @@
+import { selectThemedOption } from './themedSelectHelpers'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -137,11 +138,11 @@ describe('Phase 12 Separate Portals & Full EN/HI/MR Translation', () => {
 
     expect(screen.getByText('Every Grievance Deserves to Be Heard.')).toBeInTheDocument()
 
-    await user.selectOptions(screen.getByLabelText('Website language'), 'hi')
+    await selectThemedOption(user, screen.getByLabelText('Website language'), 'hi')
     expect(screen.getByText('हर शिकायत सुने जाने योग्य है।')).toBeInTheDocument()
     expect(window.localStorage.getItem('gg_ui_language_v1')).toBe('hi')
 
-    await user.selectOptions(screen.getByLabelText('Website language'), 'mr')
+    await selectThemedOption(user, screen.getByLabelText('Website language'), 'mr')
     expect(screen.getByText('प्रत्येक तक्रारीची दखल घेतली गेली पाहिजे.')).toBeInTheDocument()
     expect(window.localStorage.getItem('gg_ui_language_v1')).toBe('mr')
   })
@@ -191,16 +192,20 @@ describe('Phase 12 Separate Portals & Full EN/HI/MR Translation', () => {
 
   it('translates LandingPage How It Works and Core Features in Hindi and Marathi and persists across remounts', async () => {
     const user = userEvent.setup()
+    vi.spyOn(authService, 'fetchCurrentUser').mockRejectedValue(new Error('Unauthorized'))
+    vi.spyOn(authService, 'refreshSession').mockRejectedValue(new Error('No session'))
     const { unmount } = render(
       <MemoryRouter initialEntries={['/']}>
         <LanguageProvider>
-          <LandingPage />
+          <AuthProvider>
+            <LandingPage />
+          </AuthProvider>
         </LanguageProvider>
       </MemoryRouter>,
     )
 
     // Switch to Hindi
-    await user.selectOptions(screen.getAllByLabelText('Website language')[0], 'hi')
+    await selectThemedOption(user, screen.getAllByLabelText('Website language')[0], 'hi')
     expect(screen.getByText('नागरिक की आवाज़ से जवाबदेह समाधान तक।')).toBeInTheDocument()
     expect(screen.getByText('नागरिक प्रस्तुति')).toBeInTheDocument()
     expect(screen.getByText('एआई इनटेक')).toBeInTheDocument()
@@ -211,7 +216,7 @@ describe('Phase 12 Separate Portals & Full EN/HI/MR Translation', () => {
     expect(screen.getByText('बहुभाषी शिकायत इनटेक')).toBeInTheDocument()
 
     // Switch to Marathi
-    await user.selectOptions(screen.getAllByLabelText('Website language')[0], 'mr')
+    await selectThemedOption(user, screen.getAllByLabelText('Website language')[0], 'mr')
     expect(screen.getByText('नागरिकांच्या आवाजापासून उत्तरदायी निराकरणापर्यंत.')).toBeInTheDocument()
     expect(screen.getByText('नागरिक सादरीकरण')).toBeInTheDocument()
     expect(screen.getByText('बहुभाषिक तक्रार नोंदणी')).toBeInTheDocument()
@@ -221,11 +226,41 @@ describe('Phase 12 Separate Portals & Full EN/HI/MR Translation', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <LanguageProvider>
-          <LandingPage />
+          <AuthProvider>
+            <LandingPage />
+          </AuthProvider>
         </LanguageProvider>
       </MemoryRouter>,
     )
     expect(screen.getByText('नागरिकांच्या आवाजापासून उत्तरदायी निराकरणापर्यंत.')).toBeInTheDocument()
+  })
+
+  it('shows the authenticated citizen dashboard route in the landing navigation', async () => {
+    vi.spyOn(authService, 'fetchCurrentUser').mockResolvedValue({
+      user_id: 'USR-CIT-1',
+      full_name: 'Citizen One',
+      email: 'citizen@example.test',
+      role: 'citizen',
+      is_active: true,
+      created_at: '2026-12-17T08:00:00Z',
+      updated_at: '2026-12-17T08:00:00Z',
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <LanguageProvider>
+          <AuthProvider>
+            <LandingPage />
+          </AuthProvider>
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('link', { name: 'Dashboard' })).toHaveAttribute(
+      'href',
+      '/citizen/overview',
+    )
+    expect(screen.queryByRole('link', { name: 'Sign In' })).not.toBeInTheDocument()
   })
 
   it('passes complete EN/HI/MR translation audit with zero missing keys and localized formatters', () => {

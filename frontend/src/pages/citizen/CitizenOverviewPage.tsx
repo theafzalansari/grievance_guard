@@ -1,7 +1,7 @@
 import { Bell, CheckCircle2, Clock, FileText, Inbox, MessageSquarePlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard, NumberTicker } from '../../components'
+import { Button, Card, CitizenBannerCarousel, KpiCard, NumberTicker } from '../../components'
 import { fetchCitizenOverview, type CitizenOverviewResponse } from '../../services/roleWorkspaceService'
 
 export function CitizenOverviewPage() {
@@ -29,6 +29,8 @@ export function CitizenOverviewPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <CitizenBannerCarousel />
+
       <Card>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>

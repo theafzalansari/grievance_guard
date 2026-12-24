@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard, NumberTicker } from '../components'
+import { Button, Card, KpiCard, NumberTicker, PriorityBadge } from '../components'
 import { PROJECT_ROADMAP } from '../data/roadmap'
 import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
@@ -362,9 +362,7 @@ export function HomePage() {
                           </span>
                         </td>
                         <td className="px-4 py-4 align-top whitespace-nowrap">
-                          <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                            {(item.priority ?? 'medium').toUpperCase()}
-                          </span>
+                          <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
                         </td>
                         <td className="px-6 py-4 align-top text-right whitespace-nowrap">
                           <span

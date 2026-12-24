@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import { Clock, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card } from '../../components'
@@ -43,7 +44,7 @@ export function DepartmentSlaPage() {
             <h2 className="type-heading-sm m-0">Department SLA Monitoring</h2>
           </div>
           <div className="flex items-center gap-3">
-            <select
+            <ThemedSelect
               aria-label="Filter SLA Status"
               value={slaStatus}
               onChange={(e) => {
@@ -64,7 +65,7 @@ export function DepartmentSlaPage() {
               <option value="AT_RISK">AT_RISK</option>
               <option value="BREACHED">BREACHED</option>
               <option value="RESOLVED">RESOLVED</option>
-            </select>
+            </ThemedSelect>
             <Button variant="secondary" onClick={refresh}>
               <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
               Refresh

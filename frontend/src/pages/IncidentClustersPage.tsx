@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../components/ThemedSelect'
 import {
   AlertCircle,
   ChevronLeft,
@@ -188,7 +189,7 @@ export function IncidentClustersPage() {
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               Status
             </span>
-            <select
+            <ThemedSelect
               value={filters.status ?? ''}
               onChange={(e) =>
                 setFilters((prev) => ({
@@ -211,7 +212,7 @@ export function IncidentClustersPage() {
                   {st || 'All Statuses'}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
 
           <label className="flex flex-col gap-1.5">
