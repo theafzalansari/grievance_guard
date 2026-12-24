@@ -1,5 +1,11 @@
 """Google Gen AI SDK client wrapper with explicit error mapping and timeouts."""
-
+from app.ai.ai_image_detection_prompts import (
+    AI_IMAGE_DETECTION_SYSTEM_INSTRUCTION,
+    build_ai_image_detection_prompt,
+)
+from app.ai.ai_image_detection_schemas import (
+    GeminiAIImageDetectionPayload,
+)
 import asyncio
 import json
 import logging
@@ -339,4 +345,113 @@ class GeminiClient:
         except (json.JSONDecodeError, ValidationError) as exc:
             raise GeminiMalformedResponseError(
                 "Image comparison returned malformed structured output."
+            ) from exc
+
+    async def detect_ai_generated_image(
+        self,
+        *,
+        image_bytes: bytes,
+        mime_type: str,
+        timeout_seconds: float | None = None,
+        max_output_tokens: int = 256,
+    ) -> GeminiAIImageDetectionPayload:
+        """Screen an image for possible AI-generated characteristics."""
+
+        if not image_bytes:
+            raise ValueError("Image data is required.")
+
+        if mime_type not in {
+            "image/jpeg", "image/png", "image/webp"
+        }:
+            raise ValueError("Unsupported image type.")
+
+        client = self._get_client()
+
+        effective_timeout = (
+            timeout_seconds
+            if timeout_seconds is not None
+            else self._timeout_seconds
+        )
+
+        config = types.GenerateContentConfig(
+            system_instruction=AI_IMAGE_DETECTION_SYSTEM_INSTRUCTION,
+            temperature=0.0,
+            max_output_tokens=max_output_tokens,
+            response_mime_type="application/json",
+            response_schema=GeminiAIImageDetectionPayload,
+            http_options=types.HttpOptions(
+                timeout=max(1000, int(effective_timeout * 1000))
+            ),
+        )
+
+        contents = [
+            types.Part.from_bytes(
+                data=image_bytes,
+                mime_type=mime_type,
+            ),
+            build_ai_image_detection_prompt(),
+        ]
+
+        try:
+            response = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=self._model,
+                    contents=contents,
+                    config=config,
+                ),
+                timeout=effective_timeout + 2.0,
+            )
+
+        except TimeoutError as exc:
+            raise GeminiTimeoutError(
+                "AI image screening timed out."
+            ) from exc
+
+        except genai_errors.APIError as exc:
+            status_code = getattr(exc, "code", None)
+
+            logger.warning(
+                "AI image screening API error (HTTP %s).",
+                status_code,
+            )
+
+            if status_code in {401, 403}:
+                raise GeminiAuthError(
+                    "AI image screening authentication failed."
+                ) from exc
+
+            if status_code == 429:
+                raise GeminiQuotaError(
+                    "AI image screening quota exceeded."
+                ) from exc
+
+            raise GeminiUnavailableError(
+                "AI image screening is unavailable."
+            ) from exc
+
+        except Exception as exc:
+            logger.warning(
+                "AI image screening failed (%s).",
+                type(exc).__name__,
+            )
+
+            raise GeminiUnavailableError(
+                "Unable to reach AI image screening service."
+            ) from exc
+
+        raw_text = getattr(response, "text", None)
+
+        if not raw_text or not raw_text.strip():
+            raise GeminiMalformedResponseError(
+                "AI image screening returned an empty response."
+            )
+
+        try:
+            return GeminiAIImageDetectionPayload.model_validate(
+                json.loads(raw_text)
+            )
+
+        except (json.JSONDecodeError, ValidationError) as exc:
+            raise GeminiMalformedResponseError(
+                "AI image screening returned an invalid response."
             ) from exc

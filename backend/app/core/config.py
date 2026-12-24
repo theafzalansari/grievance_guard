@@ -8,14 +8,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 ROOT_ENV_PATH = ROOT_DIR / ".env"
+BACKEND_ENV_PATH = ROOT_DIR / "backend" / ".env"
 
 
 class Settings(BaseSettings):
     """Typed application settings for GrievanceGuard API."""
 
     model_config = SettingsConfigDict(
-        env_file=str(ROOT_ENV_PATH),
-        env_file_encoding="utf-8",
+        env_file=(str(ROOT_ENV_PATH), str(BACKEND_ENV_PATH)),
+        env_file_encoding="utf-8-sig",
         extra="ignore",
     )
 
@@ -108,6 +109,11 @@ class Settings(BaseSettings):
     groq_timeout_seconds: float = Field(default=30.0, ge=5.0, le=120.0)
     voice_rate_limit_max_attempts: int = Field(default=30, ge=5, le=200)
     voice_rate_limit_window_seconds: int = Field(default=60, ge=10, le=600)
+
+    # Advisory AI-Generated Image Screening (disabled by default until privacy approval)
+    ai_image_detection_enabled: bool = Field(default=False)
+    ai_image_detection_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    ai_image_detection_max_images_per_side: int = Field(default=3, ge=1, le=5)
 
     # Phase 16: Agentic Action Layer & Outgoing Webhooks
     webhooks_enabled: bool = Field(default=False)
