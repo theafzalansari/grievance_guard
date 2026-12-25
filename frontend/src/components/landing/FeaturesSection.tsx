@@ -8,7 +8,9 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useOptionalAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { getDefaultRouteForRole } from '../../services/authService'
 import { DashedLine } from './DashedLine'
 
 function IntakePreviewVisual() {
@@ -219,14 +221,22 @@ function ResolutionPreviewVisual() {
 }
 
 export function FeaturesSection() {
+  const auth = useOptionalAuth()
+  const user = auth?.user ?? null
   const { t } = useLanguage()
+  const intakeLink =
+    user?.role === 'citizen'
+      ? '/citizen/submit'
+      : user
+        ? getDefaultRouteForRole(user.role)
+        : '/citizen/login?next=/citizen/submit'
 
   const cards = [
     {
       eyebrow: t('landing.feature1Title'),
       title: t('landing.ml.bento1Title'),
       description: t('landing.ml.bento1Desc'),
-      to: '/submit-grievance',
+      to: intakeLink,
       visual: <IntakePreviewVisual />,
     },
     {

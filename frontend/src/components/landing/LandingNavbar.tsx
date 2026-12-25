@@ -103,10 +103,16 @@ export function LandingNavbar() {
             ) : null}
 
             <Link
-              to="/submit-grievance"
+              to={user?.role === 'citizen' ? '/citizen/submit' : dashboardPath ?? '/register'}
               className="hidden sm:inline-flex min-h-[44px] md:min-h-0 md:h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-[13.5px] no-underline hover:no-underline btn-mainline-primary"
             >
-              <span>{t('landing.ml.navSubmit')}</span>
+              <span>
+                {user?.role === 'citizen'
+                  ? t('landing.ml.navSubmit')
+                  : dashboardPath
+                    ? t('nav.myWorkspace')
+                    : t('landing.registerCitizenCta')}
+              </span>
               <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
             </Link>
 
@@ -190,11 +196,17 @@ export function LandingNavbar() {
                 </Link>
               ) : null}
               <Link
-                to="/submit-grievance"
+                to={user?.role === 'citizen' ? '/citizen/submit' : dashboardPath ?? '/register'}
                 onClick={() => setMobileOpen(false)}
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg px-5 text-[14px] no-underline hover:no-underline btn-mainline-primary"
               >
-                <span>{t('landing.ml.navSubmit')}</span>
+                <span>
+                  {user?.role === 'citizen'
+                    ? t('landing.ml.navSubmit')
+                    : dashboardPath
+                      ? t('nav.myWorkspace')
+                      : t('landing.registerCitizenCta')}
+                </span>
                 <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
               </Link>
             </div>

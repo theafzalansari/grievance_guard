@@ -1,5 +1,6 @@
 import { ExternalLink, Menu, User } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import { useLanguage } from '../contexts/LanguageContext'
 import { findNavItemByPath } from '../routes/navigation'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { NotificationBell } from './NotificationBell'
@@ -11,6 +12,7 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
   const location = useLocation()
+  const { t } = useLanguage()
   const currentNav = findNavItemByPath(location.pathname)
 
   return (
@@ -76,7 +78,7 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
               fontWeight: 500,
             }}
           >
-            <span>Public Site</span>
+            <span>{t('nav.publicSite')}</span>
             <ExternalLink size={13} strokeWidth={1.75} aria-hidden="true" />
           </Link>
 

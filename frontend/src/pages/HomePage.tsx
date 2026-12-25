@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, KpiCard, NumberTicker, PriorityBadge } from '../components'
+import { useLanguage } from '../contexts/LanguageContext'
 import { PROJECT_ROADMAP } from '../data/roadmap'
 import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
@@ -54,6 +55,7 @@ function ActivityIcon({ kind }: { kind: 'submission' | 'ai' | 'sla' | 'cluster' 
 
 export function HomePage() {
   const navigate = useNavigate()
+  const { t } = useLanguage()
   const systemStatus = useSystemStatus()
   const summary = useDashboardSummary()
   const [recentEvents, setRecentEvents] = useState<AuditEvent[]>([])
@@ -118,26 +120,25 @@ export function HomePage() {
       >
         <div style={{ maxWidth: '680px' }}>
           <p className="type-body-xs m-0 mb-2" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            Marathi · Hindi · English · AI Intake, Policy, SLA &amp; Audit Active
+            {t('overview.badge')}
           </p>
 
           <h2 id="welcome-heading" className="type-heading-xl">
-            Officer Redressal Workspace
+            {t('overview.title')}
           </h2>
           <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
-            Monitor live citizen grievance queues, review Gemini-structured submissions, and
-            oversee cases flagged by deterministic policy rules.
+            {t('overview.subtitle')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <Button variant="primary" onClick={() => navigate('/app/intake')}>
             <MessageSquarePlus size={16} strokeWidth={1.75} aria-hidden="true" />
-            Citizen Intake
+            {t('overview.citizenIntake')}
           </Button>
           <Button variant="secondary" onClick={() => navigate('/app/settings')}>
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
-            System Settings
+            {t('overview.systemSettings')}
           </Button>
         </div>
       </section>
@@ -146,7 +147,7 @@ export function HomePage() {
       <section aria-labelledby="kpi-heading">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
           <h2 id="kpi-heading" className="type-heading-sm">
-            Redressal Queue Summary
+            {t('overview.queueSummary')}
           </h2>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -185,36 +186,36 @@ export function HomePage() {
               }}
             >
               <RefreshCw size={12} strokeWidth={1.75} aria-hidden="true" />
-              Refresh
+              {t('common.refresh')}
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
-            label="Total Grievances"
-            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.total_grievances} /> : '—'}
+            label={t('dashboard.totalGrievances')}
+            value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.total_grievances} /> : '—'}
             caption="Operational MongoDB records"
             delta="Live count"
             icon={FileText}
           />
           <KpiCard
-            label="Pending Review"
-            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.pending_review} /> : '—'}
+            label={t('dashboard.pendingReview')}
+            value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.pending_review} /> : '—'}
             caption="Submitted, triaged, in review, escalated"
             delta="Active queue"
             icon={Inbox}
           />
           <KpiCard
-            label="SLA At Risk"
-            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.sla_at_risk} /> : '—'}
+            label={t('dashboard.slaAtRisk')}
+            value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.sla_at_risk} /> : '—'}
             caption="Elapsed category SLA days"
             delta="Basic SLA check"
             icon={AlertCircle}
           />
           <KpiCard
-            label="Resolved"
-            value={isLoading ? '…' : summaryData ? <NumberTicker value={summaryData.resolved} /> : '—'}
+            label={t('dashboard.resolved')}
+            value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.resolved} /> : '—'}
             caption="Resolved or closed grievances"
             delta="Completed"
             icon={CheckCircle2}
@@ -235,22 +236,25 @@ export function HomePage() {
             >
               <div>
                 <h2 id="recent-grievances-heading" className="type-heading-sm">
-                  Recent Grievances
+                  {t('dashboard.recentGrievances')}
                 </h2>
                 <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                  Latest citizen submissions from MongoDB
+                  {t('overview.recentGrievancesSubtitle')}
                 </p>
               </div>
               <Button variant="secondary" onClick={() => navigate('/app/grievances')}>
-                <span>View All Grievances</span>
+                <span>{t('overview.viewAllGrievances')}</span>
                 <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </Button>
             </div>
 
             {summary.state === 'loading' && (
-              <div className="px-6 py-12 text-center">
-                <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-                  Loading recent grievances…
+              <div className="px-6 py-8 flex flex-col gap-3">
+                <div className="h-4 w-full animate-pulse rounded bg-[var(--color-surface)]" />
+                <div className="h-4 w-5/6 animate-pulse rounded bg-[var(--color-surface)]" />
+                <div className="h-4 w-4/6 animate-pulse rounded bg-[var(--color-surface)]" />
+                <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
+                  {t('overview.loadingGrievances')}
                 </p>
               </div>
             )}
@@ -265,14 +269,14 @@ export function HomePage() {
                   style={{ color: 'var(--color-muted)' }}
                 />
                 <p className="type-body-md m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                  Unable to load dashboard summary
+                  {t('overview.loadError')}
                 </p>
                 <p className="type-body-sm m-0 mt-2 mx-auto" style={{ color: 'var(--color-muted)', maxWidth: '420px' }}>
                   {summary.error}
                 </p>
                 <div className="mt-4">
                   <Button variant="secondary" onClick={handleRefreshAll}>
-                    Retry
+                    {t('common.retry')}
                   </Button>
                 </div>
               </div>

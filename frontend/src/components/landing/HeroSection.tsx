@@ -12,10 +12,15 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react'
+import { lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
+import { useOptionalAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { getDefaultRouteForRole } from '../../services/authService'
 import { PriorityBadge } from '../PriorityBadge'
 import { DashedLine } from './DashedLine'
+
+const CivicNetworkCanvas = lazy(() => import('./CivicNetworkCanvas'))
 
 const TRUST_HIGHLIGHTS = [
   {
@@ -49,7 +54,12 @@ const PREVIEW_STAGES = [
 ] as const
 
 export function HeroSection() {
+  const auth = useOptionalAuth()
+  const user = auth?.user ?? null
   const { t } = useLanguage()
+  const isCitizen = user?.role === 'citizen'
+  const isStaff = Boolean(user && user.role !== 'citizen')
+  const staffHome = user ? getDefaultRouteForRole(user.role) : '/app/overview'
 
   return (
     <section
@@ -57,6 +67,9 @@ export function HeroSection() {
       className="relative overflow-hidden landing-hero-gradient pt-24 pb-10 sm:pt-28 sm:pb-12 lg:pt-28 lg:pb-16"
       style={{ scrollMarginTop: '72px' }}
     >
+      <Suspense fallback={null}>
+        <CivicNetworkCanvas />
+      </Suspense>
       {/* 3D-tilted double-line engraved champagne shield watermark behind hero headline */}
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -176,22 +189,71 @@ export function HeroSection() {
             </p>
 
             <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-              <Link
-                to="/submit-grievance"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] no-underline hover:no-underline btn-mainline-primary"
-              >
-                <span>{t('landing.ctaSubmit')}</span>
-                <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
-              </Link>
-
-              <Link
-                to="/track-grievance"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
-              >
-                <Search size={15} strokeWidth={1.9} aria-hidden="true" />
-                <span>{t('landing.ml.heroTrackCta')}</span>
-              </Link>
+              {isCitizen ? (
+                <>
+                  <Link
+                    to="/citizen/submit"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] no-underline hover:no-underline btn-mainline-primary"
+                  >
+                    <span>{t('landing.ctaSubmit')}</span>
+                    <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/citizen/overview"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+                  >
+                    <span>{t('nav.myWorkspace')}</span>
+                  </Link>
+                </>
+              ) : isStaff ? (
+                <>
+                  <Link
+                    to={staffHome}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] no-underline hover:no-underline btn-mainline-primary"
+                  >
+                    <span>{t('nav.myWorkspace')}</span>
+                    <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/track-grievance"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+                  >
+                    <Search size={15} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{t('landing.ml.heroTrackCta')}</span>
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/citizen/login?next=/citizen/submit"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] no-underline hover:no-underline btn-mainline-primary"
+                  >
+                    <span>{t('landing.citizenSignInCta')}</span>
+                    <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+                  >
+                    <span>{t('landing.registerCitizenCta')}</span>
+                  </Link>
+                  <Link
+                    to="/track-grievance"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-medium no-underline hover:no-underline"
+                    style={{ color: 'var(--color-ink)' }}
+                  >
+                    <Search size={15} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{t('landing.ml.heroTrackCta')}</span>
+                  </Link>
+                </>
+              )}
             </div>
+
+            {!user && (
+              <p className="mt-3 text-[12.5px] leading-[1.45] m-0" style={{ color: 'var(--color-muted)' }}>
+                {t('landing.authRequiredNote')}
+              </p>
+            )}
           </div>
 
           {/* Right column: 4 concise editorial trust points separated by dashed hairline */}
