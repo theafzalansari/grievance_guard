@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Container, Footer, Navbar } from '../components'
 import { OrderTracker, trackerStateForStatus } from '../components/animated/OrderTracker'
+import { LinkedIncidentCard } from '../components/LinkedIncidentCard'
 import { fetchGrievanceById, type Grievance } from '../services/grievanceService'
 import { fetchSlaGrievanceById, type SlaGrievanceItem } from '../services/slaService'
 
@@ -205,6 +206,11 @@ export function TrackGrievancePage() {
                 <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}>
                   <OrderTracker {...trackerStateForStatus(grievance.status)} />
                 </div>
+                {grievance.linked_incident && (
+                  <div className="mt-4">
+                    <LinkedIncidentCard incident={grievance.linked_incident} />
+                  </div>
+                )}
                 </Card>
               </section>
             )}

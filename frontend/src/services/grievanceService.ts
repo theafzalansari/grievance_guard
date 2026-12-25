@@ -15,6 +15,47 @@ export type GrievanceStatus =
   | 'closed'
 export type GrievanceUrgency = 'low' | 'medium' | 'high' | 'critical'
 export type GrievanceSeverity = 'low' | 'medium' | 'high' | 'critical'
+export type ImageCheckLikelihood = 'high' | 'medium' | 'low' | 'uncertain'
+export type ImageCheckStatus = 'completed' | 'skipped' | 'unavailable'
+export type AIImageDetectionStatus = 'completed' | 'skipped' | 'unavailable'
+export type AIImageDetectionVerdict = 'suspicious' | 'no_strong_signals' | 'uncertain'
+
+export interface AIImageDetectionItem {
+  attachment_id: string
+  filename: string
+  source: 'complaint' | 'resolution'
+  image_hash?: string | null
+  status: AIImageDetectionStatus
+  verdict: AIImageDetectionVerdict
+  reasoning: string
+  disclaimer: string
+  error_code?: string | null
+  checked_at?: string | null
+}
+
+export interface AIImageDetectionResponse {
+  grievance_id: string
+  feature_enabled: boolean
+  screening_skipped_for_privacy: boolean
+  disclaimer: string
+  metadata_provenance_note: string
+  complaint_images: AIImageDetectionItem[]
+  resolution_images: AIImageDetectionItem[]
+  generated_at: string
+}
+
+export interface ResolutionImageCheck {
+  status: ImageCheckStatus
+  same_location_likelihood: ImageCheckLikelihood
+  apparent_fix_likelihood: ImageCheckLikelihood
+  reasoning: string
+  disclaimer: string
+  before_count: number
+  after_count: number
+  image_pair_hash?: string | null
+  error_code?: string | null
+  checked_at?: string | null
+}
 
 export interface GrievanceLocation {
   district: string
@@ -29,6 +70,17 @@ export interface DuplicateCandidate {
   title?: string | null
   category?: string | null
   status?: string | null
+}
+
+export interface LinkedIncidentSummary {
+  cluster_id: string
+  category: string
+  district: string
+  taluka?: string | null
+  status: 'active' | 'monitoring' | 'resolved' | 'archived'
+  affected_grievances_count: number
+  progress_summary: string
+  updated_at: string
 }
 
 export interface Grievance {
@@ -55,6 +107,10 @@ export interface Grievance {
   identity_hiding_required: boolean
   auto_resolution_allowed: boolean
   potential_duplicates?: DuplicateCandidate[]
+  followed_cluster_id?: string | null
+  follow_cluster_status?: 'linked' | 'failed' | null
+  follow_cluster_message?: string | null
+  linked_incident?: LinkedIncidentSummary | null
   submitted_by_user_id?: string | null
   assigned_staff_user_id?: string | null
   assignment_history?: Array<Record<string, unknown>>
@@ -62,11 +118,14 @@ export interface Grievance {
   resolution_proposed_by_name?: string | null
   resolution_proposed_at?: string | null
   resolution_attachments?: GrievanceAttachment[]
+  resolution_image_check?: ResolutionImageCheck | null
   resolution_history?: Array<{
     attempt_number: number
     proposed_by_name?: string | null
     proposed_by_role?: string | null
     remarks: string
+    attachments?: GrievanceAttachment[]
+    image_check?: ResolutionImageCheck | null
     proposed_at: string
     outcome: 'pending' | 'confirmed' | 'disputed'
     citizen_feedback?: string | null
@@ -144,6 +203,7 @@ export interface GrievanceCreatePayload {
   department_id?: string | null
   assigned_department?: string | null
   analysis_token?: string | null
+  follow_cluster_id?: string | null
   is_sensitive?: boolean
   identity_hiding_required?: boolean
   auto_resolution_allowed?: boolean
@@ -251,6 +311,16 @@ export async function proposeGrievanceResolution(
   return apiPost<Grievance, typeof payload>(
     `/api/v1/grievances/${encodeURIComponent(grievanceId)}/propose-resolution`,
     payload,
+    signal,
+  )
+}
+
+export async function fetchGrievanceImageDetection(
+  grievanceId: string,
+  signal?: AbortSignal,
+): Promise<AIImageDetectionResponse> {
+  return apiGet<AIImageDetectionResponse>(
+    `/api/v1/grievances/${encodeURIComponent(grievanceId)}/image-detection`,
     signal,
   )
 }

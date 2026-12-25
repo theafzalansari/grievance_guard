@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import logging
 import math
 import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
+
+from app.ai.ai_image_detection_schemas import (
+    AI_IMAGE_DISCLAIMER,
+    ALLOWED_DETECTION_MIME_TYPES,
+    AIImageDetectionAttachmentItem,
+    AIImageDetectionResponse,
+    AIImageDetectionResult,
+    is_valid_image_bytes,
+)
 
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
@@ -32,6 +44,8 @@ from app.schemas.grievance import (
 from app.services.priority_service import PriorityScoringService
 
 if TYPE_CHECKING:
+    from app.ai.ai_image_detection_service import AIImageDetectionService
+    from app.ai.image_check_service import BeforeAfterImageCheckService
     from app.services.action_dispatcher import ActionDispatcher
     from app.services.audit_service import AuditService
     from app.services.cluster_service import ClusterService
@@ -101,6 +115,7 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         created_at=created_at,
         updated_at=doc["updated_at"],
         potential_duplicates=doc.get("potential_duplicates", []),
+        followed_cluster_id=doc.get("followed_cluster_id"),
         submitted_by_user_id=doc.get("submitted_by_user_id"),
         assigned_staff_user_id=doc.get("assigned_staff_user_id"),
         assignment_history=doc.get("assignment_history", []),
@@ -110,7 +125,18 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         resolution_proposed_by_name=doc.get("resolution_proposed_by_name"),
         resolution_proposed_at=doc.get("resolution_proposed_at"),
         resolution_attachments=doc.get("resolution_attachments", []),
-        resolution_history=doc.get("resolution_history", []),
+        resolution_image_check=doc.get("resolution_image_check"),
+
+        resolution_history=[
+            {
+                key: value
+                for key, value in attempt.items()
+                if key != "ai_image_detection"
+            }
+            for attempt in (doc.get("resolution_history") or [])
+            if isinstance(attempt, dict)
+        ],
+
         citizen_confirmation_status=doc.get("citizen_confirmation_status"),
         citizen_confirmed_at=doc.get("citizen_confirmed_at"),
         dispute_reason=doc.get("dispute_reason"),
@@ -154,6 +180,8 @@ class GrievanceService:
         notification_service: NotificationService | None = None,
         sla_service: SlaService | None = None,
         action_dispatcher: ActionDispatcher | None = None,
+        image_check_service: BeforeAfterImageCheckService | None = None,
+        ai_image_detection_service: AIImageDetectionService | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
@@ -162,7 +190,8 @@ class GrievanceService:
         self._notifications = notification_service
         self._sla = sla_service
         self._actions = action_dispatcher
-
+        self._image_check = image_check_service
+        self._ai_image_detection = ai_image_detection_service
     async def _resolve_category_reference(
         self,
         category_id: str | None,
@@ -398,12 +427,43 @@ class GrievanceService:
             now=now,
         )
 
+        complaint_image_detection: dict[str, AIImageDetectionResult] = {}
+
+        if (
+            self._ai_image_detection is not None
+            and not is_sensitive
+            and not identity_hiding_required
+            and not requires_human_review
+        ):
+            max_images = self._ai_image_detection.max_images_per_request
+            for attachment in payload.attachments[:max_images]:
+                try:
+                    raw_bytes = base64.b64decode(attachment.data_base64, validate=True)
+                    image_hash = hashlib.sha256(raw_bytes).hexdigest()
+                    result = await self._ai_image_detection.evaluate(
+                        attachment=attachment,
+                        previous_result=complaint_image_detection.get(image_hash),
+                    )
+
+                    if result.image_hash:
+                        complaint_image_detection[
+                            result.image_hash
+                        ] = result
+
+                except Exception as exc:
+                    logger.warning(
+                        "Complaint image screening skipped (%s).",
+                        type(exc).__name__,
+                    )
+
+
         document = GrievanceDocument(
             grievance_id=grievance_id,
             title=payload.title,
             description=payload.description,
             complaint_text=complaint_text_for_hash,
             attachments=payload.attachments,
+            complaint_image_detection=complaint_image_detection,
             language=payload.language,
             category_id=resolved_cat_id,
             category=resolved_cat,
@@ -573,6 +633,63 @@ class GrievanceService:
                 logger.debug("Initial predictive SLA sync skipped (%s).", type(exc).__name__)
 
         advisory_duplicates = []
+        linked_incident = None
+        follow_cluster_status: str | None = None
+        follow_cluster_message: str | None = None
+
+        if payload.follow_cluster_id:
+            if self._cluster is None:
+                follow_cluster_status = "failed"
+                follow_cluster_message = (
+                    "Your grievance was filed independently with its own tracking ID, "
+                    "but nearby incident linking is currently unavailable."
+                )
+            else:
+                try:
+                    link_result = await self._cluster.link_following_grievance(
+                        cluster_id=payload.follow_cluster_id,
+                        grievance_doc=persisted,
+                        category_doc=cat_doc,
+                    )
+                    if link_result.linked and link_result.cluster_id:
+                        updated_with_link = await self._repository.update_fields(
+                            grievance_id,
+                            {"followed_cluster_id": link_result.cluster_id},
+                        )
+                        if updated_with_link is not None:
+                            persisted = updated_with_link
+                        follow_cluster_status = "linked"
+                        follow_cluster_message = (
+                            "Your grievance was filed with an independent tracking ID and linked to the nearby incident."
+                        )
+                        linked_incident = link_result.summary
+                    else:
+                        follow_cluster_status = "failed"
+                        reason_text = link_result.reason or "The selected incident is no longer eligible."
+                        follow_cluster_message = (
+                            f"Your grievance was filed independently with its own tracking ID, "
+                            f"but could not be linked to the nearby incident: {reason_text}"
+                        )
+                        if self._audit is not None:
+                            await self._audit.record_event(
+                                event_type="FOLLOW_INCIDENT_SKIPPED",
+                                actor_type="system",
+                                entity_type="grievance",
+                                entity_id=grievance_id,
+                                correlation_id=correlation_id,
+                                metadata={
+                                    "requested_cluster_id": payload.follow_cluster_id,
+                                    "reason": reason_text,
+                                },
+                            )
+                except Exception as exc:
+                    logger.warning("Following incident link failed (%s).", type(exc).__name__)
+                    follow_cluster_status = "failed"
+                    follow_cluster_message = (
+                        "Your grievance was filed independently with its own tracking ID, "
+                        "but linking to the selected nearby incident failed."
+                    )
+
         if self._cluster is not None:
             try:
                 advisory_duplicates = await self._cluster.detect_advisory_duplicates(persisted)
@@ -582,14 +699,32 @@ class GrievanceService:
         if self._notifications is not None:
             try:
                 await self._notifications.notify_grievance_submitted(persisted)
+                if follow_cluster_status == "linked" and linked_incident is not None:
+                    await self._notifications.notify_lifecycle_event(
+                        event_type="INCIDENT_LINKED",
+                        grievance_doc=persisted,
+                        title="Linked to Nearby Incident",
+                        message=(
+                            f"Grievance {grievance_id} is linked to nearby {linked_incident.category} "
+                            f"incident ({linked_incident.cluster_id}) while retaining independent tracking."
+                        ),
+                    )
                 if resolved_dept_id or resolved_dept_name:
                     await self._notifications.notify_department_assigned(persisted)
             except Exception as exc:
                 logger.warning("Submission notification skipped (%s).", type(exc).__name__)
 
         response = _to_grievance_response(persisted)
+        updates_for_response: dict[str, Any] = {}
         if advisory_duplicates:
-            response = response.model_copy(update={"potential_duplicates": advisory_duplicates})
+            updates_for_response["potential_duplicates"] = advisory_duplicates
+        if follow_cluster_status is not None:
+            updates_for_response["follow_cluster_status"] = follow_cluster_status
+            updates_for_response["follow_cluster_message"] = follow_cluster_message
+        if linked_incident is not None:
+            updates_for_response["linked_incident"] = linked_incident
+        if updates_for_response:
+            response = response.model_copy(update=updates_for_response)
         return response
 
     async def get_grievance(self, grievance_id: str) -> GrievanceResponse:
@@ -597,7 +732,16 @@ class GrievanceService:
         doc = await self._repository.get_by_grievance_id(grievance_id)
         if doc is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
-        return _to_grievance_response(doc)
+        response = _to_grievance_response(doc)
+        followed_cid = doc.get("followed_cluster_id")
+        if followed_cid and self._cluster is not None:
+            try:
+                linked_summary = await self._cluster.get_linked_incident_summary(str(followed_cid))
+                if linked_summary is not None:
+                    response = response.model_copy(update={"linked_incident": linked_summary})
+            except Exception:
+                pass
+        return response
 
     async def list_grievances(
         self,
@@ -835,6 +979,74 @@ class GrievanceService:
         history = list(existing.get("resolution_history") or [])
         attempt_number = len(history) + 1
         attachments_dump = [att.model_dump() for att in payload.attachments]
+
+        resolution_image_detection: dict[str, Any] = {}
+
+        if (
+            self._ai_image_detection is not None
+            and existing.get("is_sensitive") is False
+            and existing.get("identity_hiding_required") is False
+            and existing.get("requires_human_review") is False
+        ):
+            cached_results: dict[str, Any] = {}
+            for prev_attempt in history:
+                if isinstance(prev_attempt, dict) and isinstance(
+                    prev_attempt.get("ai_image_detection"), dict
+                ):
+                    cached_results.update(prev_attempt["ai_image_detection"])
+            if isinstance(existing.get("complaint_image_detection"), dict):
+                cached_results.update(existing["complaint_image_detection"])
+            if isinstance(existing.get("resolution_image_detection"), dict):
+                cached_results.update(existing["resolution_image_detection"])
+
+            max_images = self._ai_image_detection.max_images_per_request
+            for attachment in payload.attachments[:max_images]:
+                try:
+                    image_hash = hashlib.sha256(
+                        base64.b64decode(
+                            attachment.data_base64,
+                            validate=True,
+                        )
+                    ).hexdigest()
+
+                    result = await self._ai_image_detection.evaluate(
+                        attachment=attachment,
+                        previous_result=(
+                            resolution_image_detection.get(image_hash)
+                            or cached_results.get(image_hash)
+                        ),
+                    )
+
+                    if result.image_hash:
+                        resolution_image_detection[
+                            result.image_hash
+                        ] = result.model_dump(mode="json")
+
+                except Exception as exc:
+                    logger.warning(
+                        "Resolution image screening skipped (%s).",
+                        type(exc).__name__,
+                    )
+
+
+        image_check_dump: dict[str, Any] | None = None
+        if self._image_check is not None:
+            candidate_checks: list[Any] = []
+            if existing.get("resolution_image_check") is not None:
+                candidate_checks.append(existing.get("resolution_image_check"))
+            for prev_attempt in reversed(history):
+                if isinstance(prev_attempt, dict) and prev_attempt.get("image_check") is not None:
+                    candidate_checks.append(prev_attempt.get("image_check"))
+
+            image_check_result = await self._image_check.evaluate(
+                before_attachments=existing.get("attachments") or [],
+                after_attachments=payload.attachments,
+                category=existing.get("category"),
+                title=existing.get("title"),
+                previous_results=candidate_checks,
+            )
+            image_check_dump = image_check_result.model_dump(mode="json")
+
         history.append(
             {
                 "attempt_number": attempt_number,
@@ -843,6 +1055,8 @@ class GrievanceService:
                 "proposed_by_role": actor.role,
                 "remarks": payload.resolution_remarks,
                 "attachments": attachments_dump,
+                "image_check": image_check_dump,
+                "ai_image_detection": resolution_image_detection,
                 "proposed_at": now.isoformat(),
                 "outcome": "pending",
                 "citizen_feedback": None,
@@ -860,6 +1074,8 @@ class GrievanceService:
                 "resolution_proposed_by_name": actor.full_name,
                 "resolution_proposed_at": now,
                 "resolution_attachments": attachments_dump,
+                "resolution_image_check": image_check_dump,
+                "resolution_image_detection": resolution_image_detection,
                 "resolution_history": history,
                 "citizen_confirmation_status": "pending",
                 "updated_at": now,
@@ -1092,3 +1308,178 @@ class GrievanceService:
                 logger.debug("Dispute action dispatch skipped (%s).", type(exc).__name__)
 
         return _to_grievance_response(updated)
+
+    @staticmethod
+    def _build_detection_items(
+        *,
+        attachments: list[Any],
+        stored_map: dict[str, Any],
+        source: str,
+        feature_enabled: bool,
+        privacy_skipped: bool,
+    ) -> list[AIImageDetectionAttachmentItem]:
+        """Build staff-only detection items matched strictly by current attachment SHA-256."""
+        items: list[AIImageDetectionAttachmentItem] = []
+        for idx, raw_att in enumerate(attachments):
+            if not isinstance(raw_att, dict):
+                continue
+            att_id = str(raw_att.get("id") or f"{source}-{idx + 1}")[:128]
+            filename = str(raw_att.get("filename") or f"{source}-{idx + 1}")[:120]
+            mime_type = str(raw_att.get("mime_type") or "")
+            data_b64 = raw_att.get("data_base64")
+
+            image_hash: str | None = None
+            valid_image = False
+            if isinstance(data_b64, str) and data_b64 and mime_type in ALLOWED_DETECTION_MIME_TYPES:
+                try:
+                    raw_bytes = base64.b64decode(data_b64, validate=True)
+                    if raw_bytes:
+                        image_hash = hashlib.sha256(raw_bytes).hexdigest()
+                        valid_image = is_valid_image_bytes(raw_bytes, mime_type)
+                except (binascii.Error, ValueError):
+                    image_hash = None
+
+            if privacy_skipped:
+                items.append(
+                    AIImageDetectionAttachmentItem(
+                        attachment_id=att_id,
+                        filename=filename,
+                        source=source,  # type: ignore[arg-type]
+                        image_hash=image_hash,
+                        status="skipped",
+                        verdict="uncertain",
+                        reasoning="Automated image screening is skipped for sensitive or identity-protected grievances.",
+                        disclaimer=AI_IMAGE_DISCLAIMER,
+                    )
+                )
+                continue
+
+            if not feature_enabled:
+                items.append(
+                    AIImageDetectionAttachmentItem(
+                        attachment_id=att_id,
+                        filename=filename,
+                        source=source,  # type: ignore[arg-type]
+                        image_hash=image_hash,
+                        status="skipped",
+                        verdict="uncertain",
+                        reasoning="Automated AI image screening is disabled by configuration.",
+                        disclaimer=AI_IMAGE_DISCLAIMER,
+                    )
+                )
+                continue
+
+            if not valid_image or not image_hash:
+                items.append(
+                    AIImageDetectionAttachmentItem(
+                        attachment_id=att_id,
+                        filename=filename,
+                        source=source,  # type: ignore[arg-type]
+                        image_hash=image_hash,
+                        status="skipped",
+                        verdict="uncertain",
+                        reasoning="Valid image format could not be verified.",
+                        disclaimer=AI_IMAGE_DISCLAIMER,
+                    )
+                )
+                continue
+
+            raw_stored = stored_map.get(image_hash) if isinstance(stored_map, dict) else None
+            matched: AIImageDetectionResult | None = None
+            if raw_stored is not None:
+                try:
+                    candidate = AIImageDetectionResult.model_validate(raw_stored)
+                    if candidate.image_hash == image_hash:
+                        matched = candidate
+                except (ValueError, TypeError):
+                    matched = None
+
+            if matched is None:
+                items.append(
+                    AIImageDetectionAttachmentItem(
+                        attachment_id=att_id,
+                        filename=filename,
+                        source=source,  # type: ignore[arg-type]
+                        image_hash=image_hash,
+                        status="unavailable",
+                        verdict="uncertain",
+                        reasoning="Automated image screening is unavailable for this image.",
+                        disclaimer=AI_IMAGE_DISCLAIMER,
+                    )
+                )
+                continue
+
+            items.append(
+                AIImageDetectionAttachmentItem(
+                    attachment_id=att_id,
+                    filename=filename,
+                    source=source,  # type: ignore[arg-type]
+                    image_hash=image_hash,
+                    status=matched.status,
+                    verdict=matched.verdict,
+                    reasoning=matched.reasoning,
+                    disclaimer=AI_IMAGE_DISCLAIMER,
+                    error_code=matched.error_code,
+                    checked_at=matched.checked_at,
+                )
+            )
+        return items
+
+    async def get_image_detection_report(
+        self,
+        grievance_id: str,
+        *,
+        actor: UserPublicResponse,
+        feature_enabled: bool,
+    ) -> AIImageDetectionResponse:
+        """Return staff-only advisory AI image screening results within authorized scope."""
+        if actor.role not in {"officer", "admin"}:
+            raise OwnershipError("Only authorized officers and administrators can view image screening.")
+
+        existing = await self._repository.get_by_grievance_id(grievance_id)
+        if existing is None:
+            raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+
+        if actor.role == "officer" and actor.department_id:
+            doc_dept = existing.get("department_id")
+            if doc_dept and doc_dept != actor.department_id:
+                raise OwnershipError(
+                    "Officers cannot access image screening for grievances assigned to another department."
+                )
+
+        privacy_skipped = (
+            existing.get("is_sensitive") is not False
+            or existing.get("identity_hiding_required") is not False
+            or bool(existing.get("requires_human_review", False))
+        )
+
+        complaint_map = (
+            {} if privacy_skipped else (existing.get("complaint_image_detection") or {})
+        )
+        resolution_map = (
+            {} if privacy_skipped else (existing.get("resolution_image_detection") or {})
+        )
+
+        complaint_items = self._build_detection_items(
+            attachments=list(existing.get("attachments") or []),
+            stored_map=complaint_map,
+            source="complaint",
+            feature_enabled=feature_enabled,
+            privacy_skipped=privacy_skipped,
+        )
+        resolution_items = self._build_detection_items(
+            attachments=list(existing.get("resolution_attachments") or []),
+            stored_map=resolution_map,
+            source="resolution",
+            feature_enabled=feature_enabled,
+            privacy_skipped=privacy_skipped,
+        )
+
+        return AIImageDetectionResponse(
+            grievance_id=grievance_id,
+            feature_enabled=feature_enabled,
+            screening_skipped_for_privacy=privacy_skipped,
+            disclaimer=AI_IMAGE_DISCLAIMER,
+            complaint_images=complaint_items,
+            resolution_images=resolution_items,
+        )

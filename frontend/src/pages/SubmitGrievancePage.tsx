@@ -24,8 +24,10 @@ import {
   PhotoUploadInput,
   VoiceInputButton,
 } from '../components'
+import { LinkedIncidentCard } from '../components/LinkedIncidentCard'
 import { INTAKE_COPY, LANGUAGE_OPTIONS } from '../data/intakeCopy'
 import { useReferenceData } from '../hooks/useReferenceData'
+import { TRANSLATIONS, type TranslationKey, type UiLanguage } from '../i18n/translations'
 import {
   analyzeComplaintWithAI,
   type IntakeAnalyzeResponse,
@@ -82,6 +84,8 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
   const [aiAnalysis, setAiAnalysis] = useState<IntakeAnalyzeResponse | null>(null)
   const [analysisToken, setAnalysisToken] = useState<string | null>(null)
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<number, string>>({})
+  const [followChoice, setFollowChoice] = useState<'none' | 'follow' | 'file_anyway'>('none')
+  const [followedClusterId, setFollowedClusterId] = useState<string | null>(null)
 
   const [errors, setErrors] = useState<FormErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -92,6 +96,16 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
   const [copiedId, setCopiedId] = useState(false)
 
   const copy = INTAKE_COPY[language]
+  const uiLang: UiLanguage = language === 'Hindi' ? 'hi' : language === 'Marathi' ? 'mr' : 'en'
+  const tNearby = (key: TranslationKey): string => TRANSLATIONS[uiLang][key]
+
+  const invalidateStaleNearbySuggestion = () => {
+    setFollowChoice('none')
+    setFollowedClusterId(null)
+    setAiAnalysis((prev) =>
+      prev && prev.nearby_incident ? { ...prev, nearby_incident: null } : prev,
+    )
+  }
 
   const categoryNames = useMemo(() => {
     const unique = new Set<string>()
@@ -126,6 +140,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     if (!aiAnalysis) return
     const analyzedCategoryId = aiAnalysis.extracted_fields.category_id ?? ''
     if (nextCategoryId !== analyzedCategoryId) {
+      invalidateStaleNearbySuggestion()
       setAnalysisToken(null)
       setAiAnalysis((prev) =>
         prev
@@ -135,6 +150,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
               routing_decision: null,
               recommended_status: null,
               analysis_token: null,
+              nearby_incident: null,
             }
           : null,
       )
@@ -170,6 +186,8 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
       setAnalysisToken(result.analysis_token ?? null)
       setOriginalText(result.original_text)
       setClarificationAnswers({})
+      setFollowChoice('none')
+      setFollowedClusterId(null)
 
       // Populate editable draft fields from AI suggestions
       if (result.detected_language) {
@@ -222,6 +240,8 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     setAiAnalysis(null)
     setAnalysisToken(null)
     setClarificationAnswers({})
+    setFollowChoice('none')
+    setFollowedClusterId(null)
     setTitle('')
     setDescription(preserved)
     setSelectedCategoryName('')
@@ -339,6 +359,9 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
         department_id: resolvedDepartment.department_id,
         assigned_department: resolvedDepartment.department_name,
         ...(validAnalysisToken ? { analysis_token: validAnalysisToken } : {}),
+        ...(followChoice === 'follow' && followedClusterId
+          ? { follow_cluster_id: followedClusterId }
+          : {}),
         location: {
           district: district.trim(),
           taluka: taluka.trim(),
@@ -379,6 +402,8 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     setAnalysisToken(null)
     setAiError(null)
     setClarificationAnswers({})
+    setFollowChoice('none')
+    setFollowedClusterId(null)
     setSelectedCategoryName('')
     setSelectedCategoryId('')
     setDistrict('')
@@ -505,6 +530,43 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                   </dl>
 
                   {/* Next Steps */}
+                  {submittedGrievance.follow_cluster_status === 'linked' &&
+                    submittedGrievance.linked_incident && (
+                      <div className="flex flex-col gap-3">
+                        <p
+                          role="status"
+                          className="type-body-sm m-0"
+                          style={{ color: 'var(--color-primary)', fontWeight: 600 }}
+                        >
+                          {tNearby('nearby.linkedSuccess')}
+                        </p>
+                        <LinkedIncidentCard incident={submittedGrievance.linked_incident} />
+                      </div>
+                    )}
+
+                  {submittedGrievance.follow_cluster_status === 'failed' &&
+                    submittedGrievance.follow_cluster_message && (
+                      <div
+                        role="status"
+                        className="flex items-start gap-2.5 p-4"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          border: '1px solid var(--color-primary)',
+                          borderRadius: 'var(--radius-xs)',
+                        }}
+                      >
+                        <AlertCircle
+                          size={18}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                          style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
+                        />
+                        <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)' }}>
+                          {submittedGrievance.follow_cluster_message}
+                        </p>
+                      </div>
+                    )}
+
                   <div
                     className="p-4"
                     style={{
@@ -865,6 +927,104 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             )}
                           </div>
                         )}
+
+                        {/* Already Reported Nearby Card */}
+                        {aiAnalysis?.nearby_incident && (
+                          <div
+                            aria-label={tNearby('nearby.promptTitle')}
+                            className="p-4 flex flex-col gap-3"
+                            style={{
+                              backgroundColor: 'var(--color-canvas)',
+                              border: '1.5px solid var(--color-primary)',
+                              borderRadius: 'var(--radius-xs)',
+                            }}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span
+                                className="type-body-xs"
+                                style={{ color: 'var(--color-primary)', fontWeight: 700 }}
+                              >
+                                {tNearby('nearby.promptTitle')}
+                              </span>
+                              {followChoice !== 'none' && (
+                                <span
+                                  className="type-body-xs px-2.5 py-0.5"
+                                  style={{
+                                    backgroundColor: 'var(--color-surface)',
+                                    border: '1px solid var(--color-primary)',
+                                    borderRadius: 'var(--radius-full)',
+                                    color: 'var(--color-ink)',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {followChoice === 'follow'
+                                    ? tNearby('nearby.followingBadge')
+                                    : tNearby('nearby.filingAnywayBadge')}
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
+                              {tNearby('nearby.promptBody')}
+                            </p>
+
+                            <dl className="m-0 grid grid-cols-1 gap-2 sm:grid-cols-3 type-body-xs">
+                              <div>
+                                <dt style={{ color: 'var(--color-muted)' }}>{tNearby('nearby.categoryLabel')}</dt>
+                                <dd className="m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                  {aiAnalysis.nearby_incident.category}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt style={{ color: 'var(--color-muted)' }}>{tNearby('nearby.locationLabel')}</dt>
+                                <dd className="m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                  {aiAnalysis.nearby_incident.taluka}, {aiAnalysis.nearby_incident.district}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt style={{ color: 'var(--color-muted)' }}>{tNearby('nearby.statusLabel')}</dt>
+                                <dd className="m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                  {aiAnalysis.nearby_incident.status}
+                                </dd>
+                              </div>
+                            </dl>
+
+                            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                              <Button
+                                type="button"
+                                variant={followChoice === 'follow' ? 'primary' : 'secondary'}
+                                onClick={() => {
+                                  setFollowChoice('follow')
+                                  setFollowedClusterId(aiAnalysis.nearby_incident?.cluster_id ?? null)
+                                }}
+                              >
+                                {tNearby('nearby.followBtn')}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant={followChoice === 'file_anyway' ? 'primary' : 'secondary'}
+                                onClick={() => {
+                                  setFollowChoice('file_anyway')
+                                  setFollowedClusterId(null)
+                                }}
+                              >
+                                {tNearby('nearby.fileAnywayBtn')}
+                              </Button>
+                              {followChoice !== 'none' && (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setFollowChoice('none')
+                                    setFollowedClusterId(null)
+                                  }}
+                                >
+                                  {tNearby('nearby.clearBtn')}
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Editable Complaint Title */}
@@ -883,6 +1043,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                           maxLength={240}
                           onChange={(e) => {
                             setTitle(e.target.value)
+                            invalidateStaleNearbySuggestion()
                             if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }))
                           }}
                           placeholder={copy.titlePlaceholder}
@@ -936,6 +1097,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             maxLength={5000}
                             onChange={(e) => {
                               setDescription(e.target.value)
+                              invalidateStaleNearbySuggestion()
                               if (errors.description) {
                                 setErrors((prev) => ({ ...prev, description: undefined }))
                               }
@@ -1148,6 +1310,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             maxLength={120}
                             onChange={(e) => {
                               setDistrict(e.target.value)
+                              invalidateStaleNearbySuggestion()
                               if (errors.district) setErrors((prev) => ({ ...prev, district: undefined }))
                             }}
                             placeholder="e.g. Nanded"
@@ -1180,6 +1343,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             maxLength={120}
                             onChange={(e) => {
                               setTaluka(e.target.value)
+                              invalidateStaleNearbySuggestion()
                               if (errors.taluka) setErrors((prev) => ({ ...prev, taluka: undefined }))
                             }}
                             placeholder="e.g. Nanded"

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Modal } from '../../components'
 import { OrderTracker, trackerStateForStatus } from '../../components/animated/OrderTracker'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
+import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
 import {
   fetchCitizenGrievanceDetail,
   fetchCitizenGrievances,
@@ -233,6 +234,9 @@ export function CitizenGrievancesPage() {
                 </div>
               )}
             </dl>
+            {selected.linked_incident && (
+              <LinkedIncidentCard incident={selected.linked_incident} />
+            )}
             <CitizenResolutionPanel
               grievance={selected}
               onUpdated={(updated) => {

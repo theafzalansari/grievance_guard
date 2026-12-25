@@ -14,6 +14,8 @@ interface PhotoUploadInputProps {
   attachments: GrievanceAttachment[]
   language: GrievanceLanguage
   onChange: (attachments: GrievanceAttachment[]) => void
+  buttonLabel?: string
+  disabled?: boolean
 }
 
 function getProcessingError(error: unknown, copy: (typeof INTAKE_COPY)[GrievanceLanguage]): string {
@@ -28,6 +30,8 @@ export function PhotoUploadInput({
   attachments,
   language,
   onChange,
+  buttonLabel,
+  disabled = false,
 }: PhotoUploadInputProps) {
   const copy = INTAKE_COPY[language]
   const rootRef = useRef<HTMLDivElement>(null)
@@ -103,16 +107,16 @@ export function PhotoUploadInput({
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
-          aria-label={copy.addPhotoLabel}
+          aria-label={buttonLabel ?? copy.addPhotoLabel}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          disabled={processing}
+          disabled={processing || disabled}
           onClick={() => setMenuOpen((open) => !open)}
           className="inline-flex min-h-9 items-center gap-1.5 rounded px-2.5 type-body-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-surface)] disabled:opacity-60"
         >
           <Camera size={15} strokeWidth={1.75} aria-hidden="true" />
           <Plus size={11} strokeWidth={2} aria-hidden="true" />
-          {copy.addPhotoLabel}
+          {buttonLabel ?? copy.addPhotoLabel}
         </button>
         {processing && (
           <span className="type-body-xs text-[var(--color-muted)]" role="status">

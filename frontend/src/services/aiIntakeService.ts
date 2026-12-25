@@ -41,6 +41,15 @@ export interface ExtractedGrievanceFields {
 
 const AI_INTAKE_TIMEOUT_MS = 30000
 
+export interface NearbyIncidentSuggestion {
+  cluster_id: string
+  category: string
+  district: string
+  taluka: string
+  similarity_score: number
+  status: 'active' | 'monitoring'
+}
+
 export interface IntakeAnalyzeResponse {
   success: boolean
   original_text: string
@@ -61,6 +70,7 @@ export interface IntakeAnalyzeResponse {
   recommended_status?: GrievanceStatus | null
   analysis_token?: string | null
   policy_evaluation?: PolicyEvaluationResult
+  nearby_incident?: NearbyIncidentSuggestion | null
 }
 
 export async function analyzeComplaintWithAI(
