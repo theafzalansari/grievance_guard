@@ -1,3 +1,4 @@
+import { ThemedSelect } from './ThemedSelect'
 import {
   Bot,
   Check,
@@ -22,6 +23,7 @@ import {
   type CopilotReference,
   type CopilotSuggestionItem,
 } from '../services/copilotService'
+import { ChainOfThought } from './animated/ChainOfThought'
 
 interface ChatMessage {
   id: string
@@ -186,13 +188,10 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
         onClick={() => setOpen(true)}
         aria-label={t('copilot.launcherLabel')}
         data-testid="staff-copilot-launcher"
-        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full px-5 py-3 shadow-lg cursor-pointer transition-transform hover:scale-[1.02]"
+        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 cursor-pointer btn-mainline-primary"
         style={{
-          minHeight: '46px',
-          backgroundColor: 'var(--color-primary)',
-          color: '#FFFFFF',
-          border: '1px solid rgba(255,255,255,0.2)',
-          fontWeight: 600,
+          minHeight: '42px',
+          fontWeight: 500,
           fontSize: 'var(--text-body-sm-size)',
         }}
       >
@@ -237,7 +236,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                   <span
                     className="inline-block rounded-full px-2.5 py-0.5 type-body-xs"
                     style={{
-                      backgroundColor: 'rgba(0, 113, 227, 0.1)',
+                      backgroundColor: 'var(--color-primary-soft)',
                       color: 'var(--color-primary)',
                       fontWeight: 600,
                     }}
@@ -303,7 +302,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
             >
               <label className="flex items-center gap-2 type-body-xs" style={{ color: 'var(--color-muted)' }}>
                 <span>{t('copilot.languageLabel')}:</span>
-                <select
+                <ThemedSelect
                   aria-label={t('copilot.languageLabel')}
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as CopilotLanguageOption)}
@@ -319,7 +318,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                   <option value="English">English</option>
                   <option value="Hindi">हिन्दी (Hindi)</option>
                   <option value="Marathi">मराठी (Marathi)</option>
-                </select>
+                </ThemedSelect>
               </label>
               <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
                 Groq Advisory
@@ -385,6 +384,20 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                     }}
                   >
                     <p className="type-body-sm m-0 whitespace-pre-wrap">{msg.text}</p>
+
+                    {msg.sender === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 && (
+                      <div className="mt-3">
+                        <ChainOfThought
+                          title={`Reasoning steps (${msg.toolCalls.length})`}
+                          defaultOpen={false}
+                          steps={msg.toolCalls.map((toolName, idx) => ({
+                            id: `${msg.id}-tool-${idx}`,
+                            title: toolName.replace(/_/g, ' '),
+                            status: 'complete',
+                          }))}
+                        />
+                      </div>
+                    )}
 
                     {msg.sender === 'assistant' && msg.recommendations && msg.recommendations.length > 0 && (
                       <div className="mt-3 pt-2.5" style={{ borderTop: '1px solid var(--color-hairline)' }}>
@@ -545,11 +558,9 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                 type="submit"
                 disabled={loading || !input.trim()}
                 aria-label={t('copilot.send')}
-                className="inline-flex items-center justify-center rounded-full px-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center justify-center rounded-lg px-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed btn-mainline-primary"
                 style={{
                   minHeight: 'var(--target-min-height)',
-                  backgroundColor: 'var(--color-primary)',
-                  color: '#FFFFFF',
                 }}
               >
                 <Send size={16} />

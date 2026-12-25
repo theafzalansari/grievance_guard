@@ -1,3 +1,4 @@
+import { selectThemedOption } from './themedSelectHelpers'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -246,7 +247,7 @@ describe('Dashboard UX, AI Operations & Settings Enhancements', () => {
       </MemoryRouter>,
     )
 
-    await user.selectOptions(screen.getByLabelText('Table Density'), 'compact')
+    await selectThemedOption(user, screen.getByLabelText('Table Density'), 'compact')
     await user.click(screen.getByRole('button', { name: /Save Preferences/i }))
 
     expect(screen.getByText(/Local workspace preferences saved/i)).toBeInTheDocument()

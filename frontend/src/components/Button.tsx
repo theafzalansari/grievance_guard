@@ -13,6 +13,7 @@ export function Button({
   disabled = false,
   className = '',
   children,
+  style,
   ...props
 }: ButtonProps) {
   const isPrimary = variant === 'primary'
@@ -21,15 +22,15 @@ export function Button({
     <button
       type={type}
       disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-full px-6 font-normal transition-opacity cursor-pointer disabled:cursor-not-allowed ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg px-5 font-medium cursor-pointer disabled:cursor-not-allowed ${
+        isPrimary ? 'btn-mainline-primary' : 'btn-mainline-secondary'
+      } ${className}`}
       style={{
         minHeight: 'var(--target-min-height)',
-        fontSize: 'var(--text-body-md-size)',
-        letterSpacing: '0px',
-        backgroundColor: isPrimary ? 'var(--color-primary)' : 'transparent',
-        color: isPrimary ? 'var(--color-on-primary)' : 'var(--color-primary)',
-        border: isPrimary ? '1px solid var(--color-primary)' : '1px solid var(--color-accent)',
+        fontSize: 'var(--text-body-sm-size)',
+        letterSpacing: '-0.005em',
         opacity: disabled ? 'var(--opacity-disabled)' : 1,
+        ...style,
       }}
       {...props}
     >

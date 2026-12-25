@@ -2,9 +2,11 @@ import { LogOut, Menu, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Container, Footer } from '../components'
+import { BrandLogo } from '../components/BrandLogo'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { NotificationBell } from '../components/NotificationBell'
 import { StaffCopilot } from '../components/StaffCopilot'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 
@@ -47,7 +49,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
           style={{ minHeight: 'var(--header-height)', borderBottom: '1px solid var(--color-hairline)' }}
         >
           <Link to="/" className="flex items-center gap-2.5 no-underline hover:no-underline" style={{ color: 'var(--color-ink)' }}>
-            <img src="/images/grievanceguard-icon.svg" alt="" width={26} height={26} />
+            <BrandLogo size={26} />
             <span className="type-heading-sm">GrievanceGuard</span>
           </Link>
         </div>
@@ -91,14 +93,13 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 type-body-xs cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 type-body-xs cursor-pointer rounded-lg hover:bg-[var(--color-surface)]"
             style={{
               minHeight: '36px',
-              borderRadius: 'var(--radius-full)',
               backgroundColor: 'var(--color-canvas)',
               border: '1px solid var(--color-hairline)',
               color: 'var(--color-ink)',
-              fontWeight: 600,
+              fontWeight: 500,
             }}
           >
             <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -156,13 +157,12 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
             <button
               type="button"
               onClick={handleLogout}
-              className="mt-4 inline-flex items-center justify-center gap-2 px-3 py-2 type-body-xs cursor-pointer"
+              className="mt-4 inline-flex items-center justify-center gap-2 px-3 py-2 type-body-xs cursor-pointer rounded-lg hover:bg-[var(--color-surface)]"
               style={{
-                borderRadius: 'var(--radius-full)',
                 backgroundColor: 'var(--color-canvas)',
                 border: '1px solid var(--color-hairline)',
                 color: 'var(--color-ink)',
-                fontWeight: 600,
+                fontWeight: 500,
               }}
             >
               <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -211,18 +211,21 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <LanguageSwitcher />
+              <ThemeToggle />
               <NotificationBell />
               <Link
                 to="/"
-                className="type-body-xs px-3.5 py-1.5 no-underline hover:no-underline"
+                className="type-body-xs px-3.5 py-1.5 rounded-lg no-underline hover:no-underline hover:bg-[var(--color-surface)]"
                 style={{
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor: 'var(--color-surface)',
+                  minHeight: '36px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  backgroundColor: 'var(--color-canvas)',
                   border: '1px solid var(--color-hairline)',
                   color: 'var(--color-body)',
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
                 {t('nav.publicSite')}

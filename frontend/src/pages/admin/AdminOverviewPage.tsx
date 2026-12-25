@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import {
   Activity,
   AlertTriangle,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard } from '../../components'
+import { Button, Card, KpiCard, NumberTicker } from '../../components'
 import { useLanguage } from '../../contexts/LanguageContext'
 import {
   fetchAdminOverview,
@@ -84,13 +85,13 @@ export function AdminOverviewPage() {
 
       {/* 7 Operational KPI Cards */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
-        <KpiCard label={t('dashboard.totalGrievances')} value={loading ? '…' : String(data?.kpis.total_grievances ?? 0)} caption="All cases" delta="Total" icon={FileText} />
-        <KpiCard label={t('adminOps.kpiSubmitted')} value={loading ? '…' : String(data?.kpis.submitted ?? 0)} caption="New & triaged" delta="Queue" icon={Clock} />
-        <KpiCard label={t('dashboard.inProgress')} value={loading ? '…' : String(data?.kpis.in_progress ?? 0)} caption="Under review" delta="Active" icon={Activity} />
-        <KpiCard label={t('adminOps.kpiPendingConfirm')} value={loading ? '…' : String(data?.kpis.pending_citizen_confirmation ?? 0)} caption="Awaiting citizen" delta="Verify" icon={CheckCircle2} />
-        <KpiCard label={t('dashboard.resolved')} value={loading ? '…' : String(data?.kpis.resolved ?? 0)} caption="Confirmed / closed" delta="Done" icon={CheckCircle2} />
-        <KpiCard label={t('adminOps.kpiEscalated')} value={loading ? '…' : String(data?.kpis.escalated ?? 0)} caption="Escalated cases" delta="Alert" icon={ShieldAlert} />
-        <KpiCard label={t('adminOps.kpiOverdue')} value={loading ? '…' : String(data?.kpis.overdue_breached ?? 0)} caption="SLA breached" delta="Urgent" icon={AlertTriangle} />
+        <KpiCard label={t('dashboard.totalGrievances')} value={loading ? '…' : <NumberTicker value={data?.kpis.total_grievances ?? 0} />} caption="All cases" delta="Total" icon={FileText} />
+        <KpiCard label={t('adminOps.kpiSubmitted')} value={loading ? '…' : <NumberTicker value={data?.kpis.submitted ?? 0} />} caption="New & triaged" delta="Queue" icon={Clock} />
+        <KpiCard label={t('dashboard.inProgress')} value={loading ? '…' : <NumberTicker value={data?.kpis.in_progress ?? 0} />} caption="Under review" delta="Active" icon={Activity} />
+        <KpiCard label={t('adminOps.kpiPendingConfirm')} value={loading ? '…' : <NumberTicker value={data?.kpis.pending_citizen_confirmation ?? 0} />} caption="Awaiting citizen" delta="Verify" icon={CheckCircle2} />
+        <KpiCard label={t('dashboard.resolved')} value={loading ? '…' : <NumberTicker value={data?.kpis.resolved ?? 0} />} caption="Confirmed / closed" delta="Done" icon={CheckCircle2} />
+        <KpiCard label={t('adminOps.kpiEscalated')} value={loading ? '…' : <NumberTicker value={data?.kpis.escalated ?? 0} />} caption="Escalated cases" delta="Alert" icon={ShieldAlert} />
+        <KpiCard label={t('adminOps.kpiOverdue')} value={loading ? '…' : <NumberTicker value={data?.kpis.overdue_breached ?? 0} />} caption="SLA breached" delta="Urgent" icon={AlertTriangle} />
       </div>
 
       {/* Priority Attention */}
@@ -140,7 +141,7 @@ export function AdminOverviewPage() {
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <h3 className="type-heading-sm m-0">{t('adminOps.departmentPerformance')}</h3>
-          <select
+          <ThemedSelect
             aria-label="Sort Departments"
             value={deptSort}
             onChange={(e) => setDeptSort(e.target.value as typeof deptSort)}
@@ -150,7 +151,7 @@ export function AdminOverviewPage() {
             <option value="overdue">Sort: Overdue</option>
             <option value="total_assigned">Sort: Total Assigned</option>
             <option value="resolution_rate">Sort: Resolution Rate</option>
-          </select>
+          </ThemedSelect>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
@@ -193,7 +194,7 @@ export function AdminOverviewPage() {
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <h3 className="type-heading-sm m-0">{t('adminOps.officerPerformance')}</h3>
-          <select
+          <ThemedSelect
             aria-label="Sort Officers"
             value={officerSort}
             onChange={(e) => setOfficerSort(e.target.value as typeof officerSort)}
@@ -203,7 +204,7 @@ export function AdminOverviewPage() {
             <option value="overdue">Sort: Overdue</option>
             <option value="assigned_grievances">Sort: Workload</option>
             <option value="resolved">Sort: Resolved</option>
-          </select>
+          </ThemedSelect>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">

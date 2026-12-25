@@ -1,3 +1,4 @@
+import { selectThemedOptionByClick } from './themedSelectHelpers'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,9 @@ vi.mock('react-leaflet', () => ({
   ),
   TileLayer: () => <div data-testid="leaflet-tiles" />,
   CircleMarker: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="hotspot-marker">{children}</div>
+  ),
+  Marker: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="hotspot-marker">{children}</div>
   ),
   Tooltip: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -154,7 +158,7 @@ describe('Administrator Workspace Redesign', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
     await waitFor(() => expect(screen.getByLabelText('Assign Department')).toBeTruthy())
 
-    fireEvent.change(screen.getByLabelText('Assign Department'), { target: { value: 'D001' } })
+    selectThemedOptionByClick(screen.getByLabelText('Assign Department'), 'D001')
     fireEvent.click(screen.getByRole('button', { name: 'Reassign Case' }))
     await waitFor(() =>
       expect(screen.getByText('Please enter a mandatory reason before reassigning.')).toBeTruthy(),

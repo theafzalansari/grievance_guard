@@ -16,6 +16,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM, type NavItem } from '../routes/navigation'
+import { BrandLogo } from './BrandLogo'
 
 const ADMIN_ACCOUNTS_ITEM: NavItem = {
   path: '/app/admin/users',
@@ -140,13 +141,7 @@ export function Sidebar({
                 color: 'var(--color-ink)',
               }}
             >
-              <img
-                src="/images/grievanceguard-icon.svg"
-                alt=""
-                width={28}
-                height={28}
-                style={{ flexShrink: 0 }}
-              />
+              <BrandLogo size={28} />
               <span
                 style={{
                   fontFamily: 'var(--font-display)',
@@ -292,14 +287,13 @@ export function Sidebar({
             <button
               type="button"
               onClick={handleLogout}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 type-body-xs cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 type-body-xs cursor-pointer rounded-lg hover:bg-[var(--color-surface)]"
               style={{
                 minHeight: '34px',
-                borderRadius: 'var(--radius-full)',
                 backgroundColor: 'var(--color-canvas)',
                 border: '1px solid var(--color-hairline)',
                 color: 'var(--color-ink)',
-                fontWeight: 600,
+                fontWeight: 500,
               }}
             >
               <LogOut size={13} strokeWidth={1.75} aria-hidden="true" />

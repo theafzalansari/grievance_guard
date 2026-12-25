@@ -1,3 +1,4 @@
+import { selectThemedOptionByClick } from './themedSelectHelpers'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -161,7 +162,7 @@ describe('AI Staff Copilot', () => {
     fireEvent.click(screen.getByTestId('staff-copilot-launcher'))
     await waitFor(() => expect(screen.getByText('Department Copilot')).toBeTruthy())
 
-    fireEvent.change(screen.getByLabelText('Response Language'), { target: { value: 'Marathi' } })
+    selectThemedOptionByClick(screen.getByLabelText('Response Language'), 'Marathi')
     const input = screen.getByPlaceholderText('Ask in English, Hindi, or Marathi…')
     fireEvent.change(input, { target: { value: 'हॉटस्पॉट सांगा' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))

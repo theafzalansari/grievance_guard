@@ -259,7 +259,7 @@ export function AppRouter() {
             path="/citizen/voice-companion"
             element={
               <ProtectedRoute allowedRoles={['citizen']}>
-                <RoleShellLayout title="Voice Companion" subtitle="Multilingual Groq STT, AI & Edge TTS" navItems={citizenNav}>
+                <RoleShellLayout title="Voice Companion" subtitle="Speak or type in Marathi, Hindi, or English" navItems={citizenNav}>
                   <CitizenVoiceCompanionPage />
                 </RoleShellLayout>
               </ProtectedRoute>

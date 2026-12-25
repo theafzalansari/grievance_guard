@@ -1,6 +1,8 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Modal } from '../../components'
+import { OrderTracker, trackerStateForStatus } from '../../components/animated/OrderTracker'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
 import {
@@ -101,7 +103,7 @@ export function CitizenGrievancesPage() {
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Status
               </span>
-              <select
+              <ThemedSelect
                 value={statusFilter}
                 onChange={(e) => {
                   setLoading(true)
@@ -122,7 +124,7 @@ export function CitizenGrievancesPage() {
                     {st ? st.replace('_', ' ') : 'All Statuses'}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
           </div>
           <Button variant="secondary" onClick={refresh}>
@@ -203,6 +205,12 @@ export function CitizenGrievancesPage() {
             <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
               {selected.description}
             </p>
+            <div className="pt-3" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+              <OrderTracker
+                ariaLabel="Status stages"
+                {...trackerStateForStatus(selected.status)}
+              />
+            </div>
             <dl className="m-0 grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2" style={{ borderTop: '1px solid var(--color-hairline)' }}>
               <div>
                 <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>Current Status</dt>

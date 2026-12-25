@@ -1,3 +1,4 @@
+import { selectThemedOption } from './themedSelectHelpers'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -248,7 +249,7 @@ describe('Phase 10 Authentication, RBAC & Role Dashboards', () => {
     await user.type(screen.getByPlaceholderText('Officer / Staff Name'), 'Water Staff')
     await user.type(screen.getByPlaceholderText('staff@grievanceguard.gov'), 'water@gov.in')
     await user.type(screen.getByPlaceholderText('Min 8 characters'), 'DeptPass123!')
-    await user.selectOptions(screen.getByLabelText('Department'), 'D002')
+    await selectThemedOption(user, screen.getByLabelText('Department'), 'D002')
     await user.click(screen.getByRole('button', { name: /Provision Account/i }))
 
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1))

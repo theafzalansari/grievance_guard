@@ -3,6 +3,7 @@ import { useVoiceDictation } from '../hooks/useVoiceDictation'
 import type { GrievanceLanguage } from '../services/grievanceService'
 import type { TranscribeResponse } from '../services/transcriptionService'
 import { Button } from './Button'
+import { Soundwave } from './animated/Soundwave'
 
 interface VoiceInputButtonProps {
   language?: GrievanceLanguage
@@ -18,7 +19,7 @@ function formatClock(totalSeconds: number): string {
 
 /** Mic control that records speech and hands a reviewable transcript to the parent. */
 export function VoiceInputButton({ language, disabled = false, onTranscript }: VoiceInputButtonProps) {
-  const { status, error, elapsedSeconds, maxSeconds, lastTranscript, isSupported, start, stop, cancel } =
+  const { status, error, elapsedSeconds, maxSeconds, lastTranscript, stream, isSupported, start, stop, cancel } =
     useVoiceDictation({ language, onTranscript })
 
   const busy = status === 'requesting' || status === 'processing'
@@ -32,6 +33,7 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: V
               <Square size={14} strokeWidth={1.75} aria-hidden="true" />
               <span>Stop · {formatClock(elapsedSeconds)}</span>
             </Button>
+            <Soundwave active stream={stream} className="px-1" />
             <Button variant="secondary" onClick={cancel}>
               <X size={14} strokeWidth={1.75} aria-hidden="true" />
               Cancel

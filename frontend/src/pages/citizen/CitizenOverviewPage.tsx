@@ -1,7 +1,7 @@
 import { Bell, CheckCircle2, Clock, FileText, Inbox, MessageSquarePlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard } from '../../components'
+import { Button, Card, CitizenBannerCarousel, KpiCard, NumberTicker } from '../../components'
 import { fetchCitizenOverview, type CitizenOverviewResponse } from '../../services/roleWorkspaceService'
 
 export function CitizenOverviewPage() {
@@ -29,6 +29,8 @@ export function CitizenOverviewPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <CitizenBannerCarousel />
+
       <Card>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -56,25 +58,25 @@ export function CitizenOverviewPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Submitted"
-          value={data ? String(data.total_submitted) : '—'}
+          value={data ? <NumberTicker value={data.total_submitted} /> : '—'}
           caption={loading ? 'Loading…' : 'Linked to your account'}
           icon={FileText}
         />
         <KpiCard
           label="Pending"
-          value={data ? String(data.pending_count) : '—'}
+          value={data ? <NumberTicker value={data.pending_count} /> : '—'}
           caption="Submitted or triaged"
           icon={Inbox}
         />
         <KpiCard
           label="In Progress"
-          value={data ? String(data.in_progress_count) : '—'}
+          value={data ? <NumberTicker value={data.in_progress_count} /> : '—'}
           caption="Under department review"
           icon={Clock}
         />
         <KpiCard
           label="Resolved"
-          value={data ? String(data.resolved_count) : '—'}
+          value={data ? <NumberTicker value={data.resolved_count} /> : '—'}
           caption="Completed or closed"
           icon={CheckCircle2}
         />

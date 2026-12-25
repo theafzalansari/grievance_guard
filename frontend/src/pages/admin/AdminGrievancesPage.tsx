@@ -1,7 +1,8 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import { ChevronLeft, ChevronRight, Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Card, Modal } from '../../components'
+import { Button, Card, Modal, PriorityBadge } from '../../components'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
 import { useLanguage } from '../../contexts/LanguageContext'
 import {
@@ -159,7 +160,7 @@ export function AdminGrievancesPage() {
             className="px-3 type-body-sm"
             style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
           />
-          <select
+          <ThemedSelect
             aria-label="Filter Status"
             value={statusFilter}
             onChange={(e) => {
@@ -173,7 +174,7 @@ export function AdminGrievancesPage() {
             {(['submitted', 'triaged', 'in_review', 'escalated', 'pending_citizen_confirmation', 'reopened', 'resolved', 'closed'] as const).map((st) => (
               <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>
             ))}
-          </select>
+          </ThemedSelect>
           <input
             type="text"
             aria-label="Filter Department"
@@ -186,7 +187,7 @@ export function AdminGrievancesPage() {
             className="px-3 type-body-sm"
             style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
           />
-          <select
+          <ThemedSelect
             aria-label="Filter SLA Risk"
             value={slaRiskFilter}
             onChange={(e) => {
@@ -200,9 +201,9 @@ export function AdminGrievancesPage() {
             <option value="ON_TRACK">ON_TRACK</option>
             <option value="AT_RISK">AT_RISK</option>
             <option value="BREACHED">BREACHED</option>
-          </select>
+          </ThemedSelect>
           <div className="flex gap-2">
-            <select
+            <ThemedSelect
               aria-label="Sort Queue"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
@@ -211,7 +212,7 @@ export function AdminGrievancesPage() {
             >
               <option value="priority_score">{t('priority.sortHighest')}</option>
               <option value="">{t('priority.sortNewest')}</option>
-            </select>
+            </ThemedSelect>
             <Button variant="secondary" onClick={refresh}>
               <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
             </Button>
@@ -254,7 +255,7 @@ export function AdminGrievancesPage() {
                         </p>
                       </td>
                       <td className="px-4 py-3 type-body-xs">
-                        {(item.priority_band || item.priority || 'medium').toUpperCase()}
+                        <PriorityBadge priority={(item.priority_band || item.priority || 'medium').toUpperCase()} />
                         {typeof item.priority_score === 'number' ? ` (${item.priority_score}/125)` : ''}
                       </td>
                       <td className="px-4 py-3 type-body-xs">{item.status.replace(/_/g, ' ')}</td>
@@ -304,7 +305,7 @@ export function AdminGrievancesPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1">
                   <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Department</span>
-                  <select
+                  <ThemedSelect
                     aria-label="Assign Department"
                     value={assignDeptId}
                     onChange={(e) => setAssignDeptId(e.target.value)}
@@ -316,11 +317,11 @@ export function AdminGrievancesPage() {
                     {departments.map((d) => (
                       <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
                     ))}
-                  </select>
+                  </ThemedSelect>
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Officer / Staff</span>
-                  <select
+                  <ThemedSelect
                     aria-label="Assign Officer"
                     value={assignStaffId}
                     onChange={(e) => setAssignStaffId(e.target.value)}
@@ -331,7 +332,7 @@ export function AdminGrievancesPage() {
                     {eligibleOfficers.map((o) => (
                       <option key={o.user_id} value={o.user_id}>{o.full_name} ({o.role})</option>
                     ))}
-                  </select>
+                  </ThemedSelect>
                 </label>
               </div>
               <label className="flex flex-col gap-1">

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { findNavItemByPath } from '../routes/navigation'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { NotificationBell } from './NotificationBell'
+import { ThemeToggle } from './ThemeToggle'
 
 interface DashboardHeaderProps {
   onOpenMobileMenu: () => void
@@ -59,20 +60,20 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
           </div>
         </div>
 
-        {/* Right: Language, Public Site Link, Notifications & Profile */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 relative">
+        {/* Right: Language, Theme, Public Site Link, Notifications & Profile */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 relative">
           <LanguageSwitcher />
+          <ThemeToggle />
           <Link
             to="/"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 no-underline hover:no-underline"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 rounded-lg no-underline hover:no-underline hover:bg-[var(--color-surface)]"
             style={{
               minHeight: '36px',
-              borderRadius: 'var(--radius-full)',
-              backgroundColor: 'var(--color-surface)',
+              backgroundColor: 'var(--color-canvas)',
               border: '1px solid var(--color-hairline)',
               color: 'var(--color-body)',
               fontSize: 'var(--text-body-xs-size)',
-              fontWeight: 600,
+              fontWeight: 500,
             }}
           >
             <span>Public Site</span>
@@ -84,17 +85,16 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
           <Link
             to="/app/settings"
             aria-label="Workspace settings"
-            className="inline-flex items-center justify-center"
+            className="inline-flex items-center justify-center rounded-lg hover:bg-[var(--color-surface)]"
             style={{
-              minWidth: 'var(--target-min-height)',
-              minHeight: 'var(--target-min-height)',
-              borderRadius: 'var(--radius-full)',
-              backgroundColor: 'var(--color-surface)',
+              minWidth: '36px',
+              minHeight: '36px',
+              backgroundColor: 'var(--color-canvas)',
               border: '1px solid var(--color-hairline)',
               color: 'var(--color-ink)',
             }}
           >
-            <User size={18} strokeWidth={1.75} aria-hidden="true" />
+            <User size={17} strokeWidth={1.75} aria-hidden="true" />
           </Link>
         </div>
       </div>

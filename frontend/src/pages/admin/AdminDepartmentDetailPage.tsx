@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, Card, KpiCard } from '../../components'
+import { Button, Card, KpiCard, NumberTicker } from '../../components'
 import {
   fetchAdminDepartmentDetail,
   type AdminDepartmentDetailResponse,
@@ -44,10 +44,10 @@ export function AdminDepartmentDetailPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <KpiCard label="Total Assigned" value={String(data.summary.total_assigned)} caption="Workload" delta="Total" icon={FileText} />
-        <KpiCard label="Pending" value={String(data.summary.pending)} caption="Open cases" delta="Active" icon={Clock} />
-        <KpiCard label="Overdue" value={String(data.summary.overdue)} caption="SLA breached" delta="Alert" icon={AlertTriangle} />
-        <KpiCard label="Resolution Rate" value={`${data.summary.resolution_rate}%`} caption={data.summary.avg_resolution_hours != null ? `Avg ${data.summary.avg_resolution_hours}h` : 'No avg yet'} delta="Outcome" icon={CheckCircle2} />
+        <KpiCard label="Total Assigned" value={<NumberTicker value={data.summary.total_assigned} />} caption="Workload" delta="Total" icon={FileText} />
+        <KpiCard label="Pending" value={<NumberTicker value={data.summary.pending} />} caption="Open cases" delta="Active" icon={Clock} />
+        <KpiCard label="Overdue" value={<NumberTicker value={data.summary.overdue} />} caption="SLA breached" delta="Alert" icon={AlertTriangle} />
+        <KpiCard label="Resolution Rate" value={<NumberTicker value={data.summary.resolution_rate} decimals={Number.isInteger(data.summary.resolution_rate) ? 0 : 1} suffix="%" />} caption={data.summary.avg_resolution_hours != null ? `Avg ${data.summary.avg_resolution_hours}h` : 'No avg yet'} delta="Outcome" icon={CheckCircle2} />
       </div>
 
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>

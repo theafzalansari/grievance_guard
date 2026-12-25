@@ -1,3 +1,4 @@
+import { selectThemedOptionByClick } from './themedSelectHelpers'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -97,7 +98,7 @@ describe('Phase 15: Predictive SLA & Holistic Priority UI', () => {
 
     // Sort by highest priority
     const sortSelect = screen.getByLabelText('Sort Queue')
-    fireEvent.change(sortSelect, { target: { value: 'priority_score' } })
+    selectThemedOptionByClick(sortSelect, 'priority_score')
     await waitFor(() =>
       expect(vi.mocked(grievanceService.fetchGrievances)).toHaveBeenLastCalledWith(
         expect.objectContaining({ sort_by: 'priority_score' }),

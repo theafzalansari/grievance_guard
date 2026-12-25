@@ -1,6 +1,6 @@
 import { BarChart3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Card, KpiCard } from '../../components'
+import { Card, KpiCard, NumberTicker } from '../../components'
 import {
   fetchDepartmentReports,
   type DepartmentReportsResponse,
@@ -37,10 +37,10 @@ export function DepartmentReportsPage() {
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Total Volume" value={data ? String(data.total_volume) : '—'} caption={loading ? 'Loading…' : 'Department total'} icon={BarChart3} />
-        <KpiCard label="Resolved" value={data ? String(data.resolved_count) : '—'} caption="Completed cases" icon={BarChart3} />
-        <KpiCard label="Pending Workload" value={data ? String(data.pending_workload) : '—'} caption="Open cases" icon={BarChart3} />
-        <KpiCard label="SLA Compliance" value={data ? `${data.sla_compliance_percentage}%` : '—'} caption="Non-breached ratio" icon={BarChart3} />
+        <KpiCard label="Total Volume" value={data ? <NumberTicker value={data.total_volume} /> : '—'} caption={loading ? 'Loading…' : 'Department total'} icon={BarChart3} />
+        <KpiCard label="Resolved" value={data ? <NumberTicker value={data.resolved_count} /> : '—'} caption="Completed cases" icon={BarChart3} />
+        <KpiCard label="Pending Workload" value={data ? <NumberTicker value={data.pending_workload} /> : '—'} caption="Open cases" icon={BarChart3} />
+        <KpiCard label="SLA Compliance" value={data ? <NumberTicker value={data.sla_compliance_percentage} decimals={Number.isInteger(data.sla_compliance_percentage) ? 0 : 1} suffix="%" /> : '—'} caption="Non-breached ratio" icon={BarChart3} />
       </div>
 
       <Card surface="canvas">

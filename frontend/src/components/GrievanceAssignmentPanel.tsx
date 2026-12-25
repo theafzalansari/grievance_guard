@@ -1,3 +1,4 @@
+import { ThemedSelect } from './ThemedSelect'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -115,7 +116,7 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               {t('assignment.departmentLabel')}
             </span>
-            <select
+            <ThemedSelect
               aria-label={t('assignment.departmentLabel')}
               value={deptId}
               disabled={departmentLocked || loadingRefs}
@@ -137,13 +138,13 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
                   {d.department_name}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
           <label className="flex flex-col gap-1">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               {t('assignment.staffLabel')}
             </span>
-            <select
+            <ThemedSelect
               aria-label={t('assignment.staffLabel')}
               value={staffId}
               disabled={loadingRefs}
@@ -162,7 +163,7 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
                   {s.full_name} ({s.role})
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
         </div>
 

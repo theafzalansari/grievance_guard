@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../../components/ThemedSelect'
 import {
   AlertCircle,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Card } from '../../components'
+import { Soundwave } from '../../components/animated/Soundwave'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { convertToWav } from '../../services/audioEncoding'
 import type { Grievance, GrievanceLanguage } from '../../services/grievanceService'
@@ -43,6 +45,7 @@ export function CitizenVoiceCompanionPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [transcriptDraft, setTranscriptDraft] = useState('')
   const [isRecording, setIsRecording] = useState(false)
+  const [activeStream, setActiveStream] = useState<MediaStream | null>(null)
   const [isTranscribing, setIsTranscribing] = useState(false)
   const [isSending, setIsSending] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
@@ -155,6 +158,7 @@ export function CitizenVoiceCompanionPage() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = stream
+      setActiveStream(stream)
       chunksRef.current = []
       const recorder = new MediaRecorder(stream)
       recorderRef.current = recorder
@@ -166,6 +170,7 @@ export function CitizenVoiceCompanionPage() {
       recorder.onstop = async () => {
         stream.getTracks().forEach((tr) => tr.stop())
         streamRef.current = null
+        setActiveStream(null)
         setIsRecording(false)
         const recordedBlob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
         if (recordedBlob.size === 0) {
@@ -275,8 +280,8 @@ export function CitizenVoiceCompanionPage() {
   return (
     <div className="flex flex-col gap-6">
       <Card surface="canvas">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <h2 className="type-heading-lg m-0">{t('voice.title')}</h2>
             <p className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
               {t('voice.subtitle')}
@@ -287,11 +292,11 @@ export function CitizenVoiceCompanionPage() {
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
               {t('voice.languageLabel')}
             </span>
-            <select
+            <ThemedSelect
               aria-label={t('voice.languageLabel')}
               value={language}
               onChange={(e) => setLanguage(e.target.value as GrievanceLanguage)}
-              className="px-3 type-body-sm"
+              className="min-w-[130px] max-w-full px-3 type-body-sm"
               style={{
                 minHeight: 'var(--target-min-height)',
                 borderRadius: 'var(--radius-xs)',
@@ -305,7 +310,7 @@ export function CitizenVoiceCompanionPage() {
                   {item.label}
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
         </div>
       </Card>
@@ -331,11 +336,7 @@ export function CitizenVoiceCompanionPage() {
       <Card surface="canvas">
         <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
           <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-            {ttsMode === 'edge'
-              ? 'Edge TTS (mr-IN / hi-IN / en-IN)'
-              : ttsMode === 'browser'
-                ? 'Browser SpeechSynthesis Fallback'
-                : 'Text Response Mode'}
+            {ttsMode === 'text' ? 'Text reply' : 'Voice Assistant'}
           </span>
 
           <div className="flex items-center gap-2">
@@ -407,9 +408,10 @@ export function CitizenVoiceCompanionPage() {
           <div className="flex flex-wrap items-center gap-3">
             {!isRecording ? (
               <Button
-                variant="secondary"
+                variant="primary"
                 onClick={() => void startRecording()}
                 disabled={!micSupported || isTranscribing}
+                className="border border-[#d9c39b] bg-[#f0e2c8] text-[#09090b] hover:bg-[#e4cfab]"
               >
                 {micSupported ? (
                   <Mic size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -443,11 +445,12 @@ export function CitizenVoiceCompanionPage() {
                     width: '26px',
                     height: '26px',
                     backgroundColor: 'var(--color-primary)',
-                    color: '#FFFFFF',
+                    color: 'var(--color-on-primary)',
                   }}
                 >
                   <Mic size={14} strokeWidth={2} aria-hidden="true" />
                 </span>
+                <Soundwave active={isRecording} stream={activeStream} barCount={7} />
                 <span>{t('voice.listening')}</span>
               </span>
             )}
@@ -708,7 +711,7 @@ export function CitizenVoiceCompanionPage() {
                 style={{
                   width: '108px',
                   height: '108px',
-                  backgroundColor: 'rgba(0, 113, 227, 0.18)',
+                  backgroundColor: 'var(--color-primary-soft)',
                 }}
               />
               <span
@@ -717,7 +720,7 @@ export function CitizenVoiceCompanionPage() {
                   width: '88px',
                   height: '88px',
                   backgroundColor: 'var(--color-primary)',
-                  color: '#FFFFFF',
+                  color: 'var(--color-on-primary)',
                 }}
               >
                 <Mic size={38} strokeWidth={1.75} aria-hidden="true" />

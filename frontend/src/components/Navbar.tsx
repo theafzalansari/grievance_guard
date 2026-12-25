@@ -1,18 +1,20 @@
 import { ArrowRight, Menu, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import type { TranslationKey } from '../i18n/translations'
 import { getDefaultRouteForRole } from '../services/authService'
+import { BrandLogo } from './BrandLogo'
 import { Button } from './Button'
 import { LanguageSwitcher } from './LanguageSwitcher'
+import { ThemeToggle } from './ThemeToggle'
 
-const LANDING_LINKS: ReadonlyArray<{ key: TranslationKey; href: string }> = [
-  { key: 'nav.overview', href: '#overview' },
-  { key: 'nav.howItWorks', href: '#how-it-works' },
-  { key: 'nav.features', href: '#features' },
-  { key: 'nav.responsibleAi', href: '#responsible-ai' },
+const LANDING_LINKS: ReadonlyArray<{ key: TranslationKey; id: string; href: string }> = [
+  { key: 'nav.overview', id: 'overview', href: '/#overview' },
+  { key: 'nav.howItWorks', id: 'how-it-works', href: '/#how-it-works' },
+  { key: 'nav.features', id: 'features', href: '/#features' },
+  { key: 'nav.responsibleAi', id: 'responsible-ai', href: '/#responsible-ai' },
 ] as const
 
 interface NavbarProps {
@@ -20,11 +22,22 @@ interface NavbarProps {
 }
 
 export function Navbar({ fixed = false }: NavbarProps) {
+  const location = useLocation()
   const navigate = useNavigate()
   const auth = useOptionalAuth()
   const { t } = useLanguage()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+
+  const handleSectionClick = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault()
+    setMobileMenuOpen(false)
+    if (location.pathname === '/') {
+      document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth' })
+    } else {
+      navigate(`/#${id}`)
+    }
+  }
 
   useEffect(() => {
     const handleScroll = () => {
@@ -44,18 +57,13 @@ export function Navbar({ fixed = false }: NavbarProps) {
         className="mx-auto pointer-events-auto transition-all duration-200"
         style={{
           maxWidth: 'var(--container-max-width)',
-          borderRadius: mobileMenuOpen ? '24px' : 'var(--radius-full)',
+          borderRadius: mobileMenuOpen ? '16px' : '12px',
           backgroundColor: scrolled
-            ? 'rgba(255, 255, 255, 0.88)'
-            : 'rgba(255, 255, 255, 0.76)',
-          backdropFilter: 'blur(20px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-          border: scrolled
-            ? '1px solid rgba(210, 210, 215, 0.85)'
-            : '1px solid rgba(255, 255, 255, 0.72)',
-          boxShadow: scrolled
-            ? '0 8px 28px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.04)'
-            : '0 4px 20px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03)',
+            ? 'var(--color-navbar-bg-scrolled)'
+            : 'var(--color-navbar-bg)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          border: '1px solid var(--color-hairline)',
         }}
       >
         <nav
@@ -66,15 +74,16 @@ export function Navbar({ fixed = false }: NavbarProps) {
           {/* Left: Original Logo */}
           <Link
             to="/"
-            className="inline-flex items-center no-underline hover:no-underline shrink-0"
-            style={{ minHeight: 'var(--target-min-height)' }}
+            className="inline-flex items-center gap-2 no-underline hover:no-underline shrink-0"
+            style={{ minHeight: 'var(--target-min-height)', color: 'var(--color-ink)' }}
           >
-            <img
-              src="/images/grievanceguard-logo.svg"
-              alt="GrievanceGuard"
-              height={30}
-              style={{ height: '30px', width: 'auto' }}
-            />
+            <BrandLogo size={26} />
+            <span
+              className="text-[17px] font-semibold tracking-[-0.02em]"
+              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink)' }}
+            >
+              GrievanceGuard
+            </span>
           </Link>
 
           {/* Center: Product Navigation Links */}
@@ -83,6 +92,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
               <a
                 key={link.href}
                 href={link.href}
+                onClick={(e) => handleSectionClick(e, link.id)}
                 className="inline-flex items-center type-body-sm no-underline hover:no-underline transition-opacity hover:opacity-70"
                 style={{
                   minHeight: 'var(--target-min-height)',
@@ -97,8 +107,9 @@ export function Navbar({ fixed = false }: NavbarProps) {
 
           {/* Right: Language, Track Grievance, Sign In CTA & Mobile Toggle */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:block">
+            <div className="hidden sm:flex items-center gap-2">
               <LanguageSwitcher />
+              <ThemeToggle />
             </div>
             <Link
               to="/track-grievance"
@@ -127,13 +138,12 @@ export function Navbar({ fixed = false }: NavbarProps) {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
               aria-expanded={mobileMenuOpen}
-              className="inline-flex md:hidden items-center justify-center cursor-pointer transition-colors"
+              className="inline-flex md:hidden items-center justify-center cursor-pointer transition-colors rounded-lg"
               style={{
                 minWidth: 'var(--target-min-height)',
                 minHeight: 'var(--target-min-height)',
-                borderRadius: 'var(--radius-full)',
                 border: '1px solid var(--color-hairline)',
-                backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                backgroundColor: 'var(--color-canvas)',
                 color: 'var(--color-ink)',
               }}
             >
@@ -152,17 +162,20 @@ export function Navbar({ fixed = false }: NavbarProps) {
             className="md:hidden px-4 pb-4 pt-2 flex flex-col gap-1"
             style={{ borderTop: '1px solid var(--color-hairline)' }}
           >
-            <div className="px-3 py-2 flex items-center justify-between">
+            <div className="px-3 py-2 flex items-center justify-between gap-2">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Language
               </span>
-              <LanguageSwitcher />
+              <div className="flex items-center gap-2">
+                <LanguageSwitcher />
+                <ThemeToggle />
+              </div>
             </div>
             {LANDING_LINKS.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={(e) => handleSectionClick(e, link.id)}
                 className="flex items-center px-3 type-body-md no-underline rounded-xl transition-colors"
                 style={{
                   minHeight: 'var(--target-min-height)',

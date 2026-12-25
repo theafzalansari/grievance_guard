@@ -14,6 +14,7 @@ vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   TileLayer: () => <div />,
   CircleMarker: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Marker: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   Tooltip: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 

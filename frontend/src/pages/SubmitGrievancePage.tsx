@@ -1,3 +1,4 @@
+import { ThemedSelect } from '../components/ThemedSelect'
 import {
   AlertCircle,
   ArrowLeft,
@@ -715,7 +716,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                   minHeight: 'var(--target-min-height)',
                                   borderRadius: 'var(--radius-xs)',
                                   backgroundColor: selected
-                                    ? 'rgba(0, 113, 227, 0.06)'
+                                    ? 'var(--color-primary-soft)'
                                     : 'var(--color-surface)',
                                   border: selected
                                     ? '1.5px solid var(--color-primary)'
@@ -1196,7 +1197,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                                 {copy.categoryLabel} *
                               </span>
-                              <select
+                              <ThemedSelect
                                 value={selectedCategoryName}
                                 onChange={(e) => handleCategoryChange(e.target.value)}
                                 aria-invalid={Boolean(errors.category)}
@@ -1217,7 +1218,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                     {cat}
                                   </option>
                                 ))}
-                              </select>
+                              </ThemedSelect>
                               {errors.category && (
                                 <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
                                   {errors.category}
@@ -1229,7 +1230,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               <span className="type-body-sm" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                                 {copy.subcategoryLabel} *
                               </span>
-                              <select
+                              <ThemedSelect
                                 value={selectedCategoryId}
                                 disabled={!selectedCategoryName}
                                 onChange={(e) => {
@@ -1256,7 +1257,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                     {sub.subcategory}
                                   </option>
                                 ))}
-                              </select>
+                              </ThemedSelect>
                               {errors.subcategory && (
                                 <span role="alert" className="type-body-xs" style={{ color: 'var(--color-primary)' }}>
                                   {errors.subcategory}

@@ -136,7 +136,7 @@ export function NotificationBell() {
               height: '18px',
               borderRadius: 'var(--radius-full)',
               backgroundColor: 'var(--color-primary)',
-              color: '#FFFFFF',
+              color: 'var(--color-on-primary)',
             }}
           >
             {unreadCount > 99 ? '99+' : unreadCount}
