@@ -17,6 +17,32 @@ export type GrievanceUrgency = 'low' | 'medium' | 'high' | 'critical'
 export type GrievanceSeverity = 'low' | 'medium' | 'high' | 'critical'
 export type ImageCheckLikelihood = 'high' | 'medium' | 'low' | 'uncertain'
 export type ImageCheckStatus = 'completed' | 'skipped' | 'unavailable'
+export type AIImageDetectionStatus = 'completed' | 'skipped' | 'unavailable'
+export type AIImageDetectionVerdict = 'suspicious' | 'no_strong_signals' | 'uncertain'
+
+export interface AIImageDetectionItem {
+  attachment_id: string
+  filename: string
+  source: 'complaint' | 'resolution'
+  image_hash?: string | null
+  status: AIImageDetectionStatus
+  verdict: AIImageDetectionVerdict
+  reasoning: string
+  disclaimer: string
+  error_code?: string | null
+  checked_at?: string | null
+}
+
+export interface AIImageDetectionResponse {
+  grievance_id: string
+  feature_enabled: boolean
+  screening_skipped_for_privacy: boolean
+  disclaimer: string
+  metadata_provenance_note: string
+  complaint_images: AIImageDetectionItem[]
+  resolution_images: AIImageDetectionItem[]
+  generated_at: string
+}
 
 export interface ResolutionImageCheck {
   status: ImageCheckStatus
@@ -285,6 +311,16 @@ export async function proposeGrievanceResolution(
   return apiPost<Grievance, typeof payload>(
     `/api/v1/grievances/${encodeURIComponent(grievanceId)}/propose-resolution`,
     payload,
+    signal,
+  )
+}
+
+export async function fetchGrievanceImageDetection(
+  grievanceId: string,
+  signal?: AbortSignal,
+): Promise<AIImageDetectionResponse> {
+  return apiGet<AIImageDetectionResponse>(
+    `/api/v1/grievances/${encodeURIComponent(grievanceId)}/image-detection`,
     signal,
   )
 }

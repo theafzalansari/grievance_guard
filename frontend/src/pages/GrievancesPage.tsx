@@ -2,6 +2,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw } from 'l
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Modal } from '../components'
+import { AIImageDetectionCard } from '../components/AIImageDetectionCard'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
 import { PhotoUploadInput } from '../components/PhotoUploadInput'
 import { ResolutionEvidenceSection } from '../components/ResolutionEvidenceSection'
@@ -837,6 +838,15 @@ export function GrievancesPage() {
                     showMissingCheckNotice={selectedDetail.status === 'pending_citizen_confirmation'}
                   />
                 </div>
+              )}
+
+              {(Boolean(selectedDetail.attachments?.length) ||
+                Boolean(selectedDetail.resolution_attachments?.length)) && (
+                <AIImageDetectionCard
+                  grievanceId={selectedDetail.grievance_id}
+                  hasComplaintImages={Boolean(selectedDetail.attachments?.length)}
+                  hasResolutionImages={Boolean(selectedDetail.resolution_attachments?.length)}
+                />
               )}
 
               {['triaged', 'in_review', 'escalated', 'reopened'].includes(selectedDetail.status) && (

@@ -5,6 +5,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.ai.ai_image_detection_schemas import AIImageDetectionResponse
+from app.ai.ai_image_detection_service import AIImageDetectionService
 from app.ai.gemini_client import GeminiClient
 from app.ai.image_check_service import BeforeAfterImageCheckService
 from app.api.auth_deps import get_optional_current_user, require_officer_route_access, require_roles
@@ -43,6 +45,7 @@ from app.services.grievance_service import (
     GrievanceService,
     InvalidReferenceError,
     InvalidStatusTransitionError,
+    OwnershipError,
 )
 from app.services.notification_service import NotificationService
 
@@ -72,6 +75,17 @@ def get_grievance_service(
             timeout_seconds=settings.gemini_timeout_seconds,
         )
     )
+    ai_image_detection_service: AIImageDetectionService | None = None
+    if settings.ai_image_detection_enabled:
+        ai_image_detection_service = AIImageDetectionService(
+            gemini_client=GeminiClient(
+                api_key=settings.gemini_api_key,
+                model=settings.gemini_model,
+                timeout_seconds=settings.ai_image_detection_timeout_seconds,
+            ),
+            timeout_seconds=settings.ai_image_detection_timeout_seconds,
+            max_images_per_request=settings.ai_image_detection_max_images_per_side,
+        )
     return GrievanceService(
         repository=GrievanceRepository(database),
         reference_repository=ReferenceRepository(database),
@@ -81,6 +95,7 @@ def get_grievance_service(
         sla_service=sla_service,
         action_dispatcher=action_dispatcher,
         image_check_service=image_check_service,
+        ai_image_detection_service=ai_image_detection_service,
     )
 
 
@@ -315,6 +330,36 @@ async def assign_grievance_as_officer(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (InvalidReferenceError, InvalidStaffAssignmentError, ReassignmentReasonRequiredError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{grievance_id}/image-detection",
+    response_model=AIImageDetectionResponse,
+    summary="Get staff-only advisory AI image screening results for a grievance",
+)
+async def get_grievance_image_detection(
+    grievance_id: str,
+    actor: UserPublicResponse = Depends(require_roles("officer", "admin")),
+    service: GrievanceService = Depends(get_grievance_service),
+    settings: Settings = Depends(get_settings),
+) -> AIImageDetectionResponse:
+    """Return staff-only advisory AI screening verdicts for current complaint and resolution photos."""
+    try:
+        return await service.get_image_detection_report(
+            grievance_id,
+            actor=actor,
+            feature_enabled=settings.ai_image_detection_enabled,
+        )
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except OwnershipError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get(
