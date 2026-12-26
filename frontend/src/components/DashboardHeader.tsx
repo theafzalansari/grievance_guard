@@ -1,10 +1,31 @@
-import { ExternalLink, Menu, User } from 'lucide-react'
+import { Menu, User } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
+import type { TranslationKey } from '../i18n/translations'
 import { findNavItemByPath } from '../routes/navigation'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { NotificationBell } from './NotificationBell'
 import { ThemeToggle } from './ThemeToggle'
+
+const HEADER_TITLE_KEY_BY_PATH: Record<string, TranslationKey> = {
+  '/app/overview': 'sidebar.overview',
+  '/app/grievances': 'sidebar.grievances',
+  '/app/intake': 'sidebar.citizenIntake',
+  '/app/departments': 'sidebar.departments',
+  '/app/clusters': 'sidebar.incidentClusters',
+  '/app/sla': 'sidebar.slaMonitoring',
+  '/app/ai-operations': 'sidebar.aiOperations',
+  '/app/audit-logs': 'sidebar.auditLogs',
+  '/app/gis': 'gis.navLabel',
+  '/app/settings': 'sidebar.settings',
+  '/app/admin/overview': 'adminNav.overview',
+  '/app/admin/grievances': 'adminNav.grievances',
+  '/app/admin/departments': 'adminNav.departments',
+  '/app/admin/officers': 'adminNav.officers',
+  '/app/admin/activity': 'adminNav.activity',
+  '/app/admin/incident-map': 'adminNav.incidentMap',
+  '/app/admin/users': 'adminNav.accounts',
+}
 
 interface DashboardHeaderProps {
   onOpenMobileMenu: () => void
@@ -52,7 +73,11 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
           </button>
 
           <div className="min-w-0">
-            <h1 className="type-heading-md truncate">{currentNav.label}</h1>
+            <h1 className="type-heading-md truncate">
+              {HEADER_TITLE_KEY_BY_PATH[location.pathname]
+                ? t(HEADER_TITLE_KEY_BY_PATH[location.pathname])
+                : currentNav.label}
+            </h1>
             <p
               className="type-body-xs m-0 truncate hidden sm:block"
               style={{ color: 'var(--color-muted)' }}
@@ -62,25 +87,10 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
           </div>
         </div>
 
-        {/* Right: Language, Theme, Public Site Link, Notifications & Profile */}
+        {/* Right: Language, Theme, Notifications & Profile */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 relative">
           <LanguageSwitcher />
           <ThemeToggle />
-          <Link
-            to="/"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 rounded-lg no-underline hover:no-underline hover:bg-[var(--color-surface)]"
-            style={{
-              minHeight: '36px',
-              backgroundColor: 'var(--color-canvas)',
-              border: '1px solid var(--color-hairline)',
-              color: 'var(--color-body)',
-              fontSize: 'var(--text-body-xs-size)',
-              fontWeight: 500,
-            }}
-          >
-            <span>{t('nav.publicSite')}</span>
-            <ExternalLink size={13} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
 
           <NotificationBell />
 

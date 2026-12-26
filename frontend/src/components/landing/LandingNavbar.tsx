@@ -35,28 +35,28 @@ export function LandingNavbar() {
   }
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-40 pointer-events-none px-3 pt-4 sm:px-6 sm:pt-5">
+    <header className="fixed top-0 left-0 right-0 z-40 pointer-events-none px-3 pt-2.5 sm:px-5 sm:pt-3">
       <div
-        className="pointer-events-auto mx-auto w-full max-w-fit rounded-full px-3.5 py-1.5 shadow-sm backdrop-blur-md transition-colors duration-200 sm:px-4"
+        className="pointer-events-auto mx-auto w-full max-w-fit rounded-full px-3 py-1 shadow-sm backdrop-blur-md transition-all duration-200 sm:px-3.5"
         style={{
           backgroundColor: 'var(--color-navbar-bg)',
           border: '1px solid var(--color-hairline)',
-          boxShadow: '0 2px 10px rgba(9, 9, 11, 0.05)',
+          boxShadow: '0 2px 8px rgba(9, 9, 11, 0.04)',
         }}
       >
         <nav
           aria-label="Primary"
-          className="flex items-center justify-between gap-3 sm:gap-5"
+          className="flex items-center justify-between gap-2.5 sm:gap-4"
         >
           {/* Left: Brand Logo Lockup */}
           <Link
             to="/"
-            className="inline-flex min-h-[44px] md:min-h-0 md:h-9 shrink-0 items-center gap-2 no-underline hover:no-underline pl-1"
+            className="inline-flex min-h-[40px] md:min-h-0 md:h-8 shrink-0 items-center gap-1.5 no-underline hover:no-underline pl-1"
             style={{ color: 'var(--color-ink)' }}
           >
-            <BrandLogo size={24} />
+            <BrandLogo size={20} />
             <span
-              className="landing-display text-[15px] font-semibold tracking-[-0.025em] whitespace-nowrap"
+              className="landing-display text-[14px] font-semibold tracking-[-0.025em] whitespace-nowrap"
               style={{ color: 'var(--color-ink)' }}
             >
               GrievanceGuard
@@ -64,13 +64,13 @@ export function LandingNavbar() {
           </Link>
 
           {/* Center: Minimal Editorial Links */}
-          <div className="hidden lg:flex items-center gap-5">
+          <div className="hidden lg:flex items-center gap-4">
             {NAV_LINKS.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
                 onClick={(e) => handleSectionClick(e, link.id)}
-                className="inline-flex h-9 items-center whitespace-nowrap text-[13.5px] font-medium no-underline transition-colors hover:no-underline hover:text-[var(--color-ink)]"
+                className="inline-flex h-8 items-center whitespace-nowrap text-[13px] font-medium no-underline transition-colors hover:no-underline hover:text-[var(--color-ink)]"
                 style={{ color: 'var(--color-body)' }}
               >
                 {t(link.labelKey)}
@@ -88,15 +88,15 @@ export function LandingNavbar() {
             {dashboardPath ? (
               <Link
                 to={dashboardPath}
-                className="hidden md:inline-flex md:h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-3.5 text-[13.5px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+                className="hidden md:inline-flex md:h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium no-underline hover:no-underline btn-mainline-secondary"
               >
                 <span>Dashboard</span>
-                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+                <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
               </Link>
             ) : isLoggedOut ? (
               <Link
                 to="/login"
-                className="hidden md:inline-flex md:h-9 items-center justify-center whitespace-nowrap rounded-lg px-3.5 text-[13.5px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+                className="hidden md:inline-flex md:h-8 items-center justify-center whitespace-nowrap rounded-lg px-3 text-[13px] font-medium no-underline hover:no-underline btn-mainline-secondary"
               >
                 {t('landing.ml.navSignIn')}
               </Link>
@@ -104,7 +104,7 @@ export function LandingNavbar() {
 
             <Link
               to={user?.role === 'citizen' ? '/citizen/submit' : dashboardPath ?? '/register'}
-              className="hidden sm:inline-flex min-h-[44px] md:min-h-0 md:h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-[13.5px] no-underline hover:no-underline btn-mainline-primary"
+              className="hidden sm:inline-flex min-h-[40px] md:min-h-0 md:h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] no-underline hover:no-underline btn-mainline-primary"
             >
               <span>
                 {user?.role === 'citizen'

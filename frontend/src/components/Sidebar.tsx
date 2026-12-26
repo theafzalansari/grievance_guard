@@ -15,8 +15,22 @@ import {
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
+import type { TranslationKey } from '../i18n/translations'
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM, type NavItem } from '../routes/navigation'
 import { BrandLogo } from './BrandLogo'
+
+const OFFICER_NAV_KEY_BY_PATH: Record<string, TranslationKey> = {
+  '/app/overview': 'sidebar.overview',
+  '/app/grievances': 'sidebar.grievances',
+  '/app/intake': 'sidebar.citizenIntake',
+  '/app/departments': 'sidebar.departments',
+  '/app/clusters': 'sidebar.incidentClusters',
+  '/app/sla': 'sidebar.slaMonitoring',
+  '/app/ai-operations': 'sidebar.aiOperations',
+  '/app/audit-logs': 'sidebar.auditLogs',
+  '/app/gis': 'gis.navLabel',
+  '/app/settings': 'sidebar.settings',
+}
 
 const ADMIN_ACCOUNTS_ITEM: NavItem = {
   path: '/app/admin/users',
@@ -215,11 +229,19 @@ export function Sidebar({
                 marginBottom: 'var(--space-xxs)',
               }}
             >
-              Operations
+              {t('sidebar.operations')}
             </p>
           )}
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {(auth?.user?.role === 'admin' ? adminNavItems : PRIMARY_NAV_ITEMS).map((item) => (
+            {(auth?.user?.role === 'admin'
+              ? adminNavItems
+              : PRIMARY_NAV_ITEMS.map((item) => ({
+                  ...item,
+                  label: OFFICER_NAV_KEY_BY_PATH[item.path]
+                    ? t(OFFICER_NAV_KEY_BY_PATH[item.path])
+                    : item.label,
+                }))
+            ).map((item) => (
               <li key={item.path}>
                 <SidebarLink
                   item={item}
@@ -238,7 +260,7 @@ export function Sidebar({
         >
           {(auth?.user === undefined || auth?.user === null || auth.user.role === 'admin') && (
             <SidebarLink
-              item={SETTINGS_NAV_ITEM}
+              item={{ ...SETTINGS_NAV_ITEM, label: t('sidebar.settings') }}
               collapsed={isCompact}
               onNavigate={onCloseMobile}
             />
@@ -272,13 +294,17 @@ export function Sidebar({
                   className="type-body-sm m-0 truncate"
                   style={{ color: 'var(--color-ink)', fontWeight: 600 }}
                 >
-                  {auth?.user ? auth.user.full_name : 'Officer Workspace'}
+                  {auth?.user ? auth.user.full_name : t('sidebar.roleOfficer')}
                 </p>
                 <p
                   className="type-body-xs m-0 truncate"
                   style={{ color: 'var(--color-muted)' }}
                 >
-                  {auth?.user ? auth.user.role : 'Role-based access active'}
+                  {auth?.user
+                    ? auth.user.role === 'admin'
+                      ? t('sidebar.roleAdmin')
+                      : t('sidebar.roleOfficer')
+                    : t('sidebar.roleOfficer')}
                 </p>
               </div>
             )}
@@ -297,7 +323,7 @@ export function Sidebar({
               }}
             >
               <LogOut size={13} strokeWidth={1.75} aria-hidden="true" />
-              Sign Out
+              {t('nav.signOut')}
             </button>
           )}
         </div>

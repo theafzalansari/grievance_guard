@@ -274,6 +274,27 @@
   padding-inline: clamp(16px, 3vw, 40px);
 }
 
+@keyframes ggFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gg-animate-enter {
+  animation: ggFadeUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gg-animate-enter {
+    animation: none;
+  }
+}
+
 .landing-dashed-h {
   height: 1px;
   width: 100%;

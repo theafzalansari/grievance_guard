@@ -525,6 +525,12 @@ export const EN_TRANSLATIONS = {
   'deptPortal.newlyAssigned': 'Newly Assigned',
   'deptPortal.pendingInProgress': 'Pending / In Progress',
   'deptPortal.resolved': 'Resolved',
+  'sidebar.operations': 'Operations',
+  'overview.slaAlertsTitle': 'SLA Alerts & Escalations',
+  'overview.slaAlertsSubtitle': 'Active SLA breaches and at-risk deadlines',
+  'overview.noSlaAlerts': 'No active SLA alerts',
+  'overview.viewSlaMonitoring': 'Open SLA Monitoring',
+  'overview.quickActions': 'Operational Shortcuts',
 
   // Landing Page - Mainline Redesign (additive keys)
   'landing.ml.navHowItWorks': 'How It Works',
@@ -1144,6 +1150,12 @@ const HI_TRANSLATIONS: Record<TranslationKey, string> = {
   'deptPortal.newlyAssigned': 'नई सौंपी गई',
   'deptPortal.pendingInProgress': 'लंबित / प्रगति पर',
   'deptPortal.resolved': 'समाधान हो गया',
+  'sidebar.operations': 'संचालन',
+  'overview.slaAlertsTitle': 'SLA अलर्ट और एस्केलेशन',
+  'overview.slaAlertsSubtitle': 'सक्रिय SLA उल्लंघन और जोखिम वाली समय-सीमाएं',
+  'overview.noSlaAlerts': 'कोई सक्रिय SLA अलर्ट नहीं',
+  'overview.viewSlaMonitoring': 'SLA निगरानी खोलें',
+  'overview.quickActions': 'त्वरित कार्य',
 
   // Landing Page - Mainline Redesign (additive keys)
   'landing.ml.navHowItWorks': 'यह कैसे काम करता है',
@@ -1763,6 +1775,12 @@ const MR_TRANSLATIONS: Record<TranslationKey, string> = {
   'deptPortal.newlyAssigned': 'नवीन नेमलेल्या',
   'deptPortal.pendingInProgress': 'प्रलंबित / प्रगतीपथावर',
   'deptPortal.resolved': 'निराकरण झाले',
+  'sidebar.operations': 'कार्यप्रणाली',
+  'overview.slaAlertsTitle': 'SLA सूचना आणि वाढवलेली प्रकरणे',
+  'overview.slaAlertsSubtitle': 'सक्रिय SLA उल्लंघन आणि धोक्यातील मुदती',
+  'overview.noSlaAlerts': 'सक्रिय SLA सूचना नाहीत',
+  'overview.viewSlaMonitoring': 'SLA निरीक्षण उघडा',
+  'overview.quickActions': 'त्वरित कृती',
 
   // Landing Page - Mainline Redesign (additive keys)
   'landing.ml.navHowItWorks': 'कार्यपद्धती',

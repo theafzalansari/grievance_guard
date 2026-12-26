@@ -103,7 +103,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
             }}
           >
             <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
-            Sign Out
+            {t('nav.signOut')}
           </button>
         </div>
       </aside>
@@ -215,21 +215,6 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
               <LanguageSwitcher />
               <ThemeToggle />
               <NotificationBell />
-              <Link
-                to="/"
-                className="type-body-xs px-3.5 py-1.5 rounded-lg no-underline hover:no-underline hover:bg-[var(--color-surface)]"
-                style={{
-                  minHeight: '36px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  backgroundColor: 'var(--color-canvas)',
-                  border: '1px solid var(--color-hairline)',
-                  color: 'var(--color-body)',
-                  fontWeight: 500,
-                }}
-              >
-                {t('nav.publicSite')}
-              </Link>
             </div>
           </div>
         </header>

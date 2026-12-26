@@ -1,81 +1,47 @@
 import {
-  Activity,
   AlertCircle,
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Clock,
   Database,
   FileText,
   Inbox,
-  Layers,
+  MapPin,
   MessageSquarePlus,
   RefreshCw,
   Settings,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, KpiCard, NumberTicker, PriorityBadge } from '../components'
 import { useLanguage } from '../contexts/LanguageContext'
-import { PROJECT_ROADMAP } from '../data/roadmap'
 import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
-import { fetchAuditLogs, type AuditEvent } from '../services/auditService'
-
-const ACTIVITY_META: Record<string, { label: string; kind: 'submission' | 'ai' | 'sla' | 'cluster' | 'default' }> = {
-  GRIEVANCE_SUBMITTED: { label: 'New citizen grievance submitted', kind: 'submission' },
-  GRIEVANCE_UPDATED: { label: 'Grievance details updated', kind: 'submission' },
-  GRIEVANCE_STATUS_CHANGED: { label: 'Officer updated grievance status', kind: 'submission' },
-  AI_INTAKE_ANALYZED: { label: 'AI intake analysis completed', kind: 'ai' },
-  POLICY_EVALUATED: { label: 'Deterministic policy rules evaluated', kind: 'ai' },
-  SLA_ESCALATION_TRIGGERED: { label: 'SLA escalation threshold triggered', kind: 'sla' },
-  CLUSTER_CREATED: { label: 'New incident cluster detected', kind: 'cluster' },
-  CLUSTER_UPDATED: { label: 'Incident cluster status updated', kind: 'cluster' },
-  CLUSTER_GRIEVANCE_ADDED: { label: 'Grievance linked to incident cluster', kind: 'cluster' },
-}
-
-function getActivityMeta(eventType: string) {
-  return (
-    ACTIVITY_META[eventType] ?? {
-      label: eventType.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()),
-      kind: 'default' as const,
-    }
-  )
-}
-
-function ActivityIcon({ kind }: { kind: 'submission' | 'ai' | 'sla' | 'cluster' | 'default' }) {
-  const style = { color: 'var(--color-primary)', flexShrink: 0 } as const
-  if (kind === 'ai') return <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
-  if (kind === 'sla') return <AlertTriangle size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
-  if (kind === 'cluster') return <Layers size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
-  if (kind === 'submission') return <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
-  return <Activity size={15} strokeWidth={1.75} aria-hidden="true" style={style} />
-}
+import { fetchSlaAlerts, type SlaAlertItem } from '../services/slaService'
 
 export function HomePage() {
   const navigate = useNavigate()
   const { t } = useLanguage()
   const systemStatus = useSystemStatus()
   const summary = useDashboardSummary()
-  const [recentEvents, setRecentEvents] = useState<AuditEvent[]>([])
-  const [activityLoading, setActivityLoading] = useState(true)
-  const [activityError, setActivityError] = useState<string | null>(null)
+  const [slaAlerts, setSlaAlerts] = useState<SlaAlertItem[]>([])
+  const [alertsLoading, setAlertsLoading] = useState(true)
+  const [alertsError, setAlertsError] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchAuditLogs({ page: 1, page_size: 4 }, controller.signal)
+    fetchSlaAlerts(1, 5, controller.signal)
       .then((res) => {
-        setRecentEvents(res.items)
-        setActivityError(null)
+        setSlaAlerts(res.items)
+        setAlertsError(null)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
-        setRecentEvents([])
-        setActivityError(err instanceof Error ? err.message : 'Unable to load recent activity')
+        setSlaAlerts([])
+        setAlertsError(err instanceof Error ? err.message : 'Unable to load SLA alerts')
       })
       .finally(() => {
-        if (!controller.signal.aborted) setActivityLoading(false)
+        if (!controller.signal.aborted) setAlertsLoading(false)
       })
     return () => controller.abort()
   }, [])
@@ -83,14 +49,14 @@ export function HomePage() {
   const handleRefreshAll = () => {
     systemStatus.refresh()
     summary.refresh()
-    setActivityLoading(true)
-    setActivityError(null)
-    fetchAuditLogs({ page: 1, page_size: 4 })
-      .then((res) => setRecentEvents(res.items))
+    setAlertsLoading(true)
+    setAlertsError(null)
+    fetchSlaAlerts(1, 5)
+      .then((res) => setSlaAlerts(res.items))
       .catch((err: unknown) =>
-        setActivityError(err instanceof Error ? err.message : 'Unable to load recent activity'),
+        setAlertsError(err instanceof Error ? err.message : 'Unable to load SLA alerts'),
       )
-      .finally(() => setActivityLoading(false))
+      .finally(() => setAlertsLoading(false))
   }
 
   const connectionLabel =
@@ -392,17 +358,17 @@ export function HomePage() {
         </section>
 
         <section
-          aria-labelledby="activity-heading"
+          aria-labelledby="sla-alerts-heading"
           className="xl:col-span-4 flex flex-col gap-6"
         >
           <Card surface="canvas">
             <div className="flex items-center justify-between mb-2">
-              <h2 id="activity-heading" className="type-heading-sm">
-                Operational Activity
+              <h2 id="sla-alerts-heading" className="type-heading-sm">
+                {t('overview.slaAlertsTitle')}
               </h2>
               <button
                 type="button"
-                onClick={() => navigate('/app/audit-logs')}
+                onClick={() => navigate('/app/sla')}
                 className="type-body-xs cursor-pointer"
                 style={{
                   backgroundColor: 'transparent',
@@ -411,18 +377,19 @@ export function HomePage() {
                   fontWeight: 600,
                 }}
               >
-                View All
+                {t('overview.viewSlaMonitoring')}
               </button>
             </div>
             <p className="type-body-xs m-0 mb-4" style={{ color: 'var(--color-muted)' }}>
-              Recent audit-trail events
+              {t('overview.slaAlertsSubtitle')}
             </p>
 
-            {activityLoading ? (
-              <p className="type-body-xs m-0 py-4" style={{ color: 'var(--color-muted)' }}>
-                Loading operational activity…
-              </p>
-            ) : activityError ? (
+            {alertsLoading ? (
+              <div className="flex flex-col gap-2 py-2">
+                <div className="h-10 w-full animate-pulse rounded bg-[var(--color-surface)]" />
+                <div className="h-10 w-full animate-pulse rounded bg-[var(--color-surface)]" />
+              </div>
+            ) : alertsError ? (
               <div
                 className="py-4 px-4"
                 style={{
@@ -431,13 +398,10 @@ export function HomePage() {
                 }}
               >
                 <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                  Unable to load activity
-                </p>
-                <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                  {activityError}
+                  {alertsError}
                 </p>
               </div>
-            ) : recentEvents.length === 0 ? (
+            ) : slaAlerts.length === 0 ? (
               <div
                 className="py-6 text-center"
                 style={{
@@ -447,100 +411,57 @@ export function HomePage() {
                 }}
               >
                 <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                  No activity events yet
-                </p>
-                <p className="type-body-xs m-0 mt-1.5" style={{ color: 'var(--color-muted)' }}>
-                  Submissions, policy checks, SLA escalations, and clustering actions appear here.
+                  {t('overview.noSlaAlerts')}
                 </p>
               </div>
             ) : (
               <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-                {recentEvents.map((ev) => {
-                  const meta = getActivityMeta(ev.event_type)
-                  return (
-                    <li key={ev.event_id}>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/app/audit-logs?event_id=${encodeURIComponent(ev.event_id)}`)}
-                        className="w-full text-left flex items-start gap-2.5 p-2.5 cursor-pointer transition-colors"
-                        style={{
-                          backgroundColor: 'var(--color-surface)',
-                          border: '1px solid var(--color-hairline)',
-                          borderRadius: 'var(--radius-xs)',
-                        }}
-                      >
-                        <span className="mt-0.5">
-                          <ActivityIcon kind={meta.kind} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center justify-between gap-2">
-                            <span className="type-body-xs truncate" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                              {meta.label}
-                            </span>
-                            <span className="type-body-xs shrink-0" style={{ color: 'var(--color-faint)' }}>
-                              {new Date(ev.timestamp).toLocaleTimeString()}
-                            </span>
-                          </span>
-                          <span className="block type-body-xs mt-0.5 truncate" style={{ color: 'var(--color-muted)' }}>
-                            {ev.entity_type} · {ev.entity_id} · {ev.actor_type}
+                {slaAlerts.map((al) => (
+                  <li key={al.alert_id}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/app/grievances?grievance_id=${encodeURIComponent(al.grievance_id)}`)}
+                      className="w-full text-left flex items-start gap-2.5 p-2.5 cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: 'var(--color-surface)',
+                        border: '1px solid var(--color-hairline)',
+                        borderRadius: 'var(--radius-xs)',
+                      }}
+                    >
+                      <Clock size={15} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0" style={{ color: 'var(--color-primary)' }} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="type-body-xs truncate" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {al.grievance_id} · {al.risk_classification}
                           </span>
                         </span>
-                      </button>
-                    </li>
-                  )
-                })}
+                        <span className="block type-body-xs mt-0.5 truncate" style={{ color: 'var(--color-muted)' }}>
+                          {al.explanation}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
               </ul>
             )}
           </Card>
 
           <Card>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="type-heading-sm">Platform Milestones</h2>
-              <span
-                className="type-body-xs px-2.5 py-0.5"
-                style={{
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor: 'var(--color-canvas)',
-                  border: '1px solid var(--color-hairline)',
-                  color: 'var(--color-primary)',
-                  fontWeight: 600,
-                }}
-              >
-                {PROJECT_ROADMAP.filter((p) => p.status === 'COMPLETED').length}/{PROJECT_ROADMAP.length} Complete
-              </span>
+            <h2 className="type-heading-sm mb-3">{t('overview.quickActions')}</h2>
+            <div className="flex flex-col gap-2.5">
+              <Button variant="secondary" onClick={() => navigate('/app/grievances')}>
+                <FileText size={15} aria-hidden="true" />
+                {t('sidebar.grievances')}
+              </Button>
+              <Button variant="secondary" onClick={() => navigate('/app/sla')}>
+                <Clock size={15} aria-hidden="true" />
+                {t('sidebar.slaMonitoring')}
+              </Button>
+              <Button variant="secondary" onClick={() => navigate('/app/gis')}>
+                <MapPin size={15} aria-hidden="true" />
+                {t('gis.navLabel')}
+              </Button>
             </div>
-            <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
-              {PROJECT_ROADMAP.map((phase) => (
-                <li
-                  key={phase.phase}
-                  className="flex items-start gap-2.5 pb-2.5"
-                  style={{ borderBottom: '1px solid var(--color-hairline)' }}
-                >
-                  <CheckCircle2
-                    size={15}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                    className="mt-0.5 shrink-0"
-                    style={{
-                      color:
-                        phase.status === 'COMPLETED'
-                          ? 'var(--color-primary)'
-                          : 'var(--color-muted)',
-                    }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                        Phase {phase.phase}: {phase.title}
-                      </span>
-                    </div>
-                    <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
-                      {phase.description}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
           </Card>
         </section>
       </div>
