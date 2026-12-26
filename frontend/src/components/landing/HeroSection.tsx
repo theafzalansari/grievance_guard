@@ -17,6 +17,7 @@ import { HeroShowcaseCarousel } from './HeroShowcaseCarousel'
 import { TypewriterHeadline } from './TypewriterHeadline'
 
 const CivicNetworkCanvas = lazy(() => import('./CivicNetworkCanvas'))
+const ShieldLogo3D = lazy(() => import('./ShieldLogo3D'))
 
 const TRUST_HIGHLIGHTS = [
   {
@@ -78,8 +79,19 @@ export function HeroSection() {
       </Suspense>
 
       <div className="landing-container relative z-10">
-        {/* Centered DESIGN.md Dramatic Hero Composition */}
-        <div className="mx-auto max-w-[980px] text-center flex flex-col items-center">
+        {/* Centered DESIGN.md First-Screen Hero Composition with Big Centered 3D Shield Backdrop */}
+        <div className="relative mx-auto max-w-[980px] min-h-[70svh] text-center flex flex-col items-center justify-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center overflow-visible"
+          >
+            <div className="h-[360px] w-[360px] sm:h-[480px] sm:w-[480px] lg:h-[580px] lg:w-[580px] opacity-45">
+              <Suspense fallback={null}>
+                <ShieldLogo3D />
+              </Suspense>
+            </div>
+          </div>
+
           <div
             className="gg-hero-stagger inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-[12px] font-medium mb-6"
             style={{

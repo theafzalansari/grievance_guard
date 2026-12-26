@@ -651,6 +651,13 @@ export const EN_TRANSLATIONS = {
   'landing.ml.footerRegisterLink': 'Citizen Registration',
   'landing.ml.footerSignInLink': 'Sign In / Portals',
   'landing.ml.footerNote': 'Accessible civic interface · Marathi, Hindi & English supported',
+  'shield.stage.hero': 'Civic Shield',
+  'shield.stage.fairRedress': 'Fair Redress',
+  'shield.stage.pipeline': '5-Stage Ledger',
+  'shield.stage.voice': 'Voice Companion',
+  'shield.stage.sensitive': 'Human Review Lock',
+  'shield.stage.resolution': 'Confirm or Dispute',
+  'shield.stage.footer': 'Verified Seal',
 } as const
 
 const HI_TRANSLATIONS: Record<TranslationKey, string> = {
@@ -1293,6 +1300,13 @@ const HI_TRANSLATIONS: Record<TranslationKey, string> = {
   'landing.ml.footerRegisterLink': 'नागरिक पंजीकरण',
   'landing.ml.footerSignInLink': 'साइन इन / पोर्टल',
   'landing.ml.footerNote': 'सरल, सुलभ नागरिक इंटरफ़ेस · मराठी, हिंदी और अंग्रेज़ी समर्थित',
+  'shield.stage.hero': 'नागरिक सुरक्षा',
+  'shield.stage.fairRedress': 'निष्पक्ष निवारण',
+  'shield.stage.pipeline': '5-चरणीय प्रक्रिया',
+  'shield.stage.voice': 'वॉइस कंपैनियन',
+  'shield.stage.sensitive': 'मानव समीक्षा लॉक',
+  'shield.stage.resolution': 'पुष्टि या विवाद',
+  'shield.stage.footer': 'सत्यापित मुहर',
 }
 
 const MR_TRANSLATIONS: Record<TranslationKey, string> = {
@@ -1935,6 +1949,13 @@ const MR_TRANSLATIONS: Record<TranslationKey, string> = {
   'landing.ml.footerRegisterLink': 'नागरिक नोंदणी',
   'landing.ml.footerSignInLink': 'साइन इन / पोर्टल',
   'landing.ml.footerNote': 'सोपा, सुलभ नागरी इंटरफेस · मराठी, हिंदी आणि इंग्रजी समर्थित',
+  'shield.stage.hero': 'नागरी कवच',
+  'shield.stage.fairRedress': 'न्याय्य निवारण',
+  'shield.stage.pipeline': '5-टप्प्यांची प्रक्रिया',
+  'shield.stage.voice': 'व्हॉइस कंपॅनियन',
+  'shield.stage.sensitive': 'मानवी पडताळणी लॉक',
+  'shield.stage.resolution': 'पुष्टी किंवा आक्षेप',
+  'shield.stage.footer': 'सत्यापित शिक्का',
 }
 
 export const TRANSLATIONS: Record<UiLanguage, Record<TranslationKey, string>> = {

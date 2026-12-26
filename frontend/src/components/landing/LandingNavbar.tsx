@@ -146,7 +146,7 @@ export function LandingNavbar() {
           {/* Right: Language Switcher + CTAs (No Public Theme Toggle) */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden sm:flex items-center gap-1.5">
-              <LanguageSwitcher />
+              <LanguageSwitcher surface={surfaceMode} />
             </div>
 
             {dashboardPath ? (
@@ -245,7 +245,7 @@ export function LandingNavbar() {
               >
                 {t('landing.ml.navLangHint')}
               </span>
-              <LanguageSwitcher />
+              <LanguageSwitcher surface={surfaceMode} />
             </div>
 
             {NAV_LINKS.map((link) => (

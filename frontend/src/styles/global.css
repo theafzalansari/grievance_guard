@@ -517,4 +517,79 @@ pre {
   .gg-faq-fab {
     animation: none;
   }
+  .gg-shield-float,
+  .gg-shield-ring-slow,
+  .gg-shield-ring-fast,
+  .gg-shield-wave,
+  .gg-shield-pulse-stamp {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+ * Shield Story Companion — Layered CSS 3D Transforms (transform + opacity only)
+ * ========================================================================== */
+@keyframes ggShieldFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes ggShieldSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ggShieldWave {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes ggShieldStamp {
+  0% {
+    transform: scale(0.92);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.gg-shield-float {
+  animation: ggShieldFloat 4.2s ease-in-out infinite;
+}
+
+.gg-shield-ring-slow {
+  animation: ggShieldSpin 18s linear infinite;
+}
+
+.gg-shield-ring-fast {
+  animation: ggShieldSpin 7s linear infinite;
+}
+
+.gg-shield-wave {
+  animation: ggShieldWave 2.2s ease-out infinite;
+}
+
+.gg-shield-pulse-stamp {
+  animation: ggShieldStamp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.gg-shield-paused * {
+  animation-play-state: paused !important;
 }

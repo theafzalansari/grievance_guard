@@ -6,9 +6,10 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { HomepageFaqAssistant } from '../components/landing/HomepageFaqAssistant'
 import { LandingFooter } from '../components/landing/LandingFooter'
 import { LandingNavbar } from '../components/landing/LandingNavbar'
-import { PinnedPourGlassSection } from '../components/landing/PinnedPourGlassSection'
+import { CivicComparisonShowcase } from '../components/landing/CivicComparisonShowcase'
 import { ScrollProgressBar } from '../components/landing/ScrollProgressBar'
 import { SectionTransitionDivider } from '../components/landing/SectionTransitionDivider'
+import ShieldLogo3D from '../components/landing/ShieldLogo3D'
 import { TypewriterHeadline } from '../components/landing/TypewriterHeadline'
 import { AuthProvider } from '../contexts/AuthContext'
 import { LanguageProvider } from '../contexts/LanguageContext'
@@ -141,16 +142,22 @@ describe('Homepage Overhaul: Adaptive Navbar, Scroll Progress, Circular FAQ, Div
     expect(wordmark.textContent).toContain('GRIEVANCEGUARD')
   })
 
-  it('renders PinnedPourGlassSection and omits AI Operations from PRIMARY_NAV_ITEMS', () => {
+  it('renders CivicComparisonShowcase and omits AI Operations from PRIMARY_NAV_ITEMS', () => {
     expect(PRIMARY_NAV_ITEMS.some((item) => item.path === '/app/ai-operations')).toBe(false)
     render(
       <MemoryRouter>
         <LanguageProvider>
-          <PinnedPourGlassSection />
+          <CivicComparisonShowcase />
         </LanguageProvider>
       </MemoryRouter>,
     )
-    expect(screen.getByTestId('pinned-pour-glass-section')).toBeTruthy()
-    expect(screen.getByTestId('pour-glass-pct')).toBeTruthy()
+    expect(screen.getByTestId('civic-comparison-showcase')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Policy & Routing' }))
+    expect(screen.getByText('Deterministic Policy + 800-Case RAG')).toBeTruthy()
+  })
+
+  it('renders ShieldLogo3D with graceful WebGL fallback', () => {
+    render(<ShieldLogo3D />)
+    expect(screen.getByTestId('hero-3d-logo')).toBeTruthy()
   })
 })

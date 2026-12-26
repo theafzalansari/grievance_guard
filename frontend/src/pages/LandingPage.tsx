@@ -12,7 +12,7 @@ import {
   LandingNavbar,
   RoutingFlowSection,
 } from '../components/landing'
-import { PinnedPourGlassSection } from '../components/landing/PinnedPourGlassSection'
+import { CivicComparisonShowcase } from '../components/landing/CivicComparisonShowcase'
 import { ScrollProgressBar } from '../components/landing/ScrollProgressBar'
 import { SectionTransitionDivider } from '../components/landing/SectionTransitionDivider'
 
@@ -111,20 +111,22 @@ export function LandingPage() {
 
         <SectionTransitionDivider from="light" to="dark" variant="steps" accent="orange" />
 
-        {/* 5. Pinned ScrollTrigger Pour-Glass Accountability Section */}
+        {/* 5. Vision-by-Dandy-Inspired Interactive Glassmorphism Comparison */}
         <div data-surface="dark">
-          <PinnedPourGlassSection />
+          <CivicComparisonShowcase />
         </div>
 
-        <SectionTransitionDivider from="dark" to="dark" variant="notch" accent="green" />
+        <SectionTransitionDivider from="dark" to="light" variant="notch" accent="green" />
 
-        {/* 6. Dark: Public FAQ & Accountability */}
-        <div data-surface="dark" className="gg-scroll-reveal">
+        {/* 6. Light: Public FAQ & Accountability */}
+        <div data-surface="light" className="gg-scroll-reveal">
           <FaqSection />
         </div>
       </main>
 
-      {/* 6. Dark Forest Footer with Oversized GRIEVANCEGUARD Wordmark */}
+      <SectionTransitionDivider from="light" to="dark" variant="steps" accent="orange" />
+
+      {/* 7. Dark Forest Footer with Oversized GRIEVANCEGUARD Wordmark */}
       <div data-surface="dark">
         <LandingFooter />
       </div>

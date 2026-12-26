@@ -185,7 +185,7 @@ export function ThemedSelect({
         onClick={() => open ? setOpen(false) : openMenu()}
         onKeyDown={handleKeyDown}
         className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-[#e6e0d4] bg-white px-3 py-2 text-left text-sm text-[#09090b] outline-none transition-colors focus-visible:border-[#d9c39b] focus-visible:ring-2 focus-visible:ring-[#d9c39b] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#262626] dark:bg-[#141414] dark:text-[#fafafa] ${className}`}
-        style={{ minHeight: style?.minHeight }}
+        style={style}
       >
         <span className="min-w-0 truncate">{selectedOption?.label ?? currentValue}</span>
         <ChevronDown
