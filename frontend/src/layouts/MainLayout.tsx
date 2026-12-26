@@ -27,13 +27,15 @@ export function MainLayout({ children }: MainLayoutProps) {
         <DashboardHeader onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
         <main
-          className="flex-1"
+          className="flex-1 min-w-0"
           style={{
             paddingTop: 'var(--space-xxl)',
             paddingBottom: 'var(--space-band)',
           }}
         >
-          <Container>{children}</Container>
+          <Container>
+            <div className="gg-animate-enter min-w-0">{children}</div>
+          </Container>
         </main>
 
         <Footer variant="compact" />

@@ -2,7 +2,7 @@ import { ThemedSelect } from '../components/ThemedSelect'
 import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Modal, PriorityBadge } from '../components'
+import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../components'
 import { AIImageDetectionCard } from '../components/AIImageDetectionCard'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
 import { PhotoUploadInput } from '../components/PhotoUploadInput'
@@ -370,10 +370,10 @@ export function GrievancesPage() {
 
         {/* Loading State */}
         {grievances.state === 'loading' && (
-          <div className="px-6 py-12 text-center">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              Loading grievances from FastAPI…
-            </p>
+          <div className="px-6 py-8 flex flex-col gap-3" aria-label="Loading grievances">
+            {[0, 1, 2, 3].map((row) => (
+              <div key={row} className="h-10 w-full animate-pulse rounded bg-[var(--color-surface)]" />
+            ))}
           </div>
         )}
 
@@ -432,8 +432,8 @@ export function GrievancesPage() {
         {/* Data Table */}
         {grievances.state === 'ready' && grievances.data.items.length > 0 && (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full min-w-[920px] border-collapse text-left">
                 <thead>
                   <tr
                     style={{
@@ -441,133 +441,177 @@ export function GrievancesPage() {
                       borderBottom: '1px solid var(--color-hairline)',
                     }}
                   >
-                    <th className="type-body-xs px-6 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    <th className="type-body-xs px-5 py-3 w-[150px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Grievance ID
                     </th>
-                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    <th className="type-body-xs px-4 py-3 min-w-[220px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Title & Location
                     </th>
-                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    <th className="type-body-xs px-4 py-3 hidden md:table-cell w-[150px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Category
                     </th>
-                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    <th className="type-body-xs px-4 py-3 hidden lg:table-cell w-[160px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Department
                     </th>
-                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    <th className="type-body-xs px-4 py-3 w-[100px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Priority
                     </th>
-                    <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+                    <th className="type-body-xs px-4 py-3 w-[170px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                       Status
                     </th>
-                    <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Details
+                    <th
+                      className="type-body-xs px-5 py-3 text-right sticky right-0 z-10 w-[100px]"
+                      style={{
+                        color: 'var(--color-muted)',
+                        fontWeight: 600,
+                        backgroundColor: 'var(--color-surface)',
+                      }}
+                    >
+                      Action
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {grievances.data.items.map((item) => (
-                    <tr
-                      key={item.grievance_id}
-                      style={{ borderBottom: '1px solid var(--color-hairline)' }}
-                    >
-                      <td className="px-6 py-4 align-top whitespace-nowrap">
-                        <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                          {item.grievance_id}
-                        </p>
-                        <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
-                          {item.language}
-                        </p>
-                      </td>
-                      <td className="px-4 py-4 align-top" style={{ minWidth: '240px' }}>
-                        <p className="type-body-sm m-0" style={{ color: 'var(--color-body)', fontWeight: 500 }}>
-                          {item.title}
-                        </p>
-                        <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
-                          {item.location.village_or_city}, {item.location.taluka}, {item.location.district}
-                        </p>
-                      </td>
-                      <td className="px-4 py-4 align-top whitespace-nowrap">
-                        <span className="type-body-sm" style={{ color: 'var(--color-body)' }}>
-                          {item.category}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 align-top whitespace-nowrap">
-                        <span className="type-body-sm" style={{ color: 'var(--color-muted)' }}>
-                          {item.assigned_department || 'Unassigned'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 align-top whitespace-nowrap">
-                        <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
-                      </td>
-                      <td className="px-4 py-4 align-top whitespace-nowrap">
-                        <span
-                          className="inline-block type-body-xs px-2.5 py-1"
-                          style={{
-                            borderRadius: 'var(--radius-full)',
-                            backgroundColor: 'var(--color-surface)',
-                            border: '1px solid var(--color-hairline)',
-                            color: 'var(--color-ink)',
-                            fontWeight: 600,
-                          }}
+                  {grievances.data.items.map((item) => {
+                    const locationLabel = [
+                      item.location.village_or_city,
+                      item.location.taluka,
+                      item.location.district,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
+                    return (
+                      <tr
+                        key={item.grievance_id}
+                        className="transition-colors hover:bg-[var(--color-surface-soft)]"
+                        style={{ borderBottom: '1px solid var(--color-hairline)' }}
+                      >
+                        <td className="px-5 py-3.5 align-middle whitespace-nowrap">
+                          <p className="type-body-sm m-0 font-mono" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                            {item.grievance_id}
+                          </p>
+                          <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
+                            {item.language}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 align-middle max-w-[260px]">
+                          <p
+                            className="type-body-sm m-0 truncate"
+                            style={{ color: 'var(--color-ink)', fontWeight: 500 }}
+                            title={item.title}
+                          >
+                            {item.title}
+                          </p>
+                          <p
+                            className="type-body-xs m-0 mt-0.5 truncate"
+                            style={{ color: 'var(--color-muted)' }}
+                            title={locationLabel}
+                          >
+                            {locationLabel || '—'}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 align-middle hidden md:table-cell max-w-[160px]">
+                          <span className="block type-body-sm truncate" style={{ color: 'var(--color-body)' }} title={item.category}>
+                            {item.category}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 align-middle hidden lg:table-cell max-w-[170px]">
+                          <span
+                            className="block type-body-sm truncate"
+                            style={{ color: 'var(--color-muted)' }}
+                            title={item.assigned_department || 'Unassigned'}
+                          >
+                            {item.assigned_department || 'Unassigned'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                          <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
+                        </td>
+                        <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                          <StatusBadge status={item.status} />
+                        </td>
+                        <td
+                          className="px-5 py-3.5 align-middle text-right whitespace-nowrap sticky right-0"
+                          style={{ backgroundColor: 'var(--color-canvas)' }}
                         >
-                          {item.status.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 align-top text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleViewDetail(item.grievance_id)}
-                          aria-label={`Inspect ${item.grievance_id}`}
-                          className="inline-flex items-center gap-1 type-body-xs px-3 py-1.5 cursor-pointer"
-                          style={{
-                            borderRadius: 'var(--radius-full)',
-                            backgroundColor: 'var(--color-surface)',
-                            border: '1px solid var(--color-hairline)',
-                            color: 'var(--color-primary)',
-                            fontWeight: 600,
-                          }}
-                        >
-                          <Eye size={13} strokeWidth={1.75} aria-hidden="true" />
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          <button
+                            type="button"
+                            onClick={() => handleViewDetail(item.grievance_id)}
+                            aria-label={`Inspect ${item.grievance_id}`}
+                            className="inline-flex items-center gap-1 type-body-xs px-3 py-1.5 cursor-pointer transition-colors hover:bg-[var(--color-surface)]"
+                            style={{
+                              borderRadius: 'var(--radius-full)',
+                              backgroundColor: 'var(--color-surface)',
+                              border: '1px solid var(--color-hairline)',
+                              color: 'var(--color-ink)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <Eye size={13} strokeWidth={1.75} aria-hidden="true" />
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
 
             {/* Pagination Footer */}
-            {grievances.data.total_pages > 1 && (
+            {(grievances.data.total_pages > 1 || grievances.data.total > 0) && (
               <div
-                className="flex items-center justify-between px-6 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
                 style={{ backgroundColor: 'var(--color-surface)' }}
               >
-                <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                  Page {grievances.data.page} of {grievances.data.total_pages}
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    disabled={grievances.data.page <= 1}
-                    onClick={() =>
-                      grievances.updateFilters({ page: grievances.data.page - 1 })
-                    }
-                  >
-                    <ChevronLeft size={15} strokeWidth={1.75} aria-hidden="true" />
-                    Previous
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    disabled={grievances.data.page >= grievances.data.total_pages}
-                    onClick={() =>
-                      grievances.updateFilters({ page: grievances.data.page + 1 })
-                    }
-                  >
-                    Next
-                    <ChevronRight size={15} strokeWidth={1.75} aria-hidden="true" />
-                  </Button>
+                <div className="flex items-center gap-3">
+                  <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                    Page {grievances.data.page} of {Math.max(1, grievances.data.total_pages)} ({grievances.data.total} total)
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                    <span>Rows:</span>
+                    <select
+                      aria-label="Rows per page"
+                      value={grievances.filters.page_size ?? 15}
+                      onChange={(e) => grievances.updateFilters({ page_size: Number(e.target.value), page: 1 })}
+                      className="px-2 py-1 rounded border type-body-xs"
+                      style={{
+                        borderColor: 'var(--color-hairline)',
+                        backgroundColor: 'var(--color-canvas)',
+                        color: 'var(--color-ink)',
+                      }}
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </label>
                 </div>
+                {grievances.data.total_pages > 1 && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      disabled={grievances.data.page <= 1}
+                      onClick={() =>
+                        grievances.updateFilters({ page: grievances.data.page - 1 })
+                      }
+                    >
+                      <ChevronLeft size={15} strokeWidth={1.75} aria-hidden="true" />
+                      Previous
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={grievances.data.page >= grievances.data.total_pages}
+                      onClick={() =>
+                        grievances.updateFilters({ page: grievances.data.page + 1 })
+                      }
+                    >
+                      Next
+                      <ChevronRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </>

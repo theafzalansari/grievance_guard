@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard, NumberTicker, PriorityBadge } from '../components'
+import { Button, Card, KpiCard, NumberTicker, PriorityBadge, StatusBadge } from '../components'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useDashboardSummary } from '../hooks/useDashboardSummary'
 import { useSystemStatus } from '../hooks/useSystemStatus'
@@ -335,18 +335,7 @@ export function HomePage() {
                           <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
                         </td>
                         <td className="px-6 py-4 align-top text-right whitespace-nowrap">
-                          <span
-                            className="inline-block type-body-xs px-2.5 py-1"
-                            style={{
-                              borderRadius: 'var(--radius-full)',
-                              backgroundColor: 'var(--color-surface)',
-                              border: '1px solid var(--color-hairline)',
-                              color: 'var(--color-ink)',
-                              fontWeight: 600,
-                            }}
-                          >
-                            {item.status.replace('_', ' ')}
-                          </span>
+                          <StatusBadge status={item.status} />
                         </td>
                       </tr>
                     ))}

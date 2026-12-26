@@ -8,7 +8,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, KpiCard, NumberTicker, PriorityBadge } from '../components'
+import { Button, Card, KpiCard, NumberTicker, PriorityBadge, StatusBadge } from '../components'
 import {
   fetchSlaAlerts,
   fetchSlaEscalations,
@@ -452,21 +452,7 @@ export function SlaMonitoringPage() {
                         )}
                       </td>
                       <td className="px-6 py-3.5 text-right whitespace-nowrap">
-                        <span
-                          className="inline-block type-body-xs px-2.5 py-1"
-                          style={{
-                            borderRadius: 'var(--radius-full)',
-                            backgroundColor: 'var(--color-surface)',
-                            border: '1px solid var(--color-hairline)',
-                            color:
-                              item.sla_status === 'BREACHED' || item.sla_status === 'AT_RISK'
-                                ? 'var(--color-primary)'
-                                : 'var(--color-ink)',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {item.sla_status}
-                        </span>
+                        <StatusBadge status={item.sla_status} />
                       </td>
                     </tr>
                   ))}

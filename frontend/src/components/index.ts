@@ -18,6 +18,8 @@ export { ThemeToggle } from './ThemeToggle'
 export { VoiceInputButton } from './VoiceInputButton'
 export { PriorityBadge } from './PriorityBadge'
 export type { PriorityBadgeProps } from './PriorityBadge'
+export { StatusBadge, getSemanticStatusMeta } from './StatusBadge'
+export type { SemanticStatusMeta, SemanticStatusTone, StatusBadgeProps } from './StatusBadge'
 
 export { ThemedSelect } from './ThemedSelect'
 export type { ThemedSelectOption, ThemedSelectProps } from './ThemedSelect'

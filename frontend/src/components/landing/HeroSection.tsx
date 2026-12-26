@@ -12,13 +12,15 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react'
-import { lazy, Suspense } from 'react'
+import gsap from 'gsap'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useOptionalAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { getDefaultRouteForRole } from '../../services/authService'
 import { PriorityBadge } from '../PriorityBadge'
 import { DashedLine } from './DashedLine'
+import { TypewriterHeadline } from './TypewriterHeadline'
 
 const CivicNetworkCanvas = lazy(() => import('./CivicNetworkCanvas'))
 
@@ -57,12 +59,30 @@ export function HeroSection() {
   const auth = useOptionalAuth()
   const user = auth?.user ?? null
   const { t } = useLanguage()
+  const heroRef = useRef<HTMLElement | null>(null)
   const isCitizen = user?.role === 'citizen'
   const isStaff = Boolean(user && user.role !== 'citizen')
   const staffHome = user ? getDefaultRouteForRole(user.role) : '/app/overview'
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !heroRef.current) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const ctx = gsap.context(() => {
+      gsap.from('.gg-hero-stagger', {
+        y: 16,
+        opacity: 0,
+        duration: 0.55,
+        stagger: 0.08,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      })
+    }, heroRef)
+    return () => ctx.revert()
+  }, [])
+
   return (
     <section
+      ref={heroRef}
       id="overview"
       className="relative overflow-hidden landing-hero-gradient pt-24 pb-10 sm:pt-28 sm:pb-12 lg:pt-28 lg:pb-16"
       style={{ scrollMarginTop: '72px' }}
@@ -174,12 +194,11 @@ export function HeroSection() {
               <span>{t('landing.ml.heroBadge')}</span>
             </div>
 
-            <h1
+            <TypewriterHeadline
+              text={t('landing.heroTitle')}
               className="text-[34px] leading-[1.06] font-semibold tracking-[-0.03em] sm:text-[44px] lg:text-[52px] max-w-[640px]"
               style={{ color: 'var(--color-ink)' }}
-            >
-              {t('landing.heroTitle')}
-            </h1>
+            />
 
             <p
               className="mt-3.5 text-[15.5px] leading-[1.55] sm:text-[17px] max-w-[540px]"

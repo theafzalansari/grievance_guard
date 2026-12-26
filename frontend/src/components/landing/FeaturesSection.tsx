@@ -1,3 +1,5 @@
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
   Camera,
   CheckCircle2,
@@ -7,6 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useOptionalAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -224,12 +227,35 @@ export function FeaturesSection() {
   const auth = useOptionalAuth()
   const user = auth?.user ?? null
   const { t } = useLanguage()
+  const sectionRef = useRef<HTMLElement | null>(null)
   const intakeLink =
     user?.role === 'citizen'
       ? '/citizen/submit'
       : user
         ? getDefaultRouteForRole(user.role)
         : '/citizen/login?next=/citizen/submit'
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !sectionRef.current) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    gsap.registerPlugin(ScrollTrigger)
+    const ctx = gsap.context(() => {
+      gsap.from('.gg-bento-card', {
+        y: 18,
+        opacity: 0,
+        duration: 0.5,
+        stagger: 0.1,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: sectionRef.current,
+          start: 'top 82%',
+          once: true,
+        },
+      })
+    }, sectionRef)
+    return () => ctx.revert()
+  }, [])
 
   const cards = [
     {
@@ -257,6 +283,7 @@ export function FeaturesSection() {
 
   return (
     <section
+      ref={sectionRef}
       id="features"
       aria-labelledby="features-heading"
       className="py-16 sm:py-20 lg:py-24"
@@ -349,7 +376,7 @@ export function FeaturesSection() {
               )
 
               return (
-                <div key={card.title} className="flex flex-1 flex-col md:flex-row min-w-0">
+                <div key={card.title} className="gg-bento-card flex flex-1 flex-col md:flex-row min-w-0">
                   <div className="flex flex-1 flex-col p-5 sm:p-6 min-w-0">
                     {/* Identical fixed height across all 3 columns on desktop */}
                     <div className="h-[220px] md:h-[220px] w-full shrink-0">

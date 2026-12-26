@@ -219,8 +219,10 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
           </div>
         </header>
 
-        <main className="flex-1" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
-          <Container>{children}</Container>
+        <main className="flex-1 min-w-0" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
+          <Container>
+            <div className="gg-animate-enter min-w-0">{children}</div>
+          </Container>
         </main>
 
         <Footer variant="compact" />

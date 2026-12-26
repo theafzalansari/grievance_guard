@@ -3,7 +3,10 @@ import * as THREE from 'three'
 
 /**
  * Lightweight, optional Three.js civic-network node/edge backdrop for the Hero section.
- * Respects prefers-reduced-motion and falls back cleanly when WebGL is unavailable.
+ * - Lazy-loaded via React.lazy
+ * - Interactive pointer parallax
+ * - Pauses when offscreen (IntersectionObserver) or tab is hidden (visibilitychange)
+ * - Respects prefers-reduced-motion and falls back cleanly when WebGL is unavailable.
  */
 export function CivicNetworkCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -54,9 +57,9 @@ export function CivicNetworkCanvas() {
     pointsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     const pointsMat = new THREE.PointsMaterial({
       color: 0xbfa065,
-      size: 0.18,
+      size: 0.2,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.6,
     })
     const points = new THREE.Points(pointsGeo, pointsMat)
     scene.add(points)
@@ -68,14 +71,27 @@ export function CivicNetworkCanvas() {
     const lineMat = new THREE.LineBasicMaterial({
       color: 0xbfa065,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.18,
     })
     const lines = new THREE.LineSegments(lineGeo, lineMat)
     scene.add(lines)
 
+    let pointerX = 0
+    let pointerY = 0
+    let isVisible = true
+    let isTabActive = !document.hidden
     let frameId = 0
+
     const animate = () => {
+      if (!isVisible || !isTabActive) {
+        frameId = 0
+        return
+      }
       frameId = requestAnimationFrame(animate)
+
+      camera.position.x += (pointerX * 0.85 - camera.position.x) * 0.04
+      camera.position.y += (pointerY * 0.5 - camera.position.y) * 0.04
+      camera.lookAt(0, 0, 0)
 
       for (let i = 0; i < nodeCount; i++) {
         positions[i * 3] += velocities[i].x
@@ -110,6 +126,34 @@ export function CivicNetworkCanvas() {
       renderer?.render(scene, camera)
     }
 
+    const startIfReady = () => {
+      if (isVisible && isTabActive && frameId === 0) {
+        animate()
+      }
+    }
+
+    const handlePointerMove = (e: PointerEvent) => {
+      pointerX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2
+      pointerY = -(e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2
+    }
+
+    const handleVisibility = () => {
+      isTabActive = !document.hidden
+      startIfReady()
+    }
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = Boolean(entries[0]?.isIntersecting)
+              startIfReady()
+            },
+            { threshold: 0.05 },
+          )
+        : null
+    observer?.observe(container)
+
     const handleResize = () => {
       if (!container || !renderer) return
       const w = container.clientWidth || 800
@@ -119,12 +163,17 @@ export function CivicNetworkCanvas() {
       renderer.setSize(w, h)
     }
 
+    window.addEventListener('pointermove', handlePointerMove, { passive: true })
     window.addEventListener('resize', handleResize)
+    document.addEventListener('visibilitychange', handleVisibility)
     animate()
 
     return () => {
-      cancelAnimationFrame(frameId)
+      if (frameId) cancelAnimationFrame(frameId)
+      observer?.disconnect()
+      window.removeEventListener('pointermove', handlePointerMove)
       window.removeEventListener('resize', handleResize)
+      document.removeEventListener('visibilitychange', handleVisibility)
       pointsGeo.dispose()
       pointsMat.dispose()
       lineGeo.dispose()

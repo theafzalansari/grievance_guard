@@ -1,5 +1,5 @@
 import { ArrowRight, Menu, X } from 'lucide-react'
-import { useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -21,8 +21,45 @@ export function LandingNavbar() {
   const location = useLocation()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [hiddenOnScroll, setHiddenOnScroll] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const lastScrollYRef = useRef(0)
   const dashboardPath = user ? getDefaultRouteForRole(user.role) : null
   const isLoggedOut = status === 'unauthenticated'
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+    const onScroll = () => {
+      const currentY = window.scrollY || 0
+      setScrolled(currentY > 24)
+
+      if (reducedMotion || mobileOpen) {
+        setHiddenOnScroll(false)
+        lastScrollYRef.current = currentY
+        return
+      }
+
+      if (currentY < 64) {
+        setHiddenOnScroll(false)
+        lastScrollYRef.current = currentY
+        return
+      }
+
+      const delta = currentY - lastScrollYRef.current
+      if (delta > 10 && currentY > 96) {
+        setHiddenOnScroll(true)
+        lastScrollYRef.current = currentY
+      } else if (delta < -8) {
+        setHiddenOnScroll(false)
+        lastScrollYRef.current = currentY
+      }
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [mobileOpen])
 
   const handleSectionClick = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     e.preventDefault()
@@ -35,42 +72,48 @@ export function LandingNavbar() {
   }
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-40 pointer-events-none px-3 pt-2.5 sm:px-5 sm:pt-3">
+    <header
+      className={`fixed top-0 left-0 right-0 z-40 pointer-events-none px-3 pt-3 sm:px-6 sm:pt-4 transition-transform duration-300 ease-out ${
+        hiddenOnScroll ? '-translate-y-[130%]' : 'translate-y-0'
+      }`}
+    >
       <div
-        className="pointer-events-auto mx-auto w-full max-w-fit rounded-full px-3 py-1 shadow-sm backdrop-blur-md transition-all duration-200 sm:px-3.5"
+        className="pointer-events-auto mx-auto w-full max-w-[1180px] rounded-2xl px-4 py-2 backdrop-blur-md transition-all duration-200 sm:px-5"
         style={{
-          backgroundColor: 'var(--color-navbar-bg)',
-          border: '1px solid var(--color-hairline)',
-          boxShadow: '0 2px 8px rgba(9, 9, 11, 0.04)',
+          backgroundColor: scrolled ? 'var(--color-navbar-bg-scrolled)' : 'var(--color-navbar-bg)',
+          border: '1px solid var(--color-hairline-strong)',
+          boxShadow: scrolled
+            ? '0 10px 30px rgba(9, 9, 11, 0.10)'
+            : '0 4px 16px rgba(9, 9, 11, 0.06)',
         }}
       >
         <nav
           aria-label="Primary"
-          className="flex items-center justify-between gap-2.5 sm:gap-4"
+          className="flex items-center justify-between gap-3 sm:gap-5"
         >
           {/* Left: Brand Logo Lockup */}
           <Link
             to="/"
-            className="inline-flex min-h-[40px] md:min-h-0 md:h-8 shrink-0 items-center gap-1.5 no-underline hover:no-underline pl-1"
+            className="inline-flex min-h-[44px] md:min-h-0 md:h-9 shrink-0 items-center gap-2.5 no-underline hover:no-underline pl-1"
             style={{ color: 'var(--color-ink)' }}
           >
-            <BrandLogo size={20} />
+            <BrandLogo size={24} />
             <span
-              className="landing-display text-[14px] font-semibold tracking-[-0.025em] whitespace-nowrap"
+              className="landing-display text-[15.5px] font-bold tracking-[-0.025em] whitespace-nowrap"
               style={{ color: 'var(--color-ink)' }}
             >
               GrievanceGuard
             </span>
           </Link>
 
-          {/* Center: Minimal Editorial Links */}
-          <div className="hidden lg:flex items-center gap-4">
+          {/* Center: Bold Editorial Links */}
+          <div className="hidden lg:flex items-center gap-5">
             {NAV_LINKS.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
                 onClick={(e) => handleSectionClick(e, link.id)}
-                className="inline-flex h-8 items-center whitespace-nowrap text-[13px] font-medium no-underline transition-colors hover:no-underline hover:text-[var(--color-ink)]"
+                className="inline-flex h-9 items-center whitespace-nowrap text-[13.5px] font-semibold no-underline transition-colors hover:no-underline hover:text-[var(--color-ink)]"
                 style={{ color: 'var(--color-body)' }}
               >
                 {t(link.labelKey)}
