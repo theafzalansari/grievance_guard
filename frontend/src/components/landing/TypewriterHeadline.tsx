@@ -107,14 +107,14 @@ export function TypewriterHeadline({ className = '', style }: TypewriterHeadline
         {longestFullText}
       </span>
 
-      {/* Visible fixed prefix + animated orange-accented suffix */}
+      {/* Visible fixed prefix + animated DESIGN.md emerald-green suffix */}
       <span aria-hidden="true" className="col-start-1 row-start-1">
         <span>{config.prefix} </span>
-        <span style={{ color: 'var(--color-orange)' }}>{activeSuffix}</span>
+        <span style={{ color: 'var(--color-link)' }}>{activeSuffix}</span>
         {!reducedMotion && (
           <span
-            className="inline-block w-[3px] h-[0.85em] ml-1 align-middle animate-pulse"
-            style={{ backgroundColor: 'var(--color-orange)' }}
+            className="inline-block w-[3px] h-[0.82em] ml-1.5 align-middle animate-pulse"
+            style={{ backgroundColor: 'var(--color-link)' }}
           />
         )}
       </span>

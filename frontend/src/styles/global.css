@@ -211,42 +211,60 @@
   );
 }
 
-/* Mainline Warm Champagne Button Hover Helpers */
+/* DESIGN.md Glowing Green Pill Primary & Hairline Secondary Buttons */
 .btn-mainline-primary {
   background-color: var(--color-champagne);
   color: var(--color-champagne-ink);
   border: 1px solid var(--color-champagne-border);
+  border-radius: 9999px;
   font-weight: 600;
-  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 30px -10px rgba(74, 174, 94, 0.6);
+  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
 .btn-mainline-primary:hover:not(:disabled) {
   background-color: var(--color-champagne-hover);
-  border-color: var(--color-champagne-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 34px -8px rgba(74, 174, 94, 0.72);
 }
 
 .btn-mainline-secondary {
-  background-color: var(--color-canvas);
+  background-color: var(--color-surface);
   color: var(--color-ink);
-  border: 1px solid var(--color-hairline);
-  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.06);
-  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 9999px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .btn-mainline-secondary:hover:not(:disabled) {
-  background-color: var(--color-surface);
-  border-color: var(--color-hairline-strong);
+  background-color: var(--color-surface-soft);
+  border-color: var(--color-link);
 }
 
-/* Warm Champagne Hero Gradient */
+/* DESIGN.md Hero Radial Green Glow + Matrix Grid on Dark Canvas */
 .landing-hero-gradient {
-  background: linear-gradient(
-    180deg,
-    var(--color-hero-top) 0%,
-    var(--color-hero-mid) 54%,
-    var(--color-hero-bottom) 82%,
-    var(--color-canvas) 100%
-  );
+  background:
+    radial-gradient(closest-side at 50% 28%, rgba(74, 174, 94, 0.22), rgba(0, 0, 0, 0) 70%),
+    linear-gradient(90deg, rgba(74, 174, 94, 0.07) 1px, rgba(0, 0, 0, 0) 1px),
+    linear-gradient(rgba(74, 174, 94, 0.07) 1px, rgba(0, 0, 0, 0) 1px),
+    linear-gradient(
+      180deg,
+      var(--color-hero-top) 0%,
+      var(--color-hero-mid) 60%,
+      var(--color-canvas) 100%
+    );
+  background-size: 100% 100%, 48px 48px, 48px 48px, 100% 100%;
+}
+
+.font-mono,
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-orange);
+  outline-offset: 2px;
 }
 
 /* ==========================================================================

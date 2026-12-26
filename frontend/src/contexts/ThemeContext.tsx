@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 export type ThemeMode = 'light' | 'dark'
 
-const THEME_STORAGE_KEY = 'gg_ui_theme_v1'
+const THEME_STORAGE_KEY = 'gg_ui_theme_v2'
 
 interface ThemeContextValue {
   theme: ThemeMode
@@ -13,14 +13,14 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 function readInitialTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'light'
+  if (typeof window === 'undefined') return 'dark'
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY)
     if (stored === 'dark' || stored === 'light') return stored
   } catch {
     // Ignore storage access errors
   }
-  return 'light'
+  return 'dark'
 }
 
 export function applyThemeToDocument(mode: ThemeMode) {

@@ -650,7 +650,7 @@ export const EN_TRANSLATIONS = {
   'landing.ml.footerExploreCol': 'Explore',
   'landing.ml.footerRegisterLink': 'Citizen Registration',
   'landing.ml.footerSignInLink': 'Sign In / Portals',
-  'landing.ml.footerNote': 'Light, accessible civic interface · Marathi, Hindi & English supported',
+  'landing.ml.footerNote': 'Accessible civic interface · Marathi, Hindi & English supported',
 } as const
 
 const HI_TRANSLATIONS: Record<TranslationKey, string> = {

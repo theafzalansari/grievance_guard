@@ -72,7 +72,7 @@ function SidebarLink({
         borderRadius: 'var(--radius-xs)',
         backgroundColor: isActive ? 'var(--color-canvas)' : 'transparent',
         border: isActive ? '1px solid var(--color-hairline)' : '1px solid transparent',
-        borderLeft: isActive && !collapsed ? '3px solid var(--color-orange)' : undefined,
+        borderLeft: isActive && !collapsed ? '3px solid var(--color-link)' : undefined,
         color: isActive ? 'var(--color-ink)' : 'var(--color-body)',
         fontSize: 'var(--text-body-sm-size)',
         fontWeight: isActive ? 600 : 400,
@@ -86,7 +86,7 @@ function SidebarLink({
             strokeWidth={1.75}
             aria-hidden="true"
             style={{
-              color: isActive ? 'var(--color-orange)' : 'var(--color-muted)',
+              color: isActive ? 'var(--color-link)' : 'var(--color-muted)',
               flexShrink: 0,
             }}
           />

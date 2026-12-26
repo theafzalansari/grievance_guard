@@ -66,7 +66,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                     borderRadius: 'var(--radius-xs)',
                     backgroundColor: isActive ? 'var(--color-canvas)' : 'transparent',
                     border: isActive ? '1px solid var(--color-hairline)' : '1px solid transparent',
-                    borderLeft: isActive ? '3px solid var(--color-orange)' : '3px solid transparent',
+                    borderLeft: isActive ? '3px solid var(--color-link)' : '3px solid transparent',
                     color: isActive ? 'var(--color-ink)' : 'var(--color-body)',
                     fontWeight: isActive ? 600 : 400,
                     fontSize: 'var(--text-body-sm-size)',
