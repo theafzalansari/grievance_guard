@@ -5,35 +5,44 @@
  * ========================================================================== */
 
 :root {
-  /* Color Palette — Warm Champagne Mainline Light Mode */
-  --color-primary: #09090b;
-  --color-primary-hover: #27272a;
-  --color-primary-soft: rgba(240, 226, 200, 0.42);
-  --color-primary-border: #d9c39b;
-  --color-accent: #78716c;
-  --color-on-primary: #ffffff;
+  /* Color Palette — Forest Green + Warm Cream + Vibrant Orange + White */
+  --color-forest: #174C3C;
+  --color-forest-deep: #10392E;
+  --color-forest-secondary: #237A57;
+  --color-cream: #F7F3E8;
+  --color-orange: #E88732;
+  --color-orange-hover: #D27422;
+  --color-orange-soft: rgba(232, 135, 50, 0.13);
+  --color-orange-border: rgba(232, 135, 50, 0.38);
 
-  /* Warm Champagne Primary CTA Tokens */
-  --color-champagne: #f0e2c8;
-  --color-champagne-hover: #e4cfab;
-  --color-champagne-border: #d9c39b;
-  --color-champagne-ink: #09090b;
+  --color-primary: #174C3C;
+  --color-primary-hover: #10392E;
+  --color-primary-soft: rgba(23, 76, 60, 0.08);
+  --color-primary-border: #C8D6CB;
+  --color-accent: #E88732;
+  --color-on-primary: #FFFFFF;
 
-  /* Surfaces & Warm Hairlines */
-  --color-canvas: #ffffff;
-  --color-surface: #f5f3ef;
-  --color-surface-soft: #faf8f5;
-  --color-hero-top: #f7f0e4;
-  --color-hero-mid: #f6f2eb;
-  --color-hero-bottom: #f5f3ef;
-  --color-ink: #09090b;
-  --color-body: #6b6860;
-  --color-muted: #78716c;
-  --color-faint: #a8a29e;
-  --color-hairline: #e6e0d4;
-  --color-hairline-strong: #d6cfc2;
-  --color-navbar-bg: rgba(255, 255, 255, 0.95);
-  --color-navbar-bg-scrolled: rgba(255, 255, 255, 0.97);
+  /* Primary CTA Tokens (Vibrant Orange with White text / high-contrast Forest ink) */
+  --color-champagne: #E88732;
+  --color-champagne-hover: #D27422;
+  --color-champagne-border: #C96B1B;
+  --color-champagne-ink: #FFFFFF;
+
+  /* Surfaces & Warm Cream / Light Green Neutrals */
+  --color-canvas: #FFFFFF;
+  --color-surface: #F7F3E8;
+  --color-surface-soft: #EAF2EC;
+  --color-hero-top: #EAF2EC;
+  --color-hero-mid: #F7F3E8;
+  --color-hero-bottom: #FAF8F2;
+  --color-ink: #20352C;
+  --color-body: #324A3F;
+  --color-muted: #69776D;
+  --color-faint: #89968D;
+  --color-hairline: #E2E7DF;
+  --color-hairline-strong: #CBD4C7;
+  --color-navbar-bg: rgba(255, 255, 255, 0.94);
+  --color-navbar-bg-scrolled: rgba(255, 255, 255, 0.98);
 
   /* Font Families — DM Sans Display + Inter Body */
   --font-display: "DM Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -157,32 +166,41 @@
 
 .dark,
 [data-theme="dark"] {
-  --color-primary: #fafafa;
-  --color-primary-hover: #e5e5e5;
-  --color-primary-soft: rgba(240, 226, 200, 0.14);
-  --color-primary-border: #d9c39b;
-  --color-accent: #d4d4d4;
-  --color-on-primary: #09090b;
+  --color-forest: #237A57;
+  --color-forest-deep: #174C3C;
+  --color-forest-secondary: #34A073;
+  --color-cream: #16241E;
+  --color-orange: #E88732;
+  --color-orange-hover: #F29A4D;
+  --color-orange-soft: rgba(232, 135, 50, 0.16);
+  --color-orange-border: rgba(232, 135, 50, 0.40);
 
-  --color-champagne: #f0e2c8;
-  --color-champagne-hover: #e4cfab;
-  --color-champagne-border: #d9c39b;
-  --color-champagne-ink: #09090b;
+  --color-primary: #EAF2EC;
+  --color-primary-hover: #D4E6D9;
+  --color-primary-soft: rgba(232, 135, 50, 0.14);
+  --color-primary-border: #284639;
+  --color-accent: #E88732;
+  --color-on-primary: #10392E;
 
-  --color-canvas: #0a0a0a;
-  --color-surface: #141414;
-  --color-surface-soft: #171717;
-  --color-hero-top: #181410;
-  --color-hero-mid: #13110e;
-  --color-hero-bottom: #0d0c0a;
-  --color-ink: #fafafa;
-  --color-body: #d4d4d4;
-  --color-muted: #a3a3a3;
-  --color-faint: #737373;
-  --color-hairline: #262626;
-  --color-hairline-strong: #3a3a3a;
-  --color-navbar-bg: rgba(20, 20, 20, 0.92);
-  --color-navbar-bg-scrolled: rgba(20, 20, 20, 0.96);
+  --color-champagne: #E88732;
+  --color-champagne-hover: #F29A4D;
+  --color-champagne-border: #E88732;
+  --color-champagne-ink: #FFFFFF;
+
+  --color-canvas: #0D1B16;
+  --color-surface: #12261F;
+  --color-surface-soft: #183229;
+  --color-hero-top: #10261E;
+  --color-hero-mid: #12261F;
+  --color-hero-bottom: #0D1B16;
+  --color-ink: #F3F7F4;
+  --color-body: #CBD9D0;
+  --color-muted: #92A89A;
+  --color-faint: #677E70;
+  --color-hairline: #213D32;
+  --color-hairline-strong: #2E5244;
+  --color-navbar-bg: rgba(16, 57, 46, 0.92);
+  --color-navbar-bg-scrolled: rgba(16, 57, 46, 0.97);
 
   /* Global Semantic Status Tokens (Dark) */
   --status-green-bg: rgba(16, 185, 129, 0.16);

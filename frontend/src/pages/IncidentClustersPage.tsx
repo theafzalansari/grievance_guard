@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, KpiCard, Modal, NumberTicker } from '../components'
+import { Button, Card, KpiCard, Modal, NumberTicker, StatusBadge } from '../components'
 import {
   fetchClusterById,
   fetchClusters,
@@ -325,8 +325,8 @@ export function IncidentClustersPage() {
                       <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                         {Math.round(item.average_similarity * 100)}%
                       </td>
-                      <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                        {item.status}
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <StatusBadge status={item.status} />
                       </td>
                       <td className="px-6 py-3.5 text-right whitespace-nowrap">
                         <button

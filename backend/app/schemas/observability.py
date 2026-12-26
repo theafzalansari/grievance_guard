@@ -93,6 +93,15 @@ class GlassBoxRagSection(BaseModel):
     """Stage B: Historical RAG retrieval provenance."""
 
     executed: bool = False
+    rag_status: Literal[
+        "executed_matches",
+        "executed_no_matches",
+        "not_executed",
+        "disabled",
+        "unavailable",
+    ] = "not_executed"
+    status_detail: str | None = None
+    vector_corpus_count: int | None = None
     retrieval_service: str | None = None
     similar_cases_count: int = 0
     precedents: list[GlassBoxRagPrecedent] = Field(default_factory=list)

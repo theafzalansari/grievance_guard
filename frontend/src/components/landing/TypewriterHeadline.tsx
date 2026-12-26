@@ -1,76 +1,120 @@
 import gsap from 'gsap'
 import { useEffect, useState } from 'react'
+import { useLanguage } from '../../contexts/LanguageContext'
+import type { UiLanguage } from '../../i18n/translations'
 
 export interface TypewriterHeadlineProps {
-  text: string
+  text?: string
   className?: string
   style?: React.CSSProperties
 }
 
+interface LocalizedHeadlineConfig {
+  prefix: string
+  suffixes: readonly [string, string, string]
+}
+
+const HEADLINE_BY_LANG: Record<UiLanguage, LocalizedHeadlineConfig> = {
+  en: {
+    prefix: 'Every Grievance Deserves',
+    suffixes: ['to Be Heard.', 'to Get Resolved.', 'to Drive Change.'],
+  },
+  hi: {
+    prefix: 'हर शिकायत को हक है',
+    suffixes: ['सुने जाने का।', 'समाधान पाने का।', 'बदलाव लाने का।'],
+  },
+  mr: {
+    prefix: 'प्रत्येक तक्रारीला हक्क आहे',
+    suffixes: ['ऐकले जाण्याचा.', 'निराकरणाचा.', 'बदल घडवण्याचा.'],
+  },
+}
+
 /**
- * GSAP-driven looping typewriter headline with zero layout shift,
- * screen-reader static text, and prefers-reduced-motion fallback.
+ * GSAP-driven fixed-prefix, animated-suffix typewriter headline supporting EN/HI/MR:
+ * - Prefix remains permanently visible across all language switches
+ * - Only the suffix cycles through 3 localized phrases
+ * - Rebuilds cleanly on language change without stale closures or duplicate timelines
+ * - Respects prefers-reduced-motion and provides accessible static text
  */
-export function TypewriterHeadline({ text, className = '', style }: TypewriterHeadlineProps) {
-  const [displayedCount, setDisplayedCount] = useState<number>(() => text.length)
-  const [reducedMotion, setReducedMotion] = useState<boolean>(false)
+export function TypewriterHeadline({ className = '', style }: TypewriterHeadlineProps) {
+  const { language } = useLanguage()
+  const config = HEADLINE_BY_LANG[language] ?? HEADLINE_BY_LANG.en
+
+  const [phraseIndex, setPhraseIndex] = useState(0)
+  const [charCount, setCharCount] = useState<number>(config.suffixes[0].length)
+  const [reducedMotion, setReducedMotion] = useState(false)
 
   useEffect(() => {
     if (typeof window === 'undefined') return
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     const isReduced = Boolean(mq?.matches)
     setReducedMotion(isReduced)
+
+    const suffixes = HEADLINE_BY_LANG[language]?.suffixes ?? HEADLINE_BY_LANG.en.suffixes
+    setPhraseIndex(0)
+
     if (isReduced) {
-      setDisplayedCount(text.length)
+      setCharCount(suffixes[0].length)
       return
     }
 
-    const proxy = { count: 0 }
-    setDisplayedCount(0)
-
+    setCharCount(0)
     const tl = gsap.timeline({ repeat: -1 })
-    const typeDuration = Math.max(1.4, text.length * 0.048)
-    const eraseDuration = Math.max(0.8, text.length * 0.025)
 
-    tl.to(proxy, {
-      count: text.length,
-      duration: typeDuration,
-      ease: 'none',
-      onUpdate: () => setDisplayedCount(Math.round(proxy.count)),
-    })
-      .to({}, { duration: 2.2 })
-      .to(proxy, {
-        count: 0,
-        duration: eraseDuration,
-        ease: 'none',
-        onUpdate: () => setDisplayedCount(Math.round(proxy.count)),
+    suffixes.forEach((phrase, idx) => {
+      const proxy = { count: 0 }
+      tl.call(() => {
+        setPhraseIndex(idx)
+        setCharCount(0)
       })
-      .to({}, { duration: 0.55 })
+      tl.to(proxy, {
+        count: phrase.length,
+        duration: Math.max(0.8, phrase.length * 0.055),
+        ease: 'none',
+        onUpdate: () => setCharCount(Math.round(proxy.count)),
+      })
+      tl.to({}, { duration: 2.0 })
+      tl.to(proxy, {
+        count: 0,
+        duration: Math.max(0.45, phrase.length * 0.032),
+        ease: 'none',
+        onUpdate: () => setCharCount(Math.round(proxy.count)),
+      })
+      tl.to({}, { duration: 0.28 })
+    })
 
     return () => {
       tl.kill()
     }
-  }, [text])
+  }, [language])
 
-  const visibleText = reducedMotion ? text : text.slice(0, displayedCount)
+  const longestSuffix = config.suffixes.reduce((a, b) => (a.length >= b.length ? a : b))
+  const longestFullText = `${config.prefix} ${longestSuffix}`
+  const activeSuffix = reducedMotion
+    ? config.suffixes[0]
+    : (config.suffixes[phraseIndex] ?? config.suffixes[0]).slice(0, charCount)
 
   return (
     <h1 className={`relative grid ${className}`} style={style}>
       {/* Accessible static text for screen readers & SEO */}
-      <span className="sr-only">{text}</span>
+      <span className="sr-only">{`${config.prefix} ${config.suffixes[0]}`}</span>
 
-      {/* Invisible static sizer to prevent layout shift during typing/erasing */}
-      <span aria-hidden="true" className="col-start-1 row-start-1 opacity-0 pointer-events-none select-none">
-        {text}
+      {/* Invisible static sizer to prevent layout shifts */}
+      <span
+        aria-hidden="true"
+        className="col-start-1 row-start-1 opacity-0 pointer-events-none select-none"
+      >
+        {longestFullText}
       </span>
 
-      {/* Visible animated layer */}
+      {/* Visible fixed prefix + animated orange-accented suffix */}
       <span aria-hidden="true" className="col-start-1 row-start-1">
-        {visibleText}
+        <span>{config.prefix} </span>
+        <span style={{ color: 'var(--color-orange)' }}>{activeSuffix}</span>
         {!reducedMotion && (
           <span
-            className="inline-block w-[2px] h-[0.9em] ml-1 align-middle animate-pulse"
-            style={{ backgroundColor: 'var(--color-ink)' }}
+            className="inline-block w-[3px] h-[0.85em] ml-1 align-middle animate-pulse"
+            style={{ backgroundColor: 'var(--color-orange)' }}
           />
         )}
       </span>

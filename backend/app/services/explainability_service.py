@@ -99,9 +99,48 @@ class ExplainabilityService:
             if isinstance(p, dict) and p.get("grievance_id")
         ]
         rag_executed = bool(rag_meta.get("executed")) or rag_audit is not None or len(precedents) > 0
+        retrieval_service = (
+            rag_meta.get("retrieval_service")
+            or (rag_audit.get("metadata", {}).get("retrieval_service") if rag_audit else None)
+        )
+        vector_corpus_count: int | None = None
+        try:
+            col = getattr(self._grievance_repo, "_collection", None)
+            db_handle = getattr(col, "database", None) if col is not None else None
+            if db_handle is not None:
+                vector_corpus_count = int(
+                    await db_handle["grievance_precedent_vectors"].count_documents({})
+                )
+        except Exception:
+            vector_corpus_count = None
+
+        if rag_executed and len(precedents) > 0:
+            rag_status = "executed_matches"
+            rag_detail = (
+                f"Retrieved {len(precedents)} similar historical case(s)"
+                + (f" via {retrieval_service}." if retrieval_service else ".")
+            )
+        elif rag_executed:
+            rag_status = "executed_no_matches"
+            rag_detail = "Historical RAG executed at intake; no precedent cases met the similarity threshold."
+        elif vector_corpus_count == 0:
+            rag_status = "unavailable"
+            rag_detail = "No precedent embeddings are currently indexed in grievance_precedent_vectors."
+        else:
+            rag_status = "not_executed"
+            corpus_note = (
+                f" ({vector_corpus_count} precedent vectors indexed in MongoDB)."
+                if vector_corpus_count is not None
+                else "."
+            )
+            rag_detail = f"Historical RAG was not executed during this submission (manual or pre-RAG intake){corpus_note}"
+
         historical_rag = GlassBoxRagSection(
             executed=rag_executed,
-            retrieval_service=rag_meta.get("retrieval_service") or (rag_audit.get("metadata", {}).get("retrieval_service") if rag_audit else None),
+            rag_status=rag_status,  # type: ignore[arg-type]
+            status_detail=rag_detail,
+            vector_corpus_count=vector_corpus_count,
+            retrieval_service=retrieval_service,
             similar_cases_count=len(precedents) or int(rag_meta.get("similar_cases_count") or 0),
             precedents=precedents,
             retrieved_at=rag_audit.get("timestamp") if rag_audit else None,
@@ -140,10 +179,15 @@ class ExplainabilityService:
 
         # Stage D: Decision
         sla_pred = doc.get("sla_prediction") if isinstance(doc.get("sla_prediction"), dict) else {}
+        fallback_routing = (
+            f"Assigned to {doc.get('assigned_department')} via Category Master ({doc.get('category_id')})"
+            if doc.get("assigned_department") and doc.get("category_id")
+            else ("Assigned via operational intake" if doc.get("assigned_department") else None)
+        )
         decision = GlassBoxDecisionSection(
             selected_department=doc.get("assigned_department"),
             department_id=doc.get("department_id"),
-            routing_reason=doc.get("routing_decision"),
+            routing_reason=doc.get("routing_decision") or fallback_routing,
             decision_confidence=intake.confidence,
             decision_timestamp=doc.get("submission_date") or doc.get("created_at"),
             sla_risk=sla_pred.get("risk_classification"),

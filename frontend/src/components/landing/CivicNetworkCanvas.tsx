@@ -56,10 +56,10 @@ export function CivicNetworkCanvas() {
     const pointsGeo = new THREE.BufferGeometry()
     pointsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     const pointsMat = new THREE.PointsMaterial({
-      color: 0xbfa065,
-      size: 0.2,
+      color: 0xe88732,
+      size: 0.24,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.72,
     })
     const points = new THREE.Points(pointsGeo, pointsMat)
     scene.add(points)
@@ -69,9 +69,9 @@ export function CivicNetworkCanvas() {
     const lineGeo = new THREE.BufferGeometry()
     lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3))
     const lineMat = new THREE.LineBasicMaterial({
-      color: 0xbfa065,
+      color: 0x174c3c,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.24,
     })
     const lines = new THREE.LineSegments(lineGeo, lineMat)
     scene.add(lines)

@@ -49,6 +49,9 @@ export interface GlassBoxCaseCard {
   }
   historical_rag: {
     executed: boolean
+    rag_status?: 'executed_matches' | 'executed_no_matches' | 'not_executed' | 'disabled' | 'unavailable'
+    status_detail?: string | null
+    vector_corpus_count?: number | null
     retrieval_service?: string | null
     similar_cases_count: number
     precedents: Array<{
