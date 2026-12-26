@@ -276,15 +276,43 @@ export function LandingFooter() {
           </div>
 
           <div
-            className="mt-10 pt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+            className="mt-10 pt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
             style={{ borderTop: '1px solid var(--color-hairline)' }}
           >
             <p className="m-0 text-[12px]" style={{ color: 'var(--color-muted)' }}>
               {t('footer.copyright')}
             </p>
-            <p className="m-0 text-[12px]" style={{ color: 'var(--color-muted)' }}>
-              {t('landing.ml.footerNote')}
-            </p>
+            <div className="flex flex-wrap items-center gap-4 text-[12px]">
+              <a
+                href="/#faq"
+                onClick={(e) => handleSectionClick(e, 'faq')}
+                className="no-underline hover:underline"
+                style={{ color: 'var(--color-muted)' }}
+              >
+                {t('landing.ml.navFaq')}
+              </a>
+              <Link
+                to="/portal-selection"
+                className="no-underline hover:underline"
+                style={{ color: 'var(--color-muted)' }}
+              >
+                {t('landing.ml.footerSignInLink')}
+              </Link>
+              <span style={{ color: 'var(--color-muted)' }}>
+                {t('landing.ml.footerNote')}
+              </span>
+            </div>
+          </div>
+
+          {/* Oversized 3D Extruded GRIEVANCEGUARD Signature Wordmark */}
+          <div
+            className="gg-wordmark-3d-stage mt-10 pt-6 text-center"
+            style={{ borderTop: '1px solid var(--color-hairline)' }}
+            data-testid="footer-3d-wordmark"
+          >
+            <span aria-hidden="true" className="gg-wordmark-3d">
+              GRIEVANCEGUARD
+            </span>
           </div>
         </div>
       </div>

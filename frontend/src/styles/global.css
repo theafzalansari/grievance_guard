@@ -404,4 +404,84 @@ pre {
   .landing-accordion-panel {
     transition: none;
   }
+
+  .gg-wordmark-3d {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+ * Oversized 3D Extruded Footer Wordmark & Geometric Section Transitions
+ * ========================================================================== */
+.gg-wordmark-3d-stage {
+  perspective: 960px;
+  overflow: hidden;
+  user-select: none;
+}
+
+@keyframes ggWordmarkFloat {
+  0%, 100% {
+    transform: rotateX(16deg) rotateY(-2deg) translateY(0px);
+  }
+  50% {
+    transform: rotateX(12deg) rotateY(2deg) translateY(-5px);
+  }
+}
+
+.gg-wordmark-3d {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.1rem, 8.8vw, 8.5rem);
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform-style: preserve-3d;
+  animation: ggWordmarkFloat 7s ease-in-out infinite;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(74, 174, 94, 0.72) 65%,
+    rgba(232, 135, 50, 0.48) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 12px 26px rgba(74, 174, 94, 0.22));
+  text-shadow:
+    0 1px 0 rgba(74, 174, 94, 0.22),
+    0 2px 0 rgba(48, 119, 61, 0.24),
+    0 4px 0 rgba(23, 76, 60, 0.28),
+    0 8px 18px rgba(0, 0, 0, 0.45);
+}
+
+.light .gg-wordmark-3d,
+[data-theme="light"] .gg-wordmark-3d {
+  background: linear-gradient(
+    180deg,
+    rgba(19, 24, 20, 0.90) 0%,
+    rgba(48, 119, 61, 0.78) 68%,
+    rgba(232, 135, 50, 0.55) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow:
+    0 1px 0 rgba(48, 119, 61, 0.16),
+    0 3px 0 rgba(23, 76, 60, 0.18),
+    0 10px 20px rgba(19, 24, 20, 0.12);
+}
+
+.gg-pixel-divider {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  height: 14px;
+  opacity: 0.85;
+}
+
+.gg-pixel-block {
+  border-radius: 3px;
+  height: 100%;
 }
