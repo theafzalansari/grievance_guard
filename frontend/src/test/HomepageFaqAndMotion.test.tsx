@@ -5,13 +5,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { HomepageFaqAssistant } from '../components/landing/HomepageFaqAssistant'
 import { LandingFooter } from '../components/landing/LandingFooter'
+import { LandingNavbar } from '../components/landing/LandingNavbar'
+import { PinnedPourGlassSection } from '../components/landing/PinnedPourGlassSection'
+import { ScrollProgressBar } from '../components/landing/ScrollProgressBar'
+import { SectionTransitionDivider } from '../components/landing/SectionTransitionDivider'
 import { TypewriterHeadline } from '../components/landing/TypewriterHeadline'
 import { AuthProvider } from '../contexts/AuthContext'
 import { LanguageProvider } from '../contexts/LanguageContext'
+import { PRIMARY_NAV_ITEMS } from '../routes/navigation'
+import { ApiError } from '../services/apiClient'
 import * as faqService from '../services/faqService'
 import { selectThemedOption } from './themedSelectHelpers'
 
-describe('Homepage FAQ Assistant, Two-Line Typewriter & 3D Footer', () => {
+describe('Homepage Overhaul: Adaptive Navbar, Scroll Progress, Circular FAQ, Dividers & Footer', () => {
   afterEach(() => {
     cleanup()
     localStorage.clear()
@@ -41,10 +47,31 @@ describe('Homepage FAQ Assistant, Two-Line Typewriter & 3D Footer', () => {
     expect(screen.getAllByText('प्रत्येक तक्रारीला हक्क आहे').length).toBeGreaterThan(0)
   })
 
-  it('opens HomepageFaqAssistant, calls mocked FAQ API, handles voice fallback, and retries on error', async () => {
+  it('renders LandingNavbar without public ThemeToggle and renders ScrollProgressBar + dividers', () => {
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <LanguageProvider>
+            <ScrollProgressBar />
+            <LandingNavbar />
+            <SectionTransitionDivider from="dark" to="light" variant="steps" />
+            <SectionTransitionDivider from="light" to="dark" variant="notch" accent="orange" />
+          </LanguageProvider>
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByTestId('scroll-progress-bar')).toBeTruthy()
+    expect(screen.getByTestId('section-divider-steps')).toBeTruthy()
+    expect(screen.getByTestId('section-divider-notch')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /switch to (dark|light) mode/i })).toBeNull()
+  })
+
+  it('renders circular FAQ assistant with speech bubble, prevents duplicate user bubbles on retry, and never shows Not Found on 404', async () => {
     const spy = vi
       .spyOn(faqService, 'askHomepageFaq')
-      .mockRejectedValueOnce(new Error('Temporary network error'))
+      .mockRejectedValueOnce(new ApiError('Not Found', 404))
+      .mockRejectedValueOnce(new Error('Network timeout'))
       .mockResolvedValueOnce({
         answer: 'You can track your grievance using its unique tracking ID.',
         detected_language: 'en',
@@ -62,30 +89,44 @@ describe('Homepage FAQ Assistant, Two-Line Typewriter & 3D Footer', () => {
       </MemoryRouter>,
     )
 
+    expect(screen.getByTestId('faq-greeting-bubble')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'FAQ Assistant' }))
     expect(screen.getByRole('dialog', { name: 'GrievanceGuard FAQ Assistant' })).toBeTruthy()
 
-    // Graceful degradation when browser SpeechRecognition is unavailable in jsdom
-    fireEvent.click(screen.getByRole('button', { name: 'Speak question' }))
-    expect(screen.getByText(/Voice input is not supported in this browser/i)).toBeTruthy()
+    // Switching chatbot language updates suggested starter prompts immediately
+    fireEvent.click(screen.getByRole('button', { name: 'FAQ assistant language' }))
+    fireEvent.click(screen.getByRole('option', { name: 'हिंदी' }))
+    expect(screen.getByRole('button', { name: 'GrievanceGuard कैसे काम करता है?' })).toBeTruthy()
 
-    // Send a starter question -> triggers first mocked rejection -> Retry succeeds
+    fireEvent.click(screen.getByRole('button', { name: 'FAQ assistant language' }))
+    fireEvent.click(screen.getByRole('option', { name: 'English' }))
+
+    // 404 triggers curated local fallback instead of raw "Not Found"
+    fireEvent.click(screen.getByRole('button', { name: 'How does GrievanceGuard work?' }))
+    await waitFor(() => {
+      expect(screen.getByText('Verified FAQ')).toBeTruthy()
+    })
+    expect(screen.queryByText(/Not Found/i)).toBeNull()
+
+    // Network error -> Retry -> succeeds WITHOUT duplicating the user message
     fireEvent.click(screen.getByRole('button', { name: 'How can I track a submitted grievance?' }))
     await waitFor(() => {
-      expect(screen.getByText('Temporary network error')).toBeTruthy()
+      expect(screen.getByText('Network timeout')).toBeTruthy()
     })
-
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => {
       expect(
         screen.getByText('You can track your grievance using its unique tracking ID.'),
       ).toBeTruthy()
     })
-    expect(spy).toHaveBeenCalledTimes(2)
-    expect(screen.getByText('AI Grounded FAQ')).toBeTruthy()
+
+    expect(spy).toHaveBeenCalledTimes(3)
+    expect(
+      screen.getAllByText('How can I track a submitted grievance?', { selector: 'p' }),
+    ).toHaveLength(1)
   })
 
-  it('renders LandingFooter with oversized 3D GRIEVANCEGUARD wordmark', () => {
+  it('renders LandingFooter with oversized GRIEVANCEGUARD wordmark', () => {
     render(
       <MemoryRouter>
         <AuthProvider>
@@ -98,5 +139,18 @@ describe('Homepage FAQ Assistant, Two-Line Typewriter & 3D Footer', () => {
 
     const wordmark = screen.getByTestId('footer-3d-wordmark')
     expect(wordmark.textContent).toContain('GRIEVANCEGUARD')
+  })
+
+  it('renders PinnedPourGlassSection and omits AI Operations from PRIMARY_NAV_ITEMS', () => {
+    expect(PRIMARY_NAV_ITEMS.some((item) => item.path === '/app/ai-operations')).toBe(false)
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <PinnedPourGlassSection />
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByTestId('pinned-pour-glass-section')).toBeTruthy()
+    expect(screen.getByTestId('pour-glass-pct')).toBeTruthy()
   })
 })

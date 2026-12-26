@@ -274,11 +274,15 @@ async def test_copilot_endpoints_officer_department_rbac_and_errors() -> None:
             assert "get_department_hotspots" in dbody["tool_calls"]
             assert "GG-2026-000902" not in json.dumps(dbody["structured_summary"])
 
-            # 5. Admin & Citizen rejected (403)
-            for blocked_role in ("admin", "citizen"):
-                current_user_holder["user"] = _make_user(user_id=f"USR-{blocked_role}", role=blocked_role)
-                blocked_resp = client.post("/api/v1/copilot/chat", json={"message": "Hello"})
-                assert blocked_resp.status_code == 403
+            # 5. Admin allowed (200) and Citizen rejected (403)
+            current_user_holder["user"] = _make_user(user_id="USR-admin", role="admin")
+            admin_resp = client.post("/api/v1/copilot/chat", json={"message": "Summarize pending grievances"})
+            assert admin_resp.status_code == 200
+            assert admin_resp.json()["role"] == "admin"
+
+            current_user_holder["user"] = _make_user(user_id="USR-citizen", role="citizen")
+            blocked_resp = client.post("/api/v1/copilot/chat", json={"message": "Hello"})
+            assert blocked_resp.status_code == 403
 
             # 6. Empty & oversized messages rejected (422)
             current_user_holder["user"] = _make_user(user_id="USR-OFF-1", role="officer")

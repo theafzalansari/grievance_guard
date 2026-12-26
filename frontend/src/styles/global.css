@@ -411,66 +411,31 @@ pre {
 }
 
 /* ==========================================================================
- * Oversized 3D Extruded Footer Wordmark & Geometric Section Transitions
+ * Oversized Editorial Footer Wordmark & Geometric Section Transitions
  * ========================================================================== */
 .gg-wordmark-3d-stage {
-  perspective: 960px;
   overflow: hidden;
   user-select: none;
-}
-
-@keyframes ggWordmarkFloat {
-  0%, 100% {
-    transform: rotateX(16deg) rotateY(-2deg) translateY(0px);
-  }
-  50% {
-    transform: rotateX(12deg) rotateY(2deg) translateY(-5px);
-  }
 }
 
 .gg-wordmark-3d {
   display: inline-block;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: clamp(2.1rem, 8.8vw, 8.5rem);
+  font-size: clamp(1.95rem, 8.1vw, 7.6rem);
   line-height: 0.94;
   letter-spacing: -0.045em;
   text-transform: uppercase;
   white-space: nowrap;
-  transform-style: preserve-3d;
-  animation: ggWordmarkFloat 7s ease-in-out infinite;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(74, 174, 94, 0.72) 65%,
-    rgba(232, 135, 50, 0.48) 100%
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(53, 168, 91, 0.88) 62%,
+    rgba(18, 61, 43, 0.98) 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 12px 26px rgba(74, 174, 94, 0.22));
-  text-shadow:
-    0 1px 0 rgba(74, 174, 94, 0.22),
-    0 2px 0 rgba(48, 119, 61, 0.24),
-    0 4px 0 rgba(23, 76, 60, 0.28),
-    0 8px 18px rgba(0, 0, 0, 0.45);
-}
-
-.light .gg-wordmark-3d,
-[data-theme="light"] .gg-wordmark-3d {
-  background: linear-gradient(
-    180deg,
-    rgba(19, 24, 20, 0.90) 0%,
-    rgba(48, 119, 61, 0.78) 68%,
-    rgba(232, 135, 50, 0.55) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow:
-    0 1px 0 rgba(48, 119, 61, 0.16),
-    0 3px 0 rgba(23, 76, 60, 0.18),
-    0 10px 20px rgba(19, 24, 20, 0.12);
 }
 
 .gg-pixel-divider {
@@ -484,4 +449,72 @@ pre {
 .gg-pixel-block {
   border-radius: 3px;
   height: 100%;
+}
+
+/* ==========================================================================
+ * Public Website Alternating Section Art Direction (Dark & Light Surfaces)
+ * ========================================================================== */
+[data-surface="dark"] {
+  --color-canvas: #080D0A;
+  --color-surface: #0E1B14;
+  --color-surface-soft: #123D2B;
+  --color-hero-top: #0B1912;
+  --color-hero-mid: #080D0A;
+  --color-ink: #FFFFFF;
+  --color-body: #DCE7E0;
+  --color-muted: #9BB0A3;
+  --color-faint: #6D8477;
+  --color-hairline: rgba(255, 255, 255, 0.12);
+  --color-hairline-strong: rgba(53, 168, 91, 0.34);
+  --color-primary: #35A85B;
+  --color-link: #35A85B;
+  --color-orange: #F28C28;
+  --color-champagne: #35A85B;
+  --color-champagne-border: #2B8A4B;
+  --color-champagne-ink: #080D0A;
+  --color-primary-soft: rgba(53, 168, 91, 0.16);
+  --color-primary-border: rgba(53, 168, 91, 0.36);
+  background-color: var(--color-canvas);
+  color: var(--color-body);
+}
+
+[data-surface="light"] {
+  --color-canvas: #F7F5EC;
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #EDE9DA;
+  --color-ink: #080D0A;
+  --color-body: #24382D;
+  --color-muted: #4C6255;
+  --color-faint: #6E8276;
+  --color-hairline: rgba(18, 61, 43, 0.14);
+  --color-hairline-strong: rgba(18, 61, 43, 0.28);
+  --color-primary: #123D2B;
+  --color-link: #123D2B;
+  --color-orange: #F28C28;
+  --color-champagne: #123D2B;
+  --color-champagne-border: #0C2B1E;
+  --color-champagne-ink: #FFFFFF;
+  --color-primary-soft: rgba(53, 168, 91, 0.12);
+  --color-primary-border: rgba(18, 61, 43, 0.26);
+  background-color: var(--color-canvas);
+  color: var(--color-body);
+}
+
+@keyframes ggFaqRing {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(53, 168, 91, 0.45), 0 12px 28px -8px rgba(8, 13, 10, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(53, 168, 91, 0), 0 12px 28px -8px rgba(8, 13, 10, 0.65);
+  }
+}
+
+.gg-faq-fab {
+  animation: ggFaqRing 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gg-faq-fab {
+    animation: none;
+  }
 }

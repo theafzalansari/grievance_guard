@@ -83,7 +83,7 @@ class CopilotToolkit:
         self._gis_service = GisService(database=database, settings=settings)
 
     def assert_tool_allowed(self, *, role: str, tool_name: str) -> None:
-        if role == "officer" and tool_name in OFFICER_TOOLS:
+        if role in {"officer", "admin"} and tool_name in OFFICER_TOOLS:
             return
         if role == "department_user" and tool_name in DEPARTMENT_TOOLS:
             return
@@ -148,8 +148,8 @@ class CopilotToolkit:
         if doc is None:
             raise ToolValidationError(f"Grievance '{gid}' was not found.")
         if user.department_id and doc.get("department_id") != user.department_id and doc.get("assigned_staff_user_id") != user.user_id:
-            # Standard officers have global visibility unless department-restricted.
-            if user.role != "officer":
+            # Standard officers and admins have global operational visibility.
+            if user.role not in {"officer", "admin"}:
                 raise ToolAuthorizationError("Not authorized to access this grievance.")
         return doc
 

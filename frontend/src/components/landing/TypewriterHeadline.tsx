@@ -114,23 +114,23 @@ export function TypewriterHeadline({ className = '', style }: TypewriterHeadline
       <span className="sr-only">{`${config.prefix} ${config.suffixes[0]}`}</span>
 
       {/* Line 1: Strictly static prefix */}
-      <span aria-hidden="true" className="block w-full">
+      <span aria-hidden="true" className="block w-full sm:whitespace-nowrap">
         {config.prefix}
       </span>
 
-      {/* Line 2: Reserved-height animated line with cursor pinned inline */}
+      {/* Line 2: Reserved-height animated line with cursor pinned inline (never wraps to 3rd line) */}
       <span
         aria-hidden="true"
-        className="relative grid w-full justify-items-center mt-1 sm:mt-2"
+        className="relative grid w-full justify-items-center mt-1 sm:mt-2 text-[26px] leading-[1.08] sm:text-[42px] md:text-[50px] lg:text-[58px] xl:text-[66px]"
         data-testid="typewriter-animated-line"
       >
         {/* Invisible sizer prevents vertical jumping during typing/deletion */}
-        <span className="col-start-1 row-start-1 opacity-0 pointer-events-none select-none px-2">
+        <span className="col-start-1 row-start-1 opacity-0 pointer-events-none select-none px-2 sm:whitespace-nowrap">
           {longestSuffix}
         </span>
 
         {/* Visible animated phrase + attached cursor */}
-        <span className="col-start-1 row-start-1 px-2">
+        <span className="col-start-1 row-start-1 px-2 sm:whitespace-nowrap">
           <span style={{ color: 'var(--color-link)' }}>{activeSuffix}</span>
           {!reducedMotion && (
             <span

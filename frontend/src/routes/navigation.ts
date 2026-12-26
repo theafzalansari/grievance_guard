@@ -2,7 +2,6 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Building2,
   Clock,
-  Cpu,
   FileText,
   Layers,
   LayoutDashboard,
@@ -55,12 +54,6 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     label: 'SLA Monitoring',
     description: 'Resolution window tracking and escalation thresholds.',
     icon: Clock,
-  },
-  {
-    path: '/app/ai-operations',
-    label: 'AI Operations',
-    description: 'Classification suggestions, RAG retrieval, and policy rule evaluation.',
-    icon: Cpu,
   },
   {
     path: '/app/audit-logs',

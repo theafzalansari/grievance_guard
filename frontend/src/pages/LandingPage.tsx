@@ -12,6 +12,8 @@ import {
   LandingNavbar,
   RoutingFlowSection,
 } from '../components/landing'
+import { PinnedPourGlassSection } from '../components/landing/PinnedPourGlassSection'
+import { ScrollProgressBar } from '../components/landing/ScrollProgressBar'
 import { SectionTransitionDivider } from '../components/landing/SectionTransitionDivider'
 
 export function LandingPage() {
@@ -40,7 +42,7 @@ export function LandingPage() {
     const ctx = gsap.context(() => {
       gsap.utils.toArray<HTMLElement>('.gg-scroll-reveal').forEach((sectionEl) => {
         gsap.from(sectionEl, {
-          y: 24,
+          y: 26,
           opacity: 0,
           duration: 0.65,
           ease: 'power2.out',
@@ -52,6 +54,24 @@ export function LandingPage() {
           },
         })
       })
+
+      gsap.utils.toArray<HTMLElement>('.gg-footer-wordmark-parallax').forEach((el) => {
+        gsap.fromTo(
+          el,
+          { y: 18, opacity: 0.72 },
+          {
+            y: 0,
+            opacity: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: el,
+              start: 'top 95%',
+              end: 'bottom 90%',
+              scrub: true,
+            },
+          },
+        )
+      })
     }, rootRef)
 
     return () => ctx.revert()
@@ -59,29 +79,56 @@ export function LandingPage() {
 
   return (
     <div ref={rootRef} className="landing-root flex min-h-screen flex-col">
+      <ScrollProgressBar />
       <LandingNavbar />
 
       <main className="flex-1">
-        <HeroSection />
-        <SectionTransitionDivider accent="green" />
-        <div className="gg-scroll-reveal">
+        {/* 1. Dark Hero */}
+        <div data-surface="dark">
+          <HeroSection />
+        </div>
+
+        <SectionTransitionDivider from="dark" to="light" variant="steps" accent="green" />
+
+        {/* 2. Light Cream: Civic Scale & Department Reach */}
+        <div data-surface="light" className="gg-scroll-reveal">
           <DepartmentStrip />
         </div>
-        <SectionTransitionDivider accent="orange" />
-        <div className="gg-scroll-reveal">
+
+        <SectionTransitionDivider from="light" to="dark" variant="notch" accent="orange" />
+
+        {/* 3. Dark: Core Platform Capabilities (Intake, AI Triage, SLA, Verification) */}
+        <div data-surface="dark" className="gg-scroll-reveal">
           <FeaturesSection />
         </div>
-        <SectionTransitionDivider accent="green" />
-        <div className="gg-scroll-reveal">
+
+        <SectionTransitionDivider from="dark" to="light" variant="jagged" accent="green" />
+
+        {/* 4. Light Cream: 5-Stage Transparent Journey & Routing */}
+        <div data-surface="light" className="gg-scroll-reveal">
           <RoutingFlowSection />
         </div>
-        <SectionTransitionDivider accent="orange" />
-        <div className="gg-scroll-reveal">
+
+        <SectionTransitionDivider from="light" to="dark" variant="steps" accent="orange" />
+
+        {/* 5. Pinned ScrollTrigger Pour-Glass Accountability Section */}
+        <div data-surface="dark">
+          <PinnedPourGlassSection />
+        </div>
+
+        <SectionTransitionDivider from="dark" to="dark" variant="notch" accent="green" />
+
+        {/* 6. Dark: Public FAQ & Accountability */}
+        <div data-surface="dark" className="gg-scroll-reveal">
           <FaqSection />
         </div>
       </main>
 
-      <LandingFooter />
+      {/* 6. Dark Forest Footer with Oversized GRIEVANCEGUARD Wordmark */}
+      <div data-surface="dark">
+        <LandingFooter />
+      </div>
+
       <HomepageFaqAssistant />
     </div>
   )

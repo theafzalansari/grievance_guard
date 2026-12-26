@@ -304,12 +304,13 @@ export function LandingFooter() {
             </div>
           </div>
 
-          {/* Oversized 3D Extruded GRIEVANCEGUARD Signature Wordmark */}
+          {/* Oversized Editorial GRIEVANCEGUARD Signature Wordmark */}
           <div
-            className="gg-wordmark-3d-stage mt-10 pt-6 text-center"
+            className="gg-wordmark-3d-stage gg-footer-wordmark-parallax mt-12 pt-8 flex items-center justify-center gap-3 sm:gap-5"
             style={{ borderTop: '1px solid var(--color-hairline)' }}
             data-testid="footer-3d-wordmark"
           >
+            <BrandLogo size={48} className="hidden md:block shrink-0 opacity-90" />
             <span aria-hidden="true" className="gg-wordmark-3d">
               GRIEVANCEGUARD
             </span>

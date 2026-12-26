@@ -13,105 +13,58 @@ import { useLanguage } from '../../contexts/LanguageContext'
 const SLIDE_COUNT = 4
 const AUTOPLAY_MS = 4500
 
+function ShowcaseImageFrame({ src, alt }: { src: string; alt: string }) {
+  return (
+    <div
+      className="relative h-full w-full overflow-hidden rounded-xl"
+      style={{
+        backgroundColor: '#080D0A',
+        border: '1px solid rgba(53, 168, 91, 0.28)',
+      }}
+    >
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        className="h-full w-full object-cover transition-transform duration-500"
+      />
+    </div>
+  )
+}
+
 function StreetReportIllustration() {
   return (
-    <svg viewBox="0 0 360 220" className="w-full h-full" role="img" aria-label="Civic street scene illustration">
-      <rect width="360" height="220" rx="14" fill="#0F1411" />
-      <rect y="156" width="360" height="64" fill="#18221C" />
-      <path d="M0 170 H360" stroke="#4AAE5E" strokeWidth="2" strokeDasharray="8 6" opacity="0.45" />
-      <rect x="24" y="64" width="68" height="92" rx="6" fill="#141916" stroke="#26332B" strokeWidth="1.5" />
-      <rect x="36" y="80" width="16" height="16" rx="3" fill="#1F2E24" />
-      <rect x="62" y="80" width="16" height="16" rx="3" fill="#1F2E24" />
-      <rect x="36" y="108" width="16" height="16" rx="3" fill="#1F2E24" />
-      <rect x="62" y="108" width="16" height="16" rx="3" fill="#4AAE5E" opacity="0.5" />
-      <rect x="108" y="42" width="84" height="114" rx="6" fill="#161D19" stroke="#26332B" strokeWidth="1.5" />
-      <rect x="124" y="60" width="20" height="20" rx="3" fill="#223328" />
-      <rect x="156" y="60" width="20" height="20" rx="3" fill="#223328" />
-      <rect x="124" y="92" width="20" height="20" rx="3" fill="#4AAE5E" opacity="0.45" />
-      <rect x="156" y="92" width="20" height="20" rx="3" fill="#223328" />
-      <ellipse cx="255" cy="172" rx="44" ry="12" fill="#E88732" opacity="0.24" />
-      <path d="M236 168 L255 150 L274 168 Z" fill="#E88732" />
-      <circle cx="255" cy="126" r="20" fill="#4AAE5E" />
-      <circle cx="255" cy="126" r="7" fill="#0A0A0A" />
-      <path d="M316 156 V66 H294" fill="none" stroke="#4AAE5E" strokeWidth="3" strokeLinecap="round" opacity="0.7" />
-      <circle cx="294" cy="70" r="6" fill="#4AAE5E" />
-    </svg>
+    <ShowcaseImageFrame
+      src="/images/showcase-report.jpg"
+      alt="Citizen documenting a civic infrastructure issue on smartphone"
+    />
   )
 }
 
 function VoiceCompanionIllustration() {
   return (
-    <svg viewBox="0 0 360 220" className="w-full h-full" role="img" aria-label="Multilingual voice companion illustration">
-      <rect width="360" height="220" rx="14" fill="#0F1411" />
-      <circle cx="180" cy="96" r="56" fill="#17241C" />
-      <circle cx="180" cy="96" r="38" fill="#3C944C" />
-      <rect x="171" y="76" width="18" height="28" rx="9" fill="#FFFFFF" />
-      <path d="M164 96 C164 106 196 106 196 96 M180 105 V116 M170 116 H190" stroke="#0A0A0A" strokeWidth="3" strokeLinecap="round" fill="none" />
-      {[56, 72, 88, 104, 244, 260, 276, 292].map((x, idx) => {
-        const h = [18, 32, 44, 26, 24, 42, 30, 16][idx]
-        return (
-          <rect
-            key={x}
-            x={x}
-            y={96 - h / 2}
-            width="6"
-            height={h}
-            rx="3"
-            fill={idx % 2 === 0 ? '#4AAE5E' : '#E88732'}
-            opacity="0.88"
-          />
-        )
-      })}
-      <rect x="44" y="168" width="80" height="28" rx="14" fill="#161D19" stroke="#2D3D33" />
-      <text x="84" y="186" textAnchor="middle" fill="#FFFFFF" fontSize="12" fontWeight="600">मराठी</text>
-      <rect x="140" y="168" width="80" height="28" rx="14" fill="#161D19" stroke="#2D3D33" />
-      <text x="180" y="186" textAnchor="middle" fill="#FFFFFF" fontSize="12" fontWeight="600">हिन्दी</text>
-      <rect x="236" y="168" width="80" height="28" rx="14" fill="#4AAE5E" />
-      <text x="276" y="186" textAnchor="middle" fill="#0A0A0A" fontSize="12" fontWeight="700">English</text>
-    </svg>
+    <ShowcaseImageFrame
+      src="/images/showcase-voice.jpg"
+      alt="Multilingual voice companion smartphone with emerald and orange acoustic waves"
+    />
   )
 }
 
 function RoutingIllustration() {
   return (
-    <svg viewBox="0 0 360 220" className="w-full h-full" role="img" aria-label="Intelligent department routing illustration">
-      <rect width="360" height="220" rx="14" fill="#0F1411" />
-      <path d="M90 110 H155 M205 110 L256 64 M205 110 H256 M205 110 L256 156" stroke="#4AAE5E" strokeWidth="2.5" strokeDasharray="5 4" opacity="0.7" />
-      <rect x="26" y="84" width="66" height="52" rx="10" fill="#161D19" stroke="#2D3D33" strokeWidth="1.5" />
-      <circle cx="59" cy="103" r="8" fill="#4AAE5E" />
-      <rect x="40" y="118" width="38" height="6" rx="3" fill="#A3A3A3" opacity="0.4" />
-      <circle cx="180" cy="110" r="30" fill="#3C944C" />
-      <circle cx="180" cy="110" r="14" fill="#0A0A0A" />
-      {[42, 88, 134].map((y, idx) => (
-        <g key={y}>
-          <rect x="256" y={y} width="78" height="42" rx="10" fill="#161D19" stroke={idx === 1 ? '#4AAE5E' : '#2D3D33'} strokeWidth={idx === 1 ? '2' : '1.5'} />
-          <circle cx="274" cy={y + 21} r="6" fill={idx === 1 ? '#4AAE5E' : '#E88732'} />
-          <rect x="288" y={y + 18} width="34" height="6" rx="3" fill="#FFFFFF" opacity="0.45" />
-        </g>
-      ))}
-    </svg>
+    <ShowcaseImageFrame
+      src="/images/showcase-routing.jpg"
+      alt="3D civic command hub routing cases to municipal department nodes"
+    />
   )
 }
 
 function ResolutionIllustration() {
   return (
-    <svg viewBox="0 0 360 220" className="w-full h-full" role="img" aria-label="Before and after resolution confirmation illustration">
-      <rect width="360" height="220" rx="14" fill="#0F1411" />
-      <rect x="26" y="34" width="136" height="106" rx="12" fill="#161D19" stroke="#2D3D33" strokeWidth="1.5" />
-      <rect x="42" y="50" width="54" height="18" rx="9" fill="#E88732" opacity="0.22" />
-      <text x="69" y="63" textAnchor="middle" fill="#FCD34D" fontSize="10" fontWeight="700">BEFORE</text>
-      <path d="M52 108 Q94 82 136 112" stroke="#E88732" strokeWidth="4" fill="none" strokeLinecap="round" />
-      <rect x="198" y="34" width="136" height="106" rx="12" fill="#161D19" stroke="#4AAE5E" strokeWidth="2" />
-      <rect x="214" y="50" width="54" height="18" rx="9" fill="#4AAE5E" opacity="0.22" />
-      <text x="241" y="63" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontWeight="700">AFTER</text>
-      <path d="M222 104 H310" stroke="#4AAE5E" strokeWidth="4" strokeLinecap="round" />
-      <circle cx="304" cy="60" r="10" fill="#4AAE5E" />
-      <path d="M299 60 L303 64 L310 56" stroke="#0A0A0A" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-      <line x1="56" y1="178" x2="304" y2="178" stroke="#4AAE5E" strokeWidth="2.5" opacity="0.35" />
-      <circle cx="56" cy="178" r="7" fill="#3C944C" />
-      <circle cx="180" cy="178" r="7" fill="#E88732" />
-      <circle cx="304" cy="178" r="8" fill="#4AAE5E" />
-    </svg>
+    <ShowcaseImageFrame
+      src="/images/showcase-resolution.jpg"
+      alt="Clean repaired city street with emerald civic verification light"
+    />
   )
 }
 
