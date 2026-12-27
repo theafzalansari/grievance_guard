@@ -13,7 +13,17 @@ import { useLanguage } from '../../contexts/LanguageContext'
 const SLIDE_COUNT = 4
 const AUTOPLAY_MS = 4500
 
-function ShowcaseImageFrame({ src, alt }: { src: string; alt: string }) {
+function ShowcaseImageFrame({
+  src,
+  alt,
+  width,
+  height,
+}: {
+  src: string
+  alt: string
+  width?: number
+  height?: number
+}) {
   return (
     <div
       className="relative h-full w-full overflow-hidden rounded-xl"
@@ -25,6 +35,8 @@ function ShowcaseImageFrame({ src, alt }: { src: string; alt: string }) {
       <img
         src={src}
         alt={alt}
+        width={width}
+        height={height}
         loading="lazy"
         className="h-full w-full object-cover transition-transform duration-500"
       />
@@ -35,8 +47,10 @@ function ShowcaseImageFrame({ src, alt }: { src: string; alt: string }) {
 function StreetReportIllustration() {
   return (
     <ShowcaseImageFrame
-      src="/images/showcase-report.jpg"
+      src="/images/showcase-report.webp"
       alt="Citizen documenting a civic infrastructure issue on smartphone"
+      width={600}
+      height={338}
     />
   )
 }
@@ -193,12 +207,16 @@ export function HeroShowcaseCarousel() {
                     aria-selected={isActive}
                     aria-label={s.title}
                     onClick={() => setActiveIndex(idx)}
-                    className="h-2.5 rounded-full transition-all duration-200 cursor-pointer border-0"
-                    style={{
-                      width: isActive ? '28px' : '10px',
-                      backgroundColor: isActive ? 'var(--color-link)' : 'var(--color-hairline-strong)',
-                    }}
-                  />
+                    className="min-w-[24px] min-h-[24px] p-2 bg-transparent flex items-center justify-center rounded-full cursor-pointer border-0"
+                  >
+                    <span
+                      className="block h-2.5 rounded-full transition-all duration-200"
+                      style={{
+                        width: isActive ? '28px' : '10px',
+                        backgroundColor: isActive ? 'var(--color-link)' : 'var(--color-hairline-strong)',
+                      }}
+                    />
+                  </button>
                 )
               })}
             </div>

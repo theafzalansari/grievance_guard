@@ -1,0 +1,60 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "GrievanceGuard",
+    "identifier": "https://grievanceguard.example.com/"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:grievanceguard.example.com:page:home",
+      "displayName": "GrievanceGuard — Civic Grievance Redressal",
+      "type": "application/json",
+      "data": {
+        "name": "GrievanceGuard public portal",
+        "url": "https://grievanceguard.example.com/",
+        "description": "Multilingual AI civic grievance redressal platform in Marathi, Hindi, and English with deterministic routing, SLA tracking, and transparent resolution."
+      },
+      "description": "Public landing page describing the GrievanceGuard platform, its multilingual AI intake, deterministic department routing, SLA tracking, and transparent resolution workflow.",
+      "representativeQueries": [
+        "how do I submit a civic grievance online",
+        "what is GrievanceGuard and how does it work",
+        "report a public issue in my area"
+      ],
+      "tags": ["civic-tech", "grievance", "public-services"]
+    },
+    {
+      "identifier": "urn:air:grievanceguard.example.com:page:submit-grievance",
+      "displayName": "Submit a Grievance — GrievanceGuard",
+      "type": "application/json",
+      "data": {
+        "name": "GrievanceGuard grievance submission",
+        "url": "https://grievanceguard.example.com/submit-grievance",
+        "description": "Multilingual AI-assisted grievance intake with category resolution, location validation, sensitive-case handling, and department routing."
+      },
+      "description": "Public grievance submission flow: describe a civic issue in Marathi, Hindi, or English and the AI intake resolves category, subcategory, department, and location before filing.",
+      "representativeQueries": [
+        "submit a complaint about a municipal issue",
+        "file a grievance about water supply or sanitation",
+        "register a public complaint in Hindi or Marathi"
+      ],
+      "tags": ["grievance-submission", "intake", "multilingual"]
+    },
+    {
+      "identifier": "urn:air:grievanceguard.example.com:page:track",
+      "displayName": "Track Grievance Status — GrievanceGuard",
+      "type": "application/json",
+      "data": {
+        "name": "GrievanceGuard grievance tracking",
+        "url": "https://grievanceguard.example.com/track",
+        "description": "Public grievance status tracking by tracking ID with live status, department, and SLA deadline information."
+      },
+      "description": "Public tracking page where citizens check the live status, assigned department, resolution progress, and SLA deadline of a submitted grievance using its tracking ID.",
+      "representativeQueries": [
+        "track my grievance status by tracking ID",
+        "check the status of my complaint",
+        "when will my civic grievance be resolved"
+      ],
+      "tags": ["grievance-tracking", "status", "sla"]
+    }
+  ]
+}

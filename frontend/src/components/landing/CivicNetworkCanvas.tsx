@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 /**
@@ -10,10 +10,37 @@ import * as THREE from 'three'
  */
 export function CivicNetworkCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const [initAllowed, setInitAllowed] = useState(false)
+
+  // Defer WebGL scene initialization until after first paint so it does not
+  // compete with initial render/paint work.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    let cancelled = false
+    let idleId: number | undefined
+    let timeoutId: number | undefined
+    const activate = () => {
+      if (!cancelled) setInitAllowed(true)
+    }
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(activate, { timeout: 1200 })
+    } else {
+      timeoutId = window.setTimeout(activate, 200)
+    }
+    return () => {
+      cancelled = true
+      if (idleId !== undefined) w.cancelIdleCallback?.(idleId)
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+    }
+  }, [])
 
   useEffect(() => {
     const container = containerRef.current
-    if (!container || typeof window === 'undefined') return
+    if (!container || !initAllowed || typeof window === 'undefined') return
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (reducedMotion) return
@@ -183,7 +210,7 @@ export function CivicNetworkCanvas() {
         container.removeChild(renderer.domElement)
       }
     }
-  }, [])
+  }, [initAllowed])
 
   return (
     <div

@@ -292,7 +292,7 @@ export function LandingFooter() {
                 {t('landing.ml.navFaq')}
               </a>
               <Link
-                to="/portal-selection"
+                to="/login"
                 className="no-underline hover:underline"
                 style={{ color: 'var(--color-muted)' }}
               >
