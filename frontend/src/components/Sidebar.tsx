@@ -139,14 +139,48 @@ export function Sidebar({
         }}
       >
         {/* Brand & Collapse Header */}
-        <div
-          className="flex items-center justify-between px-4"
-          style={{
-            minHeight: 'var(--header-height)',
-            borderBottom: '1px solid var(--color-hairline)',
-          }}
-        >
-          {!isCompact && (
+        {isCompact ? (
+          <div
+            className="flex w-full flex-col items-center justify-center gap-1"
+            style={{
+              minHeight: 'var(--header-height)',
+              borderBottom: '1px solid var(--color-hairline)',
+            }}
+          >
+            <NavLink
+              to="/"
+              onClick={onCloseMobile}
+              aria-label="GrievanceGuard home"
+              className="inline-flex items-center justify-center no-underline hover:no-underline"
+              style={{ minHeight: '32px', color: 'var(--color-ink)' }}
+            >
+              <BrandLogo size={24} />
+            </NavLink>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Expand sidebar"
+              aria-expanded={false}
+              title="Expand sidebar"
+              className="inline-flex h-8 w-8 items-center justify-center cursor-pointer"
+              style={{
+                borderRadius: 'var(--radius-xs)',
+                color: 'var(--color-muted)',
+                backgroundColor: 'transparent',
+                border: 'none',
+              }}
+            >
+              <PanelLeftOpen size={18} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div
+            className="flex items-center justify-between px-4"
+            style={{
+              minHeight: 'var(--header-height)',
+              borderBottom: '1px solid var(--color-hairline)',
+            }}
+          >
             <NavLink
               to="/"
               onClick={onCloseMobile}
@@ -168,51 +202,46 @@ export function Sidebar({
                 GrievanceGuard
               </span>
             </NavLink>
-          )}
 
-          {isMobile ? (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close navigation menu"
-              className="inline-flex items-center justify-center cursor-pointer"
-              style={{
-                minWidth: 'var(--target-min-height)',
-                minHeight: 'var(--target-min-height)',
-                borderRadius: 'var(--radius-xs)',
-                color: 'var(--color-body)',
-                backgroundColor: 'transparent',
-                border: 'none',
-              }}
-            >
-              <X size={20} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="inline-flex items-center justify-center cursor-pointer mx-auto"
-              style={{
-                minWidth: 'var(--target-min-height)',
-                minHeight: 'var(--target-min-height)',
-                borderRadius: 'var(--radius-xs)',
-                color: 'var(--color-muted)',
-                backgroundColor: 'transparent',
-                border: 'none',
-                marginLeft: isCompact ? 'auto' : undefined,
-                marginRight: isCompact ? 'auto' : '0px',
-              }}
-            >
-              {collapsed ? (
-                <PanelLeftOpen size={18} strokeWidth={1.75} aria-hidden="true" />
-              ) : (
+            {isMobile ? (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="inline-flex items-center justify-center cursor-pointer"
+                style={{
+                  minWidth: 'var(--target-min-height)',
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  color: 'var(--color-body)',
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                }}
+              >
+                <X size={20} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label="Collapse sidebar"
+                aria-expanded={true}
+                title="Collapse sidebar"
+                className="inline-flex items-center justify-center cursor-pointer"
+                style={{
+                  minWidth: 'var(--target-min-height)',
+                  minHeight: 'var(--target-min-height)',
+                  borderRadius: 'var(--radius-xs)',
+                  color: 'var(--color-muted)',
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                }}
+              >
                 <PanelLeftClose size={18} strokeWidth={1.75} aria-hidden="true" />
-              )}
-            </button>
-          )}
-        </div>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Primary Navigation */}
         <nav

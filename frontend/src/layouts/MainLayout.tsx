@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Container, DashboardHeader, Footer, Sidebar } from '../components'
 import { StaffCopilot } from '../components/StaffCopilot'
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed'
 import { useState } from 'react'
 
 interface MainLayoutProps {
@@ -8,7 +9,7 @@ interface MainLayoutProps {
 }
 
 export function MainLayout({ children }: MainLayoutProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   return (
@@ -19,7 +20,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       <Sidebar
         collapsed={sidebarCollapsed}
         mobileOpen={mobileMenuOpen}
-        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+        onToggleCollapse={toggleSidebarCollapsed}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
