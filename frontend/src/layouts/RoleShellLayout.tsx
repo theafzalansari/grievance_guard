@@ -1,4 +1,4 @@
-import { LogOut, Menu, X } from 'lucide-react'
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, User, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Container, Footer } from '../components'
@@ -9,6 +9,7 @@ import { StaffCopilot } from '../components/StaffCopilot'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed'
 
 export interface RoleNavItem {
   label: string
@@ -28,6 +29,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
   const { t } = useLanguage()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed()
 
   const handleLogout = async () => {
     await logout()
@@ -38,72 +40,121 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
     <div className="flex min-h-screen" style={{ backgroundColor: 'var(--color-canvas)' }}>
       {/* Desktop Sidebar */}
       <aside
-        className="hidden lg:flex lg:w-64 lg:flex-col shrink-0"
+        className={`hidden lg:flex ${collapsed ? 'lg:w-16' : 'lg:w-64'} lg:flex-col shrink-0 transition-[width] duration-200 ease-out`}
         style={{
           backgroundColor: 'var(--color-surface)',
           borderRight: '1px solid var(--color-hairline)',
         }}
       >
         <div
-          className="flex items-center gap-2.5 px-5"
+          className={`flex items-center ${collapsed ? 'flex-col justify-center gap-1 px-1 py-2' : 'justify-between px-5'}`}
           style={{ minHeight: 'var(--header-height)', borderBottom: '1px solid var(--color-hairline)' }}
         >
-          <Link to="/" className="flex items-center gap-2.5 no-underline hover:no-underline" style={{ color: 'var(--color-ink)' }}>
-            <BrandLogo size={26} />
-            <span className="type-heading-sm">GrievanceGuard</span>
+          <Link
+            to="/"
+            aria-label={collapsed ? 'GrievanceGuard home' : undefined}
+            className="flex items-center gap-2.5 no-underline hover:no-underline"
+            style={{ color: 'var(--color-ink)', minHeight: '32px' }}
+          >
+            <BrandLogo size={collapsed ? 24 : 26} />
+            {!collapsed && <span className="type-heading-sm">GrievanceGuard</span>}
           </Link>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center cursor-pointer rounded-lg transition-colors hover:bg-[var(--color-canvas)] focus-visible:outline-2 focus-visible:outline-[var(--color-link)]"
+            style={{
+              color: 'var(--color-muted)',
+              backgroundColor: 'transparent',
+              border: 'none',
+            }}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={18} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={18} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        <nav aria-label={`${title} navigation`} className="flex-1 px-3 py-4">
+        <nav aria-label={`${title} navigation`} className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {navItems.map((item) => (
               <li key={item.path}>
                 <NavLink
                   to={item.path}
-                  className="flex items-center gap-3 px-3 no-underline hover:no-underline"
+                  title={collapsed ? item.label : undefined}
+                  className={`flex items-center no-underline hover:no-underline ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'}`}
                   style={({ isActive }) => ({
                     minHeight: 'var(--target-min-height)',
                     borderRadius: 'var(--radius-xs)',
                     backgroundColor: isActive ? 'var(--color-canvas)' : 'transparent',
                     border: isActive ? '1px solid var(--color-hairline)' : '1px solid transparent',
-                    color: isActive ? 'var(--color-primary)' : 'var(--color-body)',
+                    borderLeft: isActive && !collapsed ? '3px solid var(--color-link)' : '3px solid transparent',
+                    color: isActive ? 'var(--color-ink)' : 'var(--color-body)',
                     fontWeight: isActive ? 600 : 400,
                     fontSize: 'var(--text-body-sm-size)',
                   })}
                 >
                   {item.icon}
-                  <span>{item.label}</span>
+                  {!collapsed && <span className="truncate">{item.label}</span>}
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
 
-        <div className="p-4" style={{ borderTop: '1px solid var(--color-hairline)' }}>
-          {user && (
-            <div className="mb-3">
-              <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                {user.full_name}
-              </p>
-              <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-muted)' }}>
-                {user.department_name || user.role.replace('_', ' ')}
-              </p>
-            </div>
-          )}
+        <div
+          className={collapsed ? 'p-2 flex flex-col items-center gap-2' : 'p-4'}
+          style={{ borderTop: '1px solid var(--color-hairline)' }}
+        >
+          {user &&
+            (collapsed ? (
+              <div
+                title={user.full_name}
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: 'var(--color-canvas)',
+                  border: '1px solid var(--color-hairline)',
+                  color: 'var(--color-muted)',
+                }}
+              >
+                <User size={16} strokeWidth={1.75} />
+              </div>
+            ) : (
+              <div className="mb-3">
+                <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  {user.full_name}
+                </p>
+                <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-muted)' }}>
+                  {user.department_name || user.role.replace('_', ' ')}
+                </p>
+              </div>
+            ))}
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 type-body-xs cursor-pointer rounded-lg hover:bg-[var(--color-surface)]"
+            aria-label={collapsed ? t('nav.signOut') : undefined}
+            title={collapsed ? t('nav.signOut') : undefined}
+            className={
+              collapsed
+                ? 'inline-flex h-8 w-8 items-center justify-center cursor-pointer rounded-lg hover:bg-[var(--color-surface)]'
+                : 'w-full inline-flex items-center justify-center gap-2 px-3 py-2 type-body-xs cursor-pointer rounded-lg hover:bg-[var(--color-surface)]'
+            }
             style={{
-              minHeight: '36px',
+              minHeight: collapsed ? '32px' : '36px',
               backgroundColor: 'var(--color-canvas)',
               border: '1px solid var(--color-hairline)',
               color: 'var(--color-ink)',
               fontWeight: 500,
             }}
           >
-            <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
-            Sign Out
+            <LogOut size={collapsed ? 15 : 14} strokeWidth={1.75} aria-hidden="true" />
+            {!collapsed && t('nav.signOut')}
           </button>
         </div>
       </aside>
@@ -215,27 +266,14 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
               <LanguageSwitcher />
               <ThemeToggle />
               <NotificationBell />
-              <Link
-                to="/"
-                className="type-body-xs px-3.5 py-1.5 rounded-lg no-underline hover:no-underline hover:bg-[var(--color-surface)]"
-                style={{
-                  minHeight: '36px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  backgroundColor: 'var(--color-canvas)',
-                  border: '1px solid var(--color-hairline)',
-                  color: 'var(--color-body)',
-                  fontWeight: 500,
-                }}
-              >
-                {t('nav.publicSite')}
-              </Link>
             </div>
           </div>
         </header>
 
-        <main className="flex-1" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
-          <Container>{children}</Container>
+        <main className="flex-1 min-w-0" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
+          <Container>
+            <div className="gg-animate-enter min-w-0">{children}</div>
+          </Container>
         </main>
 
         <Footer variant="compact" />
