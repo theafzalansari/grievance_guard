@@ -303,7 +303,9 @@ def test_grievance_attachments_are_persisted_and_returned() -> None:
 
         detail = client.get(f"/api/v1/grievances/{response.json()['grievance_id']}")
         assert detail.status_code == 200
-        assert detail.json()["attachments"] == [attachment]
+        # Unauthenticated visitors receive a redacted public tracking view
+        assert detail.json()["attachments"] == []
+        assert detail.json()["submitted_by_user_id"] is None
 
         without_attachments = client.post("/api/v1/grievances", json=_sample_payload())
         assert without_attachments.status_code == 201

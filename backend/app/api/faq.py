@@ -8,6 +8,7 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import limiter
 from app.core.security import LoginRateLimiter, decode_access_token, resolve_auth_secret
 from app.faq.service import FaqAskRequest, FaqAskResponse, FaqAssistantService
 from app.voice.groq_client import GroqClient
@@ -58,6 +59,7 @@ def _extract_rate_limit_key(request: Request, settings: Settings) -> str:
 
 
 @router.post("/ask", response_model=FaqAskResponse)
+@limiter.limit("20/minute")
 async def ask_homepage_faq(
     payload: FaqAskRequest,
     request: Request,

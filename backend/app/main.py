@@ -7,11 +7,13 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 
 from app.agents.observability import shutdown_langfuse
 from app.api.health import router as health_router
 from app.api.router import api_router
 from app.core.config import get_settings
+from app.core.rate_limit import limiter
 from app.database.client import DatabaseUnavailableError, db_manager
 from app.database.grievance_repository import DuplicateGrievanceIdError
 from app.services.dataset_ingestion import run_startup_dataset_ingestion
@@ -94,6 +96,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    application.state.limiter = limiter
+
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -111,6 +115,18 @@ def create_app() -> FastAPI:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={
                 "detail": "Database service unavailable.",
+            },
+        )
+
+    @application.exception_handler(RateLimitExceeded)
+    async def rate_limit_exceeded_handler(
+        _request: Request,
+        _exc: RateLimitExceeded,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={
+                "detail": "Too many requests. Please wait a moment and try again.",
             },
         )
 

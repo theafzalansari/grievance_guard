@@ -17,6 +17,7 @@ from app.ai.transcription_service import (
 )
 from app.api.auth_deps import require_roles
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import limiter
 from app.core.security import LoginRateLimiter
 from app.database.client import get_database
 from app.models.grievance import GrievanceLanguage
@@ -117,6 +118,7 @@ def _raise_for_groq_error(exc: Exception) -> None:
     response_model=VoiceTranscribeResponse,
     summary="Transcribe citizen voice audio via Groq Whisper (in-memory only)",
 )
+@limiter.limit("20/minute")
 async def transcribe_voice_companion(
     request: Request,
     language: GrievanceLanguage | None = Query(default=None),
@@ -191,7 +193,9 @@ async def transcribe_voice_companion(
     response_model=VoiceChatResponse,
     summary="Multi-turn conversational turn with Groq AI + GrievanceGuard backend integration",
 )
+@limiter.limit("20/minute")
 async def chat_voice_companion(
+    request: Request,
     payload: VoiceChatRequest,
     citizen: UserPublicResponse = Depends(require_citizen),
     service: VoiceCompanionService = Depends(get_voice_companion_service),
@@ -210,7 +214,9 @@ async def chat_voice_companion(
     status_code=status.HTTP_201_CREATED,
     summary="Explicitly confirm and submit a grievance drafted via Voice Companion",
 )
+@limiter.limit("20/minute")
 async def confirm_submit_voice_companion(
+    request: Request,
     payload: VoiceConfirmSubmitRequest,
     citizen: UserPublicResponse = Depends(require_citizen),
     service: VoiceCompanionService = Depends(get_voice_companion_service),
@@ -229,7 +235,9 @@ async def confirm_submit_voice_companion(
     "/tts",
     summary="Synthesize assistant response into MP3 audio via Edge TTS",
 )
+@limiter.limit("20/minute")
 async def synthesize_voice_companion_tts(
+    request: Request,
     payload: VoiceTtsRequest,
     citizen: UserPublicResponse = Depends(require_citizen),
     tts_provider: EdgeTtsProvider = Depends(get_tts_provider),

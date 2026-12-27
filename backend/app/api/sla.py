@@ -4,7 +4,11 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.auth_deps import require_officer_route_access
+from app.api.auth_deps import (
+    get_optional_current_user,
+    require_officer_route_access,
+    user_can_access_full_grievance,
+)
 from app.core.config import Settings, get_settings
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
@@ -12,6 +16,7 @@ from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
 from app.database.sla_repository import SlaRepository
 from app.models.grievance import GrievancePriority
+from app.schemas.auth import UserPublicResponse
 from app.schemas.sla import (
     HistoricalValidationResponse,
     SlaAlertListResponse,
@@ -165,6 +170,36 @@ async def get_sla_validation_metrics(
     return await service.get_validation_metrics()
 
 
+def _public_sla_response(detail: SlaGrievanceDetail, *, sensitive: bool) -> SlaGrievanceDetail:
+    """Return a redacted public SLA view keeping only deadline/status fields."""
+    return detail.model_copy(
+        update={
+            "title": (
+                "Restricted case — details available to authorized personnel"
+                if sensitive
+                else detail.title
+            ),
+            "priority_score": None,
+            "priority_band": None,
+            "predicted_duration_hours": None,
+            "predicted_completion_date": None,
+            "predicted_remaining_hours": None,
+            "historical_median_hours": None,
+            "historical_p25_hours": None,
+            "historical_p75_hours": None,
+            "historical_sample_count": 0,
+            "historical_ratio_to_sla": None,
+            "prediction_grouping_level": None,
+            "prediction_confidence": None,
+            "risk_classification": None,
+            "risk_explanation": None,
+            "prediction_model_version": None,
+            "prediction_evaluated_at": None,
+            "latest_alert_at": None,
+        }
+    )
+
+
 @router.get(
     "/grievances/{grievance_id}",
     response_model=SlaGrievanceDetail,
@@ -173,12 +208,40 @@ async def get_sla_validation_metrics(
 async def get_grievance_sla_detail(
     grievance_id: str,
     service: SlaService = Depends(get_sla_service),
+    current_user: UserPublicResponse | None = Depends(get_optional_current_user),
+    database: Any = Depends(get_database),
 ) -> SlaGrievanceDetail:
-    """Return SLA deadline and status for a single grievance or 404 if not found."""
+    """Return SLA deadline and status for a single grievance or 404 if not found.
+
+    Unauthenticated visitors receive a redacted view containing only the
+    public deadline/status fields used by ticket tracking. Authenticated
+    staff and the owning citizen receive the full SLA internals; any other
+    authenticated user receives 403.
+    """
     try:
-        return await service.get_grievance_sla(grievance_id)
+        detail = await service.get_grievance_sla(grievance_id)
     except GrievanceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+
+    doc = await GrievanceRepository(database).get_by_grievance_id(grievance_id)
+    doc = doc or {}
+    department_id = detail.department_id or doc.get("department_id")
+    submitted_by_user_id = doc.get("submitted_by_user_id")
+
+    if current_user is None:
+        sensitive = bool(doc.get("is_sensitive") or doc.get("identity_hiding_required"))
+        return _public_sla_response(detail, sensitive=sensitive)
+
+    if not user_can_access_full_grievance(
+        current_user,
+        department_id=department_id,
+        submitted_by_user_id=submitted_by_user_id,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view this grievance.",
+        )
+    return detail
