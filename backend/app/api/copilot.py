@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.api.auth_deps import get_current_user
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import limiter
 from app.copilot.schemas import (
     CopilotChatRequest,
     CopilotChatResponse,
@@ -30,7 +31,9 @@ def get_copilot_service(
 
 
 @router.post("/chat", response_model=CopilotChatResponse)
+@limiter.limit("20/minute")
 async def copilot_chat(
+    request: Request,
     payload: CopilotChatRequest,
     user: UserPublicResponse = Depends(get_current_user),
     service: StaffCopilotService = Depends(get_copilot_service),

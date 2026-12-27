@@ -20,6 +20,7 @@ from app.ai.intake_schemas import IntakeAnalyzeRequest, IntakeAnalyzeResponse
 from app.ai.transcription_schemas import TranscribeResponse
 from app.ai.transcription_service import TranscriptionInputError, TranscriptionService
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import limiter
 from app.database.audit_repository import AuditRepository
 from app.database.client import get_database
 from app.database.reference_repository import ReferenceRepository
@@ -89,7 +90,9 @@ def get_intake_workflow_runner(
     response_model=IntakeAnalyzeResponse,
     summary="Analyze natural-language citizen complaint with LangGraph + RAG (non-persistent)",
 )
+@limiter.limit("20/minute")
 async def analyze_citizen_intake(
+    request: Request,
     payload: IntakeAnalyzeRequest,
     runner: GrievanceWorkflowRunner = Depends(get_intake_workflow_runner),
     settings: Settings = Depends(get_settings),
@@ -275,6 +278,7 @@ async def _read_body_with_limit(request: Request, limit: int) -> bytes:
     response_model=TranscribeResponse,
     summary="Transcribe a dictated complaint (WAV body) to editable text (non-persistent)",
 )
+@limiter.limit("20/minute")
 async def transcribe_citizen_audio(
     request: Request,
     language: GrievanceLanguage | None = Query(default=None),

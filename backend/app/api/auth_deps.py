@@ -112,6 +112,29 @@ def require_roles(*allowed_roles: UserRole) -> Callable[..., UserPublicResponse]
 require_officer_or_admin = require_roles("officer", "admin")
 require_admin = require_roles("admin")
 
+STAFF_GRIEVANCE_ACCESS_ROLES = frozenset({"admin", "officer"})
+
+
+def user_can_access_full_grievance(
+    user: UserPublicResponse,
+    *,
+    department_id: str | None,
+    submitted_by_user_id: str | None,
+) -> bool:
+    """Return True when the user may view the full (non-redacted) grievance record.
+
+    - admin/officer: full operational access.
+    - department_user: full access only within their own department.
+    - citizen: full access only to grievances they submitted.
+    """
+    if user.role in STAFF_GRIEVANCE_ACCESS_ROLES:
+        return True
+    if user.role == "department_user":
+        return bool(user.department_id) and department_id == user.department_id
+    if user.role == "citizen":
+        return bool(submitted_by_user_id) and submitted_by_user_id == user.user_id
+    return False
+
 
 async def require_department_access(
     user: UserPublicResponse = Depends(get_current_user),
