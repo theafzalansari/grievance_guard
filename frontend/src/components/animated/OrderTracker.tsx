@@ -11,6 +11,7 @@ export interface OrderTrackerProps {
   steps: OrderTrackerStep[]
   /** Index of the stage currently in progress. A value past the last step marks every stage complete. */
   currentStepIndex: number
+  trackingId?: string
   className?: string
   ariaLabel?: string
 }

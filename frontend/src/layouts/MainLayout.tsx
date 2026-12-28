@@ -14,7 +14,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
   return (
     <div
-      className="flex min-h-screen"
+      className="flex min-h-screen lg:h-screen lg:overflow-hidden"
       style={{ backgroundColor: 'var(--color-canvas)' }}
     >
       <Sidebar
@@ -24,11 +24,11 @@ export function MainLayout({ children }: MainLayoutProps) {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-y-auto">
         <DashboardHeader onOpenMobileMenu={() => setMobileMenuOpen(true)} />
 
         <main
-          className="flex-1"
+          className="min-w-0 flex-1"
           style={{
             paddingTop: 'var(--space-xxl)',
             paddingBottom: 'var(--space-band)',

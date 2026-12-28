@@ -37,10 +37,10 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
   }
 
   return (
-    <div className="flex min-h-screen" style={{ backgroundColor: 'var(--color-canvas)' }}>
+    <div className="flex min-h-screen lg:h-screen lg:overflow-hidden" style={{ backgroundColor: 'var(--color-canvas)' }}>
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex ${collapsed ? 'lg:w-16' : 'lg:w-64'} lg:flex-col shrink-0 transition-[width] duration-200 ease-out`}
+        className={`hidden lg:flex lg:h-full ${collapsed ? 'lg:w-16' : 'lg:w-64'} lg:flex-col shrink-0 transition-[width] duration-200 ease-out`}
         style={{
           backgroundColor: 'var(--color-surface)',
           borderRight: '1px solid var(--color-hairline)',
@@ -80,7 +80,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
           </button>
         </div>
 
-        <nav aria-label={`${title} navigation`} className="flex-1 overflow-y-auto px-3 py-4">
+        <nav aria-label={`${title} navigation`} className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {navItems.map((item) => (
               <li key={item.path}>
@@ -224,7 +224,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
       )}
 
       {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-y-auto">
         <header
           className="sticky top-0 z-10"
           style={{ backgroundColor: 'var(--color-canvas)', borderBottom: '1px solid var(--color-hairline)' }}
@@ -270,7 +270,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
           </div>
         </header>
 
-        <main className="flex-1 min-w-0" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
+        <main className="min-w-0" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
           <Container>
             <div className="gg-animate-enter min-w-0">{children}</div>
           </Container>

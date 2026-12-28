@@ -231,7 +231,7 @@ export function Sidebar({
         {/* Primary Navigation */}
         <nav
           aria-label="Workspace navigation"
-          className="flex-1 overflow-y-auto px-3 py-4"
+          className="min-h-0 flex-1 overflow-y-auto px-3 py-4"
         >
           {!isCompact && (
             <p

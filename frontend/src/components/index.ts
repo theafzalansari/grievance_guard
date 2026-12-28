@@ -1,5 +1,4 @@
 export { BrandLogo } from './BrandLogo'
-export { CitizenBannerCarousel } from './CitizenBannerCarousel'
 export { Button } from './Button'
 export type { ButtonVariant } from './Button'
 export { Card } from './Card'
