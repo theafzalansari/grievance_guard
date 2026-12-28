@@ -93,7 +93,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                     borderRadius: 'var(--radius-xs)',
                     backgroundColor: isActive ? 'var(--color-canvas)' : 'transparent',
                     border: isActive ? '1px solid var(--color-hairline)' : '1px solid transparent',
-                    borderLeft: isActive && !collapsed ? '3px solid var(--color-link)' : '3px solid transparent',
+                    borderLeft: isActive ? '3px solid var(--color-link)' : '3px solid transparent',
                     color: isActive ? 'var(--color-ink)' : 'var(--color-body)',
                     fontWeight: isActive ? 600 : 400,
                     fontSize: 'var(--text-body-sm-size)',
@@ -153,8 +153,8 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
               fontWeight: 500,
             }}
           >
-            <LogOut size={collapsed ? 15 : 14} strokeWidth={1.75} aria-hidden="true" />
-            {!collapsed && t('nav.signOut')}
+            <LogOut size={14} strokeWidth={1.75} aria-hidden="true" />
+            {t('nav.signOut')}
           </button>
         </div>
       </aside>
@@ -270,7 +270,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
           </div>
         </header>
 
-        <main className="min-w-0" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
+        <main className="flex-1 min-w-0" style={{ paddingTop: 'var(--space-xxl)', paddingBottom: 'var(--space-band)' }}>
           <Container>
             <div className="gg-animate-enter min-w-0">{children}</div>
           </Container>

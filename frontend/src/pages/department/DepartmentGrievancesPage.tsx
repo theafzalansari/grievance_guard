@@ -1,7 +1,7 @@
 import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Button, Card, Modal, PriorityBadge } from '../../components'
+import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../../components'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
 import { PhotoUploadInput } from '../../components/PhotoUploadInput'
 import { ResolutionEvidenceSection } from '../../components/ResolutionEvidenceSection'
@@ -283,34 +283,34 @@ export function DepartmentGrievancesPage() {
             No grievances assigned to this department.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[740px] border-collapse text-left">
               <thead>
                 <tr style={{ backgroundColor: 'var(--color-surface)', borderBottom: '1px solid var(--color-hairline)' }}>
-                  <th className="type-body-xs px-6 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>ID</th>
-                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Title &amp; Category</th>
-                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Priority</th>
-                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Status</th>
-                  <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Manage</th>
+                  <th className="type-body-xs px-5 py-3 w-[150px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>ID</th>
+                  <th className="type-body-xs px-4 py-3 min-w-[220px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Title &amp; Category</th>
+                  <th className="type-body-xs px-4 py-3 w-[110px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Priority</th>
+                  <th className="type-body-xs px-4 py-3 w-[170px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Status</th>
+                  <th className="type-body-xs px-5 py-3 text-right sticky right-0 z-10 w-[110px]" style={{ color: 'var(--color-muted)', fontWeight: 600, backgroundColor: 'var(--color-surface)' }}>Manage</th>
                 </tr>
               </thead>
               <tbody>
                 {data?.items.map((item) => (
-                  <tr key={item.grievance_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-                    <td className="px-6 py-3.5 type-body-xs whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  <tr key={item.grievance_id} className="transition-colors hover:bg-[var(--color-surface-soft)]" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+                    <td className="px-5 py-3.5 type-body-xs font-mono whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                       {item.grievance_id}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{item.title}</p>
-                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{item.category}</p>
+                    <td className="px-4 py-3.5 max-w-[260px]">
+                      <p className="type-body-sm m-0 truncate" style={{ color: 'var(--color-ink)', fontWeight: 500 }} title={item.title}>{item.title}</p>
+                      <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-muted)' }} title={item.category}>{item.category}</p>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
                     </td>
-                    <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {item.status.replace('_', ' ')}
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <StatusBadge status={item.status} />
                     </td>
-                    <td className="px-6 py-3.5 text-right">
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap sticky right-0" style={{ backgroundColor: 'var(--color-canvas)' }}>
                       <Button variant="secondary" onClick={() => openModal(item)}>
                         <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
                         Manage

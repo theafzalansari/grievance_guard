@@ -2,7 +2,7 @@ import { ThemedSelect } from '../../components/ThemedSelect'
 import { ChevronLeft, ChevronRight, Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Card, Modal, PriorityBadge } from '../../components'
+import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../../components'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
 import { useLanguage } from '../../contexts/LanguageContext'
 import {
@@ -233,33 +233,35 @@ export function AdminGrievancesPage() {
           <p className="type-body-sm px-6 py-10 m-0 text-center" style={{ color: 'var(--color-muted)' }}>No matching grievances found.</p>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-left">
                 <thead>
                   <tr style={{ backgroundColor: 'var(--color-surface)', borderBottom: '1px solid var(--color-hairline)' }}>
-                    <th className="type-body-xs px-6 py-3">ID</th>
-                    <th className="type-body-xs px-4 py-3">Title &amp; Department</th>
-                    <th className="type-body-xs px-4 py-3">Priority</th>
-                    <th className="type-body-xs px-4 py-3">Status</th>
-                    <th className="type-body-xs px-6 py-3 text-right">Actions</th>
+                    <th className="type-body-xs px-5 py-3 w-[150px]">ID</th>
+                    <th className="type-body-xs px-4 py-3 min-w-[220px]">Title &amp; Department</th>
+                    <th className="type-body-xs px-4 py-3 w-[150px]">Priority</th>
+                    <th className="type-body-xs px-4 py-3 w-[170px]">Status</th>
+                    <th className="type-body-xs px-5 py-3 text-right sticky right-0 z-10 w-[110px]" style={{ backgroundColor: 'var(--color-surface)' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data?.items.map((item) => (
-                    <tr key={item.grievance_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-                      <td className="px-6 py-3 type-body-xs font-semibold">{item.grievance_id}</td>
-                      <td className="px-4 py-3">
-                        <p className="type-body-sm m-0 font-medium">{item.title}</p>
-                        <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+                    <tr key={item.grievance_id} className="transition-colors hover:bg-[var(--color-surface-soft)]" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+                      <td className="px-5 py-3 type-body-xs font-mono font-semibold whitespace-nowrap">{item.grievance_id}</td>
+                      <td className="px-4 py-3 max-w-[260px]">
+                        <p className="type-body-sm m-0 font-medium truncate" title={item.title}>{item.title}</p>
+                        <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-muted)' }} title={`${item.assigned_department || 'Unassigned'} · ${item.location.taluka}`}>
                           {item.assigned_department || 'Unassigned'} · {item.location.taluka}
                         </p>
                       </td>
-                      <td className="px-4 py-3 type-body-xs">
+                      <td className="px-4 py-3 type-body-xs whitespace-nowrap">
                         <PriorityBadge priority={(item.priority_band || item.priority || 'medium').toUpperCase()} />
                         {typeof item.priority_score === 'number' ? ` (${item.priority_score}/125)` : ''}
                       </td>
-                      <td className="px-4 py-3 type-body-xs">{item.status.replace(/_/g, ' ')}</td>
-                      <td className="px-6 py-3 text-right">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <StatusBadge status={item.status} />
+                      </td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap sticky right-0" style={{ backgroundColor: 'var(--color-canvas)' }}>
                         <Button variant="secondary" onClick={() => void openModal(item)}>
                           <Eye size={14} aria-hidden="true" />
                           Manage

@@ -147,25 +147,22 @@ class GrievanceRepository:
         return items, int(total)
 
     async def get_status_counts(self) -> dict[str, int]:
-        """Count operational grievances grouped by lifecycle bucket using indexed queries."""
-        total = await self._collection.count_documents({})
-        pending_statuses = (
+        """Count operational grievances grouped by lifecycle bucket in a single projected query."""
+        pending_statuses = {
             "submitted",
             "triaged",
             "in_review",
             "escalated",
             "pending_citizen_confirmation",
             "reopened",
-        )
-        resolved_statuses = ("resolved", "closed")
+        }
+        resolved_statuses = {"resolved", "closed"}
 
-        pending_review = 0
-        for st in pending_statuses:
-            pending_review += await self._collection.count_documents({"status": st})
-
-        resolved = 0
-        for st in resolved_statuses:
-            resolved += await self._collection.count_documents({"status": st})
+        cursor = self._collection.find({}, {"_id": 0, "status": 1}).limit(5000)
+        docs = await cursor.to_list(length=5000)
+        total = len(docs)
+        pending_review = sum(1 for d in docs if d.get("status") in pending_statuses)
+        resolved = sum(1 for d in docs if d.get("status") in resolved_statuses)
 
         return {
             "total_grievances": int(total),
@@ -180,25 +177,25 @@ class GrievanceRepository:
 
     async def list_open_for_sla_check(self, limit: int = 500) -> list[dict[str, Any]]:
         """Return open grievances (projected) for basic category-SLA elapsed calculation."""
-        pending_statuses = (
+        pending_statuses = [
             "submitted",
             "triaged",
             "in_review",
             "escalated",
             "pending_citizen_confirmation",
             "reopened",
-        )
-        open_docs: list[dict[str, Any]] = []
-        for st in pending_statuses:
-            cursor = self._collection.find({"status": st}).limit(limit)
-            open_docs.extend(await cursor.to_list(length=limit))
-        return open_docs
+        ]
+        cursor = self._collection.find(
+            {"status": {"$in": pending_statuses}},
+            {"_id": 0, "category_id": 1, "submission_date": 1, "created_at": 1, "status": 1},
+        ).limit(limit)
+        return await cursor.to_list(length=limit)
 
     async def get_department_grievance_counts(self) -> dict[str, int]:
         """Return count of operational grievances per department_id."""
         counts: dict[str, int] = {}
-        cursor = self._collection.find({}).limit(1000)
-        docs = await cursor.to_list(length=1000)
+        cursor = self._collection.find({}, {"_id": 0, "department_id": 1}).limit(5000)
+        docs = await cursor.to_list(length=5000)
         for doc in docs:
             dept_id = doc.get("department_id")
             if isinstance(dept_id, str) and dept_id:

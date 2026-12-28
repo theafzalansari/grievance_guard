@@ -98,6 +98,39 @@ def detect_copilot_language(
 
 def get_role_suggestions(role: CopilotRole) -> list[CopilotSuggestionItem]:
     """Return role-specific suggested prompts."""
+    if role == "admin":
+        return [
+            CopilotSuggestionItem(
+                id="adm-overview",
+                label="System workload",
+                prompt="Summarize system-wide pending grievances, escalations, and urgent cases.",
+                category="overview",
+            ),
+            CopilotSuggestionItem(
+                id="adm-sla",
+                label="SLA breaches",
+                prompt="Show cases at risk of SLA breach or already breached across departments.",
+                category="sla",
+            ),
+            CopilotSuggestionItem(
+                id="adm-priority",
+                label="Priority audit",
+                prompt="Explain the priority score and policy factors of the current grievance.",
+                category="priority",
+            ),
+            CopilotSuggestionItem(
+                id="adm-rag",
+                label="Similar precedents",
+                prompt="Find similar historical cases and how they were resolved.",
+                category="historical",
+            ),
+            CopilotSuggestionItem(
+                id="adm-draft",
+                label="Draft escalation note",
+                prompt="Draft a concise administrative escalation update for the current grievance.",
+                category="drafting",
+            ),
+        ]
     if role == "officer":
         return [
             CopilotSuggestionItem(
@@ -187,10 +220,10 @@ class StaffCopilotService:
         )
 
     def _assert_copilot_role(self, user: UserPublicResponse) -> CopilotRole:
-        if user.role not in {"officer", "department_user"}:
+        if user.role not in {"officer", "department_user", "admin"}:
             raise CopilotServiceError(
                 403,
-                "AI Staff Copilot is restricted to Officer and Department accounts.",
+                "AI Staff Copilot is restricted to Officer, Department, and Administrator accounts.",
             )
         return user.role  # type: ignore[return-value]
 
@@ -256,7 +289,7 @@ class StaffCopilotService:
 
         selected: list[tuple[str, dict[str, Any]]] = []
 
-        if role == "officer":
+        if role in {"officer", "admin"}:
             if effective_gid:
                 selected.append(("get_my_grievance_details", {"grievance_id": effective_gid}))
                 if any(k in lowered for k in ("priority", "critical", "score", "factor", "प्राधान्य", "प्राथमिकता")):
@@ -432,7 +465,7 @@ class StaffCopilotService:
 
         system_prompt = (
             "You are the GrievanceGuard AI Staff Copilot, a read-only advisory assistant for "
-            f"{'an Officer' if role == 'officer' else 'a Department Manager'}.\n"
+            f"{'an Officer' if role == 'officer' else 'an Administrator' if role == 'admin' else 'a Department Manager'}.\n"
             f"Respond ONLY in {detected_lang}.\n"
             "STRICT RULES:\n"
             "1. Use ONLY the verified JSON facts from BACKEND_DATA below. Never invent grievance IDs, counts, deadlines, or past cases.\n"

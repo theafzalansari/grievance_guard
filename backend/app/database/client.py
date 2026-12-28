@@ -203,6 +203,13 @@ class DatabaseManager:
                 self._database = None
             return False
 
+    async def ensure_connected(self) -> Any:
+        """Return active database handle, attempting lazy reconnect if startup failed."""
+        if not self.is_connected or self._database is None:
+            if self._uri and not self._is_placeholder_uri(self._uri):
+                await self.connect(self._uri, self._database_name)
+        return self.database
+
     async def close(self) -> None:
         """Close the AsyncMongoClient cleanly during application shutdown."""
         if self._client is not None:
@@ -215,6 +222,6 @@ class DatabaseManager:
 db_manager = DatabaseManager()
 
 
-def get_database() -> Any:
+async def get_database() -> Any:
     """FastAPI dependency returning the active MongoDB database handle."""
-    return db_manager.database
+    return await db_manager.ensure_connected()

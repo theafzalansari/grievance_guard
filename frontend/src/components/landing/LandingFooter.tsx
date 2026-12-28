@@ -1,13 +1,20 @@
 import { ArrowRight, Search } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useOptionalAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { getDefaultRouteForRole } from '../../services/authService'
 import { BrandLogo } from '../BrandLogo'
 
 export function LandingFooter() {
+  const auth = useOptionalAuth()
+  const user = auth?.user ?? null
   const { t } = useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
+  const isCitizen = user?.role === 'citizen'
+  const isStaff = Boolean(user && user.role !== 'citizen')
+  const staffHome = user ? getDefaultRouteForRole(user.role) : '/app/overview'
 
   const handleSectionClick = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     e.preventDefault()
@@ -41,13 +48,39 @@ export function LandingFooter() {
         </p>
 
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row sm:items-center">
-          <Link
-            to="/submit-grievance"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-6 text-[14px] font-medium no-underline hover:no-underline btn-mainline-primary"
-          >
-            <span>{t('landing.ctaSubmit')}</span>
-            <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
-          </Link>
+          {isCitizen ? (
+            <Link
+              to="/citizen/submit"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-6 text-[14px] font-medium no-underline hover:no-underline btn-mainline-primary"
+            >
+              <span>{t('landing.ctaSubmit')}</span>
+              <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+            </Link>
+          ) : isStaff ? (
+            <Link
+              to={staffHome}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-6 text-[14px] font-medium no-underline hover:no-underline btn-mainline-primary"
+            >
+              <span>{t('nav.myWorkspace')}</span>
+              <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+            </Link>
+          ) : (
+            <>
+              <Link
+                to="/citizen/login?next=/citizen/submit"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-6 text-[14px] font-medium no-underline hover:no-underline btn-mainline-primary"
+              >
+                <span>{t('landing.citizenSignInCta')}</span>
+                <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+              </Link>
+              <Link
+                to="/register"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-6 text-[14px] font-medium no-underline hover:no-underline btn-mainline-secondary"
+              >
+                <span>{t('landing.registerCitizenCta')}</span>
+              </Link>
+            </>
+          )}
 
           <Link
             to="/track-grievance"
@@ -57,6 +90,11 @@ export function LandingFooter() {
             <span>{t('landing.ml.heroTrackCta')}</span>
           </Link>
         </div>
+        {!user && (
+          <p className="mx-auto m-0 mt-3 max-w-[520px] text-[12.5px] leading-[1.45]" style={{ color: 'var(--color-muted)' }}>
+            {t('landing.authRequiredNote')}
+          </p>
+        )}
       </div>
 
       {/* Multi-Column Hairline Footer Links */}
@@ -101,15 +139,48 @@ export function LandingFooter() {
                   {t('landing.ml.footerCitizensCol')}
                 </h3>
                 <ul className="m-0 p-0 list-none flex flex-col gap-2.5">
-                  <li>
-                    <Link
-                      to="/submit-grievance"
-                      className="text-[14px] no-underline hover:underline"
-                      style={{ color: 'var(--color-muted)' }}
-                    >
-                      {t('landing.ctaSubmit')}
-                    </Link>
-                  </li>
+                  {isCitizen ? (
+                    <li>
+                      <Link
+                        to="/citizen/submit"
+                        className="text-[14px] no-underline hover:underline"
+                        style={{ color: 'var(--color-muted)' }}
+                      >
+                        {t('landing.ctaSubmit')}
+                      </Link>
+                    </li>
+                  ) : isStaff ? (
+                    <li>
+                      <Link
+                        to={staffHome}
+                        className="text-[14px] no-underline hover:underline"
+                        style={{ color: 'var(--color-muted)' }}
+                      >
+                        {t('nav.myWorkspace')}
+                      </Link>
+                    </li>
+                  ) : (
+                    <>
+                      <li>
+                        <Link
+                          to="/citizen/login?next=/citizen/submit"
+                          className="text-[14px] no-underline hover:underline"
+                          style={{ color: 'var(--color-muted)' }}
+                        >
+                          {t('landing.citizenSignInCta')}
+                        </Link>
+                      </li>
+                      <li>
+                        <Link
+                          to="/register"
+                          className="text-[14px] no-underline hover:underline"
+                          style={{ color: 'var(--color-muted)' }}
+                        >
+                          {t('landing.registerCitizenCta')}
+                        </Link>
+                      </li>
+                    </>
+                  )}
                   <li>
                     <Link
                       to="/track-grievance"
@@ -205,15 +276,44 @@ export function LandingFooter() {
           </div>
 
           <div
-            className="mt-10 pt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+            className="mt-10 pt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
             style={{ borderTop: '1px solid var(--color-hairline)' }}
           >
             <p className="m-0 text-[12px]" style={{ color: 'var(--color-muted)' }}>
               {t('footer.copyright')}
             </p>
-            <p className="m-0 text-[12px]" style={{ color: 'var(--color-muted)' }}>
-              {t('landing.ml.footerNote')}
-            </p>
+            <div className="flex flex-wrap items-center gap-4 text-[12px]">
+              <a
+                href="/#faq"
+                onClick={(e) => handleSectionClick(e, 'faq')}
+                className="no-underline hover:underline"
+                style={{ color: 'var(--color-muted)' }}
+              >
+                {t('landing.ml.navFaq')}
+              </a>
+              <Link
+                to="/portal-selection"
+                className="no-underline hover:underline"
+                style={{ color: 'var(--color-muted)' }}
+              >
+                {t('landing.ml.footerSignInLink')}
+              </Link>
+              <span style={{ color: 'var(--color-muted)' }}>
+                {t('landing.ml.footerNote')}
+              </span>
+            </div>
+          </div>
+
+          {/* Oversized Editorial GRIEVANCEGUARD Signature Wordmark */}
+          <div
+            className="gg-wordmark-3d-stage gg-footer-wordmark-parallax mt-12 pt-8 flex items-center justify-center gap-3 sm:gap-5"
+            style={{ borderTop: '1px solid var(--color-hairline)' }}
+            data-testid="footer-3d-wordmark"
+          >
+            <BrandLogo size={48} className="hidden md:block shrink-0 opacity-90" />
+            <span aria-hidden="true" className="gg-wordmark-3d">
+              GRIEVANCEGUARD
+            </span>
           </div>
         </div>
       </div>

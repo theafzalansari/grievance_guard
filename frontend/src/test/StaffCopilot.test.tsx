@@ -40,19 +40,29 @@ describe('AI Staff Copilot', () => {
     localStorage.clear()
   })
 
-  it('hides launcher for admin and citizen roles', () => {
-    for (const role of ['admin', 'citizen'] as const) {
-      vi.spyOn(authContext, 'useOptionalAuth').mockReturnValue(makeAuthValue(role))
-      render(
-        <MemoryRouter>
-          <LanguageProvider>
-            <StaffCopilot />
-          </LanguageProvider>
-        </MemoryRouter>,
-      )
-      expect(screen.queryByTestId('staff-copilot-launcher')).toBeNull()
-      cleanup()
-    }
+  it('shows launcher for admin and hides launcher for citizen role', () => {
+    vi.spyOn(authContext, 'useOptionalAuth').mockReturnValue(makeAuthValue('admin'))
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <StaffCopilot />
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByTestId('staff-copilot-launcher')).toBeTruthy()
+    expect(screen.getByTestId('staff-copilot-bubble')).toBeTruthy()
+    cleanup()
+
+    vi.spyOn(authContext, 'useOptionalAuth').mockReturnValue(makeAuthValue('citizen'))
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <StaffCopilot />
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByTestId('staff-copilot-launcher')).toBeNull()
+    cleanup()
   })
 
   it('renders officer suggestions, active grievance context, chat response, and retry on error', async () => {

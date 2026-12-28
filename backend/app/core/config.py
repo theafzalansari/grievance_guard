@@ -115,6 +115,9 @@ class Settings(BaseSettings):
     ai_image_detection_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
     ai_image_detection_max_images_per_side: int = Field(default=3, ge=1, le=5)
 
+    # Rate Limiting (slowapi) — disabled automatically under pytest
+    rate_limit_enabled: bool = Field(default=True)
+
     # Phase 16: Agentic Action Layer & Outgoing Webhooks
     webhooks_enabled: bool = Field(default=False)
     webhook_endpoint_url: str | None = Field(default=None)

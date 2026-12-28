@@ -30,6 +30,9 @@ function loadInitialLanguage(): UiLanguage {
     if (stored === 'en' || stored === 'hi' || stored === 'mr') {
       return stored
     }
+    const browserLang = (window.navigator.language || '').toLowerCase()
+    if (browserLang.startsWith('hi')) return 'hi'
+    if (browserLang.startsWith('mr')) return 'mr'
   } catch {
     // Ignore storage errors
   }

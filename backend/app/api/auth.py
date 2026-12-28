@@ -15,6 +15,7 @@ from app.api.auth_deps import (
     get_current_user,
 )
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import limiter
 from app.database.audit_repository import AuditRepository
 from app.database.auth_repository import AuthRepository, DuplicateUserEmailError
 from app.database.client import get_database
@@ -118,7 +119,9 @@ def _clear_auth_cookies(response: Response, settings: Settings) -> None:
     status_code=status.HTTP_201_CREATED,
     summary="Register a new citizen account",
 )
+@limiter.limit("10/minute")
 async def register_citizen(
+    request: Request,
     payload: RegisterRequest,
     response: Response,
     service: AuthService = Depends(get_auth_service),
@@ -149,7 +152,9 @@ async def register_citizen(
     status_code=status.HTTP_201_CREATED,
     summary="Initiate citizen registration and generate MongoDB-stored OTP",
 )
+@limiter.limit("10/minute")
 async def initiate_citizen_registration(
+    request: Request,
     payload: RegisterRequest,
     service: AuthService = Depends(get_auth_service),
 ) -> RegisterInitiateResponse:
@@ -166,7 +171,9 @@ async def initiate_citizen_registration(
     response_model=AuthResponse,
     summary="Verify 6-digit registration OTP and activate citizen account",
 )
+@limiter.limit("10/minute")
 async def verify_citizen_registration_otp(
+    request: Request,
     payload: RegisterVerifyOtpRequest,
     response: Response,
     service: AuthService = Depends(get_auth_service),
@@ -192,7 +199,9 @@ async def verify_citizen_registration_otp(
     response_model=RegisterResendOtpResponse,
     summary="Resend citizen registration OTP with cooldown and limit enforcement",
 )
+@limiter.limit("10/minute")
 async def resend_citizen_registration_otp(
+    request: Request,
     payload: RegisterResendOtpRequest,
     service: AuthService = Depends(get_auth_service),
 ) -> RegisterResendOtpResponse:
@@ -207,6 +216,7 @@ async def resend_citizen_registration_otp(
     response_model=AuthResponse,
     summary="Authenticate with email and password",
 )
+@limiter.limit("10/minute")
 async def login(
     payload: LoginRequest,
     request: Request,
@@ -252,7 +262,9 @@ async def login(
     status_code=status.HTTP_201_CREATED,
     summary="Initiate citizen registration and generate MongoDB-stored OTP",
 )
+@limiter.limit("10/minute")
 async def initiate_citizen_registration(
+    request: Request,
     payload: RegisterRequest,
     service: AuthService = Depends(get_auth_service),
 ) -> RegisterInitiateResponse:
@@ -269,7 +281,9 @@ async def initiate_citizen_registration(
     response_model=AuthResponse,
     summary="Verify 6-digit registration OTP and activate citizen account",
 )
+@limiter.limit("10/minute")
 async def verify_citizen_registration_otp(
+    request: Request,
     payload: RegisterVerifyOtpRequest,
     response: Response,
     service: AuthService = Depends(get_auth_service),
@@ -295,7 +309,9 @@ async def verify_citizen_registration_otp(
     response_model=RegisterResendOtpResponse,
     summary="Resend citizen registration OTP with cooldown and limit enforcement",
 )
+@limiter.limit("10/minute")
 async def resend_citizen_registration_otp(
+    request: Request,
     payload: RegisterResendOtpRequest,
     service: AuthService = Depends(get_auth_service),
 ) -> RegisterResendOtpResponse:
@@ -394,6 +410,7 @@ async def update_me(
     status_code=status.HTTP_200_OK,
     summary="Request a password reset email",
 )
+@limiter.limit("10/minute")
 async def forgot_password(
     payload: ForgotPasswordRequest,
     request: Request,
@@ -425,7 +442,9 @@ async def forgot_password(
     status_code=status.HTTP_200_OK,
     summary="Reset password using a single-use recovery token",
 )
+@limiter.limit("10/minute")
 async def reset_password(
+    request: Request,
     payload: ResetPasswordRequest,
     service: AuthService = Depends(get_auth_service),
 ) -> ResetPasswordResponse:

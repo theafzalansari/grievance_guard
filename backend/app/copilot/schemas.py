@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.grievance import GrievanceLanguage
 
-CopilotRole = Literal["officer", "department_user"]
+CopilotRole = Literal["officer", "department_user", "admin"]
 CopilotLanguageOption = Literal["auto", "English", "Hindi", "Marathi"]
 
 

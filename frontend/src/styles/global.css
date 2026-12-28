@@ -211,42 +211,60 @@
   );
 }
 
-/* Mainline Warm Champagne Button Hover Helpers */
+/* DESIGN.md Glowing Green Pill Primary & Hairline Secondary Buttons */
 .btn-mainline-primary {
   background-color: var(--color-champagne);
   color: var(--color-champagne-ink);
   border: 1px solid var(--color-champagne-border);
+  border-radius: 9999px;
   font-weight: 600;
-  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 30px -10px rgba(74, 174, 94, 0.6);
+  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
 .btn-mainline-primary:hover:not(:disabled) {
   background-color: var(--color-champagne-hover);
-  border-color: var(--color-champagne-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 34px -8px rgba(74, 174, 94, 0.72);
 }
 
 .btn-mainline-secondary {
-  background-color: var(--color-canvas);
+  background-color: var(--color-surface);
   color: var(--color-ink);
-  border: 1px solid var(--color-hairline);
-  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.06);
-  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 9999px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .btn-mainline-secondary:hover:not(:disabled) {
-  background-color: var(--color-surface);
-  border-color: var(--color-hairline-strong);
+  background-color: var(--color-surface-soft);
+  border-color: var(--color-link);
 }
 
-/* Warm Champagne Hero Gradient */
+/* DESIGN.md Hero Radial Green Glow + Matrix Grid on Dark Canvas */
 .landing-hero-gradient {
-  background: linear-gradient(
-    180deg,
-    var(--color-hero-top) 0%,
-    var(--color-hero-mid) 54%,
-    var(--color-hero-bottom) 82%,
-    var(--color-canvas) 100%
-  );
+  background:
+    radial-gradient(closest-side at 50% 28%, rgba(74, 174, 94, 0.22), rgba(0, 0, 0, 0) 70%),
+    linear-gradient(90deg, rgba(74, 174, 94, 0.07) 1px, rgba(0, 0, 0, 0) 1px),
+    linear-gradient(rgba(74, 174, 94, 0.07) 1px, rgba(0, 0, 0, 0) 1px),
+    linear-gradient(
+      180deg,
+      var(--color-hero-top) 0%,
+      var(--color-hero-mid) 60%,
+      var(--color-canvas) 100%
+    );
+  background-size: 100% 100%, 48px 48px, 48px 48px, 100% 100%;
+}
+
+.font-mono,
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-orange);
+  outline-offset: 2px;
 }
 
 /* ==========================================================================
@@ -269,14 +287,27 @@
 
 .landing-container {
   width: 100%;
-  max-width: 1220px;
+  max-width: 1380px;
   margin-inline: auto;
-  padding-inline: 16px;
+  padding-inline: clamp(16px, 3vw, 40px);
 }
 
-@media (min-width: 640px) {
-  .landing-container {
-    padding-inline: 24px;
+@keyframes ggFadeUp {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.gg-animate-enter {
+  animation: ggFadeUp 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gg-animate-enter {
+    animation: none;
   }
 }
 
@@ -373,4 +404,192 @@
   .landing-accordion-panel {
     transition: none;
   }
+
+  .gg-wordmark-3d {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+ * Oversized Editorial Footer Wordmark & Geometric Section Transitions
+ * ========================================================================== */
+.gg-wordmark-3d-stage {
+  overflow: hidden;
+  user-select: none;
+}
+
+.gg-wordmark-3d {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.95rem, 8.1vw, 7.6rem);
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(53, 168, 91, 0.88) 62%,
+    rgba(18, 61, 43, 0.98) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gg-pixel-divider {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  height: 14px;
+  opacity: 0.85;
+}
+
+.gg-pixel-block {
+  border-radius: 3px;
+  height: 100%;
+}
+
+/* ==========================================================================
+ * Public Website Alternating Section Art Direction (Dark & Light Surfaces)
+ * ========================================================================== */
+[data-surface="dark"] {
+  --color-canvas: #080D0A;
+  --color-surface: #0E1B14;
+  --color-surface-soft: #123D2B;
+  --color-hero-top: #0B1912;
+  --color-hero-mid: #080D0A;
+  --color-ink: #FFFFFF;
+  --color-body: #DCE7E0;
+  --color-muted: #9BB0A3;
+  --color-faint: #6D8477;
+  --color-hairline: rgba(255, 255, 255, 0.12);
+  --color-hairline-strong: rgba(53, 168, 91, 0.34);
+  --color-primary: #35A85B;
+  --color-link: #35A85B;
+  --color-orange: #F28C28;
+  --color-champagne: #35A85B;
+  --color-champagne-border: #2B8A4B;
+  --color-champagne-ink: #080D0A;
+  --color-primary-soft: rgba(53, 168, 91, 0.16);
+  --color-primary-border: rgba(53, 168, 91, 0.36);
+  background-color: var(--color-canvas);
+  color: var(--color-body);
+}
+
+[data-surface="light"] {
+  --color-canvas: #F7F5EC;
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #EDE9DA;
+  --color-ink: #080D0A;
+  --color-body: #24382D;
+  --color-muted: #4C6255;
+  --color-faint: #6E8276;
+  --color-hairline: rgba(18, 61, 43, 0.14);
+  --color-hairline-strong: rgba(18, 61, 43, 0.28);
+  --color-primary: #123D2B;
+  --color-link: #123D2B;
+  --color-orange: #F28C28;
+  --color-champagne: #123D2B;
+  --color-champagne-border: #0C2B1E;
+  --color-champagne-ink: #FFFFFF;
+  --color-primary-soft: rgba(53, 168, 91, 0.12);
+  --color-primary-border: rgba(18, 61, 43, 0.26);
+  background-color: var(--color-canvas);
+  color: var(--color-body);
+}
+
+@keyframes ggFaqRing {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(53, 168, 91, 0.45), 0 12px 28px -8px rgba(8, 13, 10, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(53, 168, 91, 0), 0 12px 28px -8px rgba(8, 13, 10, 0.65);
+  }
+}
+
+.gg-faq-fab {
+  animation: ggFaqRing 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gg-faq-fab {
+    animation: none;
+  }
+  .gg-shield-float,
+  .gg-shield-ring-slow,
+  .gg-shield-ring-fast,
+  .gg-shield-wave,
+  .gg-shield-pulse-stamp {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+ * Shield Story Companion — Layered CSS 3D Transforms (transform + opacity only)
+ * ========================================================================== */
+@keyframes ggShieldFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes ggShieldSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ggShieldWave {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes ggShieldStamp {
+  0% {
+    transform: scale(0.92);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.gg-shield-float {
+  animation: ggShieldFloat 4.2s ease-in-out infinite;
+}
+
+.gg-shield-ring-slow {
+  animation: ggShieldSpin 18s linear infinite;
+}
+
+.gg-shield-ring-fast {
+  animation: ggShieldSpin 7s linear infinite;
+}
+
+.gg-shield-wave {
+  animation: ggShieldWave 2.2s ease-out infinite;
+}
+
+.gg-shield-pulse-stamp {
+  animation: ggShieldStamp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.gg-shield-paused * {
+  animation-play-state: paused !important;
 }

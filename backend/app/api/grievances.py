@@ -3,13 +3,19 @@
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.ai.ai_image_detection_schemas import AIImageDetectionResponse
 from app.ai.ai_image_detection_service import AIImageDetectionService
 from app.ai.gemini_client import GeminiClient
 from app.ai.image_check_service import BeforeAfterImageCheckService
-from app.api.auth_deps import get_optional_current_user, require_officer_route_access, require_roles
+from app.api.auth_deps import (
+    get_optional_current_user,
+    require_officer_route_access,
+    require_roles,
+    user_can_access_full_grievance,
+)
+from app.core.rate_limit import limiter
 from app.api.clusters import get_cluster_service
 from app.api.sla import get_sla_service
 from app.core.config import Settings, get_settings
@@ -107,13 +113,78 @@ def _normalize_utc(dt: datetime | None) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
+def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
+    """Return a redacted public tracking view safe for unauthenticated visitors.
+
+    Keeps only the non-sensitive fields rendered by the public Track Grievance
+    page (tracking id, title, status, category, department, dates, SLA flags)
+    while stripping complaint narrative, attachments, submitter/staff
+    identifiers, internal notes, resolution/dispute details, and predictions.
+    """
+    sensitive = record.is_sensitive or record.identity_hiding_required
+    location = record.location
+    broad_locality = record.broad_location_locality
+    if sensitive:
+        location = location.model_copy(update={"village_or_city": location.taluka})
+        broad_locality = record.broad_location_taluka
+    return record.model_copy(
+        update={
+            "title": (
+                "Restricted case — details available to authorized personnel"
+                if sensitive
+                else record.title
+            ),
+            "description": (
+                "Complaint details are available to the complainant "
+                "and assigned officers."
+            ),
+            "complaint_text": None,
+            "attachments": [],
+            "location": location,
+            "broad_location_locality": broad_locality,
+            "requires_human_review": False,
+            "routing_decision": None,
+            "auto_resolution_allowed": False,
+            "potential_duplicates": [],
+            "followed_cluster_id": None,
+            "follow_cluster_status": None,
+            "follow_cluster_message": None,
+            "submitted_by_user_id": None,
+            "assigned_staff_user_id": None,
+            "assignment_history": [],
+            "progress_notes": [],
+            "resolution_note": None,
+            "resolution_proposed_by_user_id": None,
+            "resolution_proposed_by_name": None,
+            "resolution_proposed_at": None,
+            "resolution_attachments": [],
+            "resolution_image_check": None,
+            "resolution_history": [],
+            "citizen_confirmation_status": None,
+            "citizen_confirmed_at": None,
+            "dispute_reason": None,
+            "dispute_explanation": None,
+            "disputed_at": None,
+            "reopened_at": None,
+            "escalation_reason": None,
+            "priority_score": None,
+            "priority_band": None,
+            "priority_explanation": None,
+            "sla_prediction": None,
+            "latest_sla_alert_at": None,
+        }
+    )
+
+
 @router.post(
     "",
     response_model=GrievanceResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a grievance (development stage)",
 )
+@limiter.limit("15/minute")
 async def create_grievance(
+    request: Request,
     payload: GrievanceCreateRequest,
     service: GrievanceService = Depends(get_grievance_service),
     current_user: UserPublicResponse | None = Depends(get_optional_current_user),
@@ -185,7 +256,13 @@ async def get_grievance(
     service: GrievanceService = Depends(get_grievance_service),
     current_user: UserPublicResponse | None = Depends(get_optional_current_user),
 ) -> GrievanceResponse:
-    """Retrieve a single grievance or return 404 if not found."""
+    """Retrieve a single grievance or return 404 if not found.
+
+    Unauthenticated visitors receive a redacted public tracking view.
+    Authenticated staff (admin/officer, or department_user within their own
+    department) and the owning citizen receive the full record; any other
+    authenticated user receives 403.
+    """
     try:
         record = await service.get_grievance(grievance_id)
     except GrievanceNotFoundError as exc:
@@ -193,11 +270,12 @@ async def get_grievance(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
-    if (
-        current_user is not None
-        and current_user.role == "citizen"
-        and record.submitted_by_user_id
-        and record.submitted_by_user_id != current_user.user_id
+    if current_user is None:
+        return _public_tracking_response(record)
+    if not user_can_access_full_grievance(
+        current_user,
+        department_id=record.department_id,
+        submitted_by_user_id=record.submitted_by_user_id,
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

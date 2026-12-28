@@ -13,6 +13,7 @@ import * as auditService from '../services/auditService'
 import * as clusterService from '../services/clusterService'
 import * as dashboardService from '../services/dashboardService'
 import * as healthService from '../services/healthService'
+import * as slaService from '../services/slaService'
 import { PREFERENCES_STORAGE_KEY } from '../services/preferencesStore'
 
 describe('Dashboard UX, AI Operations & Settings Enhancements', () => {
@@ -131,7 +132,7 @@ describe('Dashboard UX, AI Operations & Settings Enhancements', () => {
     await waitFor(() => expect(updateSpy).toHaveBeenCalledWith('CLU-2026-000099', 'monitoring'))
   })
 
-  it('renders all 9 Platform Milestones and Operational Activity empty state on Overview', async () => {
+  it('renders SLA Alerts & Escalations and Operational Shortcuts on cleaned Officer Overview', async () => {
     vi.spyOn(healthService, 'fetchHealthStatus').mockResolvedValue({
       status: 'ok',
       service: 'GrievanceGuard API',
@@ -150,11 +151,11 @@ describe('Dashboard UX, AI Operations & Settings Enhancements', () => {
       recent_grievances: [],
       reference_counts: { categories: 30, department_directory: 20, grievance_history: 800 },
     })
-    vi.spyOn(auditService, 'fetchAuditLogs').mockResolvedValue({
+    vi.spyOn(slaService, 'fetchSlaAlerts').mockResolvedValue({
       items: [],
       total: 0,
       page: 1,
-      page_size: 4,
+      page_size: 5,
       total_pages: 0,
     })
 
@@ -173,9 +174,11 @@ describe('Dashboard UX, AI Operations & Settings Enhancements', () => {
       </MemoryRouter>,
     )
 
-    await waitFor(() => expect(screen.getByText('No activity events yet')).toBeInTheDocument())
-    expect(screen.getByText('9/9 Complete')).toBeInTheDocument()
-    expect(screen.getByText(/Phase 9:/i)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('No active SLA alerts')).toBeInTheDocument())
+    expect(screen.getByText('SLA Alerts & Escalations')).toBeInTheDocument()
+    expect(screen.getByText('Operational Shortcuts')).toBeInTheDocument()
+    expect(screen.queryByText('Platform Milestones')).not.toBeInTheDocument()
+    expect(screen.queryByText('Operational Activity')).not.toBeInTheDocument()
   })
 
   it('renders AiOperationsPage with all 5 LangGraph agents and RAG stats', async () => {

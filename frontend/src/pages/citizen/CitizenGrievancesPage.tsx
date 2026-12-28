@@ -1,7 +1,7 @@
 import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Modal } from '../../components'
+import { Button, Card, Modal, StatusBadge } from '../../components'
 import { OrderTracker, trackerStateForStatus } from '../../components/animated/OrderTracker'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
@@ -152,34 +152,36 @@ export function CitizenGrievancesPage() {
             No grievances found.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
                 <tr style={{ backgroundColor: 'var(--color-surface)', borderBottom: '1px solid var(--color-hairline)' }}>
-                  <th className="type-body-xs px-6 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Tracking ID</th>
-                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Title &amp; Category</th>
-                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Department</th>
-                  <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Status</th>
-                  <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Details</th>
+                  <th className="type-body-xs px-5 py-3 w-[150px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Tracking ID</th>
+                  <th className="type-body-xs px-4 py-3 min-w-[200px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Title &amp; Category</th>
+                  <th className="type-body-xs px-4 py-3 hidden sm:table-cell w-[160px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Department</th>
+                  <th className="type-body-xs px-4 py-3 w-[170px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Status</th>
+                  <th className="type-body-xs px-5 py-3 text-right sticky right-0 z-10 w-[100px]" style={{ color: 'var(--color-muted)', fontWeight: 600, backgroundColor: 'var(--color-surface)' }}>Details</th>
                 </tr>
               </thead>
               <tbody>
                 {data?.items.map((item) => (
-                  <tr key={item.grievance_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-                    <td className="px-6 py-3.5 type-body-xs whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                  <tr key={item.grievance_id} className="transition-colors hover:bg-[var(--color-surface-soft)]" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+                    <td className="px-5 py-3.5 type-body-xs font-mono whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                       {item.grievance_id}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{item.title}</p>
-                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{item.category}</p>
+                    <td className="px-4 py-3.5 max-w-[240px]">
+                      <p className="type-body-sm m-0 truncate" style={{ color: 'var(--color-ink)', fontWeight: 500 }} title={item.title}>{item.title}</p>
+                      <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-muted)' }} title={item.category}>{item.category}</p>
                     </td>
-                    <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                      {item.assigned_department || 'Pending'}
+                    <td className="px-4 py-3.5 type-body-xs hidden sm:table-cell max-w-[160px]" style={{ color: 'var(--color-muted)' }}>
+                      <span className="block truncate" title={item.assigned_department || 'Pending'}>
+                        {item.assigned_department || 'Pending'}
+                      </span>
                     </td>
-                    <td className="px-4 py-3.5 type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {item.status.replace('_', ' ')}
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <StatusBadge status={item.status} />
                     </td>
-                    <td className="px-6 py-3.5 text-right">
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap sticky right-0" style={{ backgroundColor: 'var(--color-canvas)' }}>
                       <Button variant="secondary" onClick={() => handleView(item.grievance_id)}>
                         <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
                         View

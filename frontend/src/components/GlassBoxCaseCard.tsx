@@ -109,6 +109,9 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
       detail: data.historical_rag.executed ? (
         <div className="type-body-xs flex flex-col gap-1" style={{ color: 'var(--color-body)' }}>
           <span>{t('glassbox.similarCases')}: {data.historical_rag.similar_cases_count}</span>
+          {data.historical_rag.status_detail && (
+            <span style={{ color: 'var(--color-muted)' }}>{data.historical_rag.status_detail}</span>
+          )}
           {data.historical_rag.precedents.slice(0, 3).map((p) => (
             <span key={p.grievance_id}>
               • {p.grievance_id} {p.similarity_score != null ? `(${Math.round(p.similarity_score * 100)}%)` : ''}
@@ -116,7 +119,9 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
           ))}
         </div>
       ) : (
-        <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{t('glassbox.notAvailable')}</p>
+        <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+          {data.historical_rag.status_detail || t('glassbox.notAvailable')}
+        </p>
       ),
     },
     {
@@ -130,7 +135,14 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
       status: 'complete',
       detail: (
         <div className="type-body-xs flex flex-col gap-1" style={{ color: 'var(--color-body)' }}>
-          <span>Rules: {data.policy.applied_rule_ids.length > 0 ? data.policy.applied_rule_ids.join(', ') : t('glassbox.notAvailable')}</span>
+          <span>
+            Rules:{' '}
+            {data.policy.applied_rule_ids.length > 0
+              ? data.policy.applied_rule_ids.join(', ')
+              : data.policy.category_master_id
+                ? `Category Master (${data.policy.category_master_id})`
+                : t('glassbox.notAvailable')}
+          </span>
           <span>Human Review: {data.policy.requires_human_review ? 'Required' : 'Standard'}</span>
           {data.policy.priority_score != null && (
             <span className="inline-flex flex-wrap items-center gap-1.5">Priority: {data.policy.priority_score}/125 <PriorityBadge priority={data.policy.priority_band} /></span>

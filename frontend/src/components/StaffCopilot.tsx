@@ -6,7 +6,6 @@ import {
   ExternalLink,
   RotateCcw,
   Send,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -23,6 +22,7 @@ import {
   type CopilotReference,
   type CopilotSuggestionItem,
 } from '../services/copilotService'
+import { AssistantMascotIcon } from './AssistantMascotIcon'
 import { ChainOfThought } from './animated/ChainOfThought'
 
 interface ChatMessage {
@@ -42,6 +42,75 @@ export interface StaffCopilotProps {
 
 const GRIEVANCE_ID_QUERY_RE = /\bGG-\d{4}-\d{4,8}\b/i
 
+const FALLBACK_ROLE_SUGGESTIONS: Record<'admin' | 'officer' | 'department_user', CopilotSuggestionItem[]> = {
+  admin: [
+    {
+      id: 'adm-overview',
+      label: 'System workload',
+      prompt: 'Summarize system-wide pending grievances, escalations, and urgent cases.',
+      category: 'overview',
+    },
+    {
+      id: 'adm-sla',
+      label: 'SLA breaches',
+      prompt: 'Show cases at risk of SLA breach or already breached across departments.',
+      category: 'sla',
+    },
+    {
+      id: 'adm-priority',
+      label: 'Priority audit',
+      prompt: 'Explain the priority score and policy factors of the current grievance.',
+      category: 'priority',
+    },
+    {
+      id: 'adm-rag',
+      label: 'Similar precedents',
+      prompt: 'Find similar historical cases and how they were resolved.',
+      category: 'historical',
+    },
+  ],
+  officer: [
+    {
+      id: 'off-workload',
+      label: 'Pending workload',
+      prompt: 'Summarize my pending grievances and urgent cases.',
+      category: 'workload',
+    },
+    {
+      id: 'off-sla',
+      label: 'SLA at risk',
+      prompt: 'Show cases at risk of SLA breach or already breached.',
+      category: 'sla',
+    },
+    {
+      id: 'off-priority',
+      label: 'Explain priority',
+      prompt: 'Explain the priority score and policy factors of the current grievance.',
+      category: 'priority',
+    },
+  ],
+  department_user: [
+    {
+      id: 'dept-overview',
+      label: 'Department summary',
+      prompt: "Summarize our department's grievance workload and resolution performance.",
+      category: 'overview',
+    },
+    {
+      id: 'dept-sla',
+      label: 'Overdue & breached',
+      prompt: 'Show our overdue grievances and categories with the most SLA breaches.',
+      category: 'sla',
+    },
+    {
+      id: 'dept-team',
+      label: 'Officer workload',
+      prompt: 'Analyze officer workload distribution and pending overdue cases.',
+      category: 'team',
+    },
+  ],
+}
+
 export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
   const auth = useOptionalAuth()
   const user = auth?.user ?? null
@@ -50,7 +119,8 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
   const location = useLocation()
   const [searchParams] = useSearchParams()
 
-  const isAllowedRole = user?.role === 'officer' || user?.role === 'department_user'
+  const isAllowedRole =
+    user?.role === 'officer' || user?.role === 'department_user' || user?.role === 'admin'
 
   const detectedContextGrievanceId = useMemo(() => {
     if (activeGrievanceId && GRIEVANCE_ID_QUERY_RE.test(activeGrievanceId)) {
@@ -65,6 +135,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
   }, [activeGrievanceId, location.pathname, searchParams])
 
   const [open, setOpen] = useState(false)
+  const [showBubble, setShowBubble] = useState(true)
   const [language, setLanguage] = useState<CopilotLanguageOption>('auto')
   const [input, setInput] = useState('')
   const [conversationId, setConversationId] = useState<string | null>(null)
@@ -78,15 +149,25 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!open || !isAllowedRole || suggestions.length > 0) return
+    if (!open || !isAllowedRole || !user?.role) return
+    const fallback =
+      FALLBACK_ROLE_SUGGESTIONS[user.role as 'admin' | 'officer' | 'department_user'] ??
+      FALLBACK_ROLE_SUGGESTIONS.officer
+    if (suggestions.length === 0) {
+      setSuggestions(fallback)
+    }
     const controller = new AbortController()
     fetchCopilotSuggestions(controller.signal)
-      .then((res) => setSuggestions(res.suggestions))
+      .then((res) => {
+        if (res.suggestions && res.suggestions.length > 0) {
+          setSuggestions(res.suggestions)
+        }
+      })
       .catch(() => {
-        // Non-blocking: user can still type any question freely.
+        // Fallback role suggestions remain active.
       })
     return () => controller.abort()
-  }, [open, isAllowedRole, suggestions.length])
+  }, [open, isAllowedRole, user?.role])
 
   useEffect(() => {
     if (!open) return
@@ -110,8 +191,13 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
   }
 
   const isOfficer = user.role === 'officer'
-  const roleBadge = isOfficer ? t('copilot.officerBadge') : t('copilot.departmentBadge')
-  const greeting = isOfficer ? t('copilot.officerGreeting') : t('copilot.departmentGreeting')
+  const isAdmin = user.role === 'admin'
+  const roleBadge = isAdmin
+    ? 'Administrator'
+    : isOfficer
+      ? t('copilot.officerBadge')
+      : t('copilot.departmentBadge')
+  const greeting = isOfficer || isAdmin ? t('copilot.officerGreeting') : t('copilot.departmentGreeting')
 
   const submitMessage = async (rawPrompt: string) => {
     const trimmed = rawPrompt.trim()
@@ -182,22 +268,58 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
 
   return (
     <>
-      {/* Floating Copilot Launcher */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={t('copilot.launcherLabel')}
-        data-testid="staff-copilot-launcher"
-        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 cursor-pointer btn-mainline-primary"
-        style={{
-          minHeight: '42px',
-          fontWeight: 500,
-          fontSize: 'var(--text-body-sm-size)',
-        }}
-      >
-        <Sparkles size={18} aria-hidden="true" />
-        <span>{t('copilot.launcherLabel')}</span>
-      </button>
+      {/* Circular AI Copilot Launcher + Pop-out Greeting Bubble */}
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2.5">
+        {!open && showBubble && (
+          <div
+            data-testid="staff-copilot-bubble"
+            className="gg-animate-enter mr-3 flex max-w-[260px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] leading-[1.38] shadow-xl"
+            style={{
+              backgroundColor: '#141615',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              color: '#FFFFFF',
+              boxShadow: '0 16px 36px -10px rgba(0, 0, 0, 0.65)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setShowBubble(false)
+                setOpen(true)
+              }}
+              className="bg-transparent border-0 p-0 text-left text-inherit cursor-pointer font-medium"
+            >
+              {greeting}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBubble(false)}
+              aria-label={t('common.close')}
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-transparent border-0 text-white/65 hover:text-white cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowBubble(false)
+            setOpen(true)
+          }}
+          aria-label={t('copilot.launcherLabel')}
+          data-testid="staff-copilot-launcher"
+          className="gg-faq-fab inline-flex h-15 w-15 items-center justify-center rounded-full cursor-pointer transition-transform duration-200 hover:scale-105"
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '3.5px solid #123D2B',
+            color: '#123D2B',
+          }}
+        >
+          <AssistantMascotIcon size={42} />
+        </button>
+      </div>
 
       {/* Slide-over Copilot Drawer */}
       {open && (

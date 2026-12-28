@@ -52,11 +52,36 @@ function getCsrfTokenFromCookie(): string | null {
   return match ? decodeURIComponent(match[1]) : null
 }
 
+let inflightRefresh: Promise<boolean> | null = null
+
+async function tryRefreshAuthSession(): Promise<boolean> {
+  if (inflightRefresh) return inflightRefresh
+  inflightRefresh = (async () => {
+    try {
+      const csrf = getCsrfTokenFromCookie()
+      const headers: Record<string, string> = { Accept: 'application/json' }
+      if (csrf) headers['X-CSRF-Token'] = csrf
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+      })
+      return res.ok
+    } catch {
+      return false
+    } finally {
+      inflightRefresh = null
+    }
+  })()
+  return inflightRefresh
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   externalSignal?: AbortSignal,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  allowAuthRetry: boolean = true,
 ): Promise<Response> {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
@@ -83,12 +108,22 @@ async function fetchWithTimeout(
   }
 
   try {
-    return await fetch(url, {
+    const response = await fetch(url, {
       ...init,
       headers,
       credentials: 'include',
       signal: controller.signal,
     })
+
+    const isAuthEndpoint = url.includes('/api/v1/auth/')
+    if (response.status === 401 && allowAuthRetry && !isAuthEndpoint && !externalSignal?.aborted) {
+      const refreshed = await tryRefreshAuthSession()
+      if (refreshed) {
+        return fetchWithTimeout(url, init, externalSignal, timeoutMs, false)
+      }
+    }
+
+    return response
   } catch (err: unknown) {
     if (err instanceof DOMException && err.name === 'AbortError' && !externalSignal?.aborted) {
       throw new ApiError('The request timed out. Please check your connection and try again.', 408)
