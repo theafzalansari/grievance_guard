@@ -1,7 +1,9 @@
 """Deterministic SLA intelligence and idempotent escalation service."""
 
+import logging
 import math
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -22,10 +24,12 @@ from app.schemas.sla import (
     SlaSummaryResponse,
 )
 from app.services.audit_service import AuditService
+from app.services.continuity import Continuity, PolicyLookup, utc
 from app.services.grievance_service import GrievanceNotFoundError
 from app.services.notification_service import NotificationService
 from app.services.predictive_sla_service import (
     HistoricalDurationPredictor,
+    PredictiveSlaEvaluation,
     evaluate_predictive_sla,
     validate_time_holdout,
 )
@@ -91,14 +95,22 @@ class SlaService:
         min_samples_district: int = 5,
         min_samples_category: int = 5,
         model_version: str = "hist-median-v1",
+        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        policy_lookup: PolicyLookup | None = None,
+        reminder_hours: int = 24,
         priority_version: str = "holistic-v1",
     ) -> None:
         self._grievance_repo = grievance_repository
         self._reference_repo = reference_repository
         self._sla_repo = sla_repository
         self._audit = audit_service
-        self._notifications = notification_service
+        self._notifications = notification_service if policy_lookup is None else None
         self._database = database
+        self._clock = lambda: utc(clock())
+        self._continuity = (
+            Continuity(database, policy_lookup, self._clock, reminder_hours)
+            if policy_lookup is not None else None
+        )
         self._at_risk_ratio = at_risk_ratio
         self._at_risk_hours = at_risk_hours_threshold
         self._early_warning_ratio = early_warning_ratio
@@ -157,6 +169,45 @@ class SlaService:
                 sla_map[cat_id] = raw_days
         return sla_map
 
+    def _predict(self, doc: dict[str, Any], active_predictor: HistoricalDurationPredictor,
+                 sla_days: int | None, current_time: datetime) -> PredictiveSlaEvaluation:
+        pred = evaluate_predictive_sla(
+            doc,
+            predictor=active_predictor,
+            sla_days=doc.get("sla_days") or sla_days,
+            now=current_time,
+            early_warning_ratio=self._early_warning_ratio,
+            at_risk_ratio=self._at_risk_ratio,
+            high_risk_ratio=self._high_risk_ratio,
+            at_risk_hours_threshold=self._at_risk_hours,
+        )
+        # Keep the original age and historical estimate, but compare it against
+        # the current owner's deadline, including sub-day escalation windows.
+        deadline = doc.get("sla_stage_due_at") or doc.get("due_at")
+        start = _as_utc(doc.get("submission_date")) or _as_utc(doc.get("created_at"))
+        if not deadline or not start or pred.sla_status == "RESOLVED":
+            return pred
+        due = utc(deadline)
+        duration = (due - start).total_seconds()
+        ratio = (current_time - start).total_seconds() / duration if duration > 0 else 1
+        remaining = (due - current_time).total_seconds() / 3600
+        late = bool(pred.predicted_completion_date and pred.predicted_completion_date > due)
+        if remaining <= 0:
+            risk, tier = "BREACHED", "BREACHED"
+        elif late or remaining <= self._at_risk_hours or ratio >= self._at_risk_ratio:
+            risk = "AT_RISK"
+            tier = "HIGH_RISK" if late or ratio >= self._high_risk_ratio else "EARLY_WARNING"
+        else:
+            risk = "ON_TRACK"
+            tier = "EARLY_WARNING" if ratio >= self._early_warning_ratio else None
+        return pred.model_copy(update={
+            "sla_status": risk, "risk_classification": risk, "alert_tier": tier,
+            "historical_ratio_to_sla": (round(pred.historical_median_hours * 3600 / duration, 2)
+                                        if pred.historical_median_hours and duration > 0 else None),
+            "risk_explanation": f"Current service deadline {due.isoformat()}. "
+                                f"Remaining hours {remaining:.2f}. Risk {risk}.",
+        })
+
     def evaluate_grievance_sla(
         self,
         doc: dict[str, Any],
@@ -166,10 +217,12 @@ class SlaService:
         predictor: HistoricalDurationPredictor | None = None,
     ) -> SlaGrievanceDetail:
         """Deterministically calculate SLA metrics and predictive risk for a grievance document."""
-        current_time = now or datetime.now(timezone.utc)
+        current_time = now or self._clock()
         grievance_status = str(doc.get("status", "submitted"))
         category_id = doc.get("category_id")
         sla_days = sla_days_map.get(category_id) if isinstance(category_id, str) else None
+        sla_days = doc.get("sla_days") or sla_days
+        deadline = doc.get("sla_stage_due_at") or doc.get("due_at")
         submitted_at = _as_utc(doc.get("submission_date")) or _as_utc(doc.get("created_at"))
         location = doc.get("location") if isinstance(doc.get("location"), dict) else {}
         taluka = doc.get("broad_location_taluka") or location.get("taluka")
@@ -184,16 +237,7 @@ class SlaService:
             min_samples_category=self._min_samples_category,
             model_version=self._model_version,
         )
-        pred = evaluate_predictive_sla(
-            doc,
-            predictor=active_predictor,
-            sla_days=sla_days,
-            now=current_time,
-            early_warning_ratio=self._early_warning_ratio,
-            at_risk_ratio=self._at_risk_ratio,
-            high_risk_ratio=self._high_risk_ratio,
-            at_risk_hours_threshold=self._at_risk_hours,
-        )
+        pred = self._predict(doc, active_predictor, sla_days, current_time)
 
         if grievance_status in {"resolved", "closed"}:
             due_date = (
@@ -220,7 +264,7 @@ class SlaService:
                 grievance_status=grievance_status,
                 sla_days=sla_days,
                 submission_timestamp=submitted_at,
-                due_date=due_date,
+                due_date=utc(deadline) if deadline else due_date,
                 elapsed_hours=elapsed_hours,
                 remaining_hours=0.0,
                 overdue_hours=0.0,
@@ -234,7 +278,7 @@ class SlaService:
                 latest_alert_at=_as_utc(doc.get("latest_sla_alert_at")),
             )
 
-        if submitted_at is None or sla_days is None:
+        if submitted_at is None or (sla_days is None and not deadline):
             return SlaGrievanceDetail(
                 grievance_id=doc["grievance_id"],
                 title=doc["title"],
@@ -262,8 +306,8 @@ class SlaService:
                 latest_alert_at=_as_utc(doc.get("latest_sla_alert_at")),
             )
 
-        due_date = submitted_at + timedelta(days=sla_days)
-        total_hours = float(sla_days * 24)
+        due_date = utc(deadline) if deadline else submitted_at + timedelta(days=sla_days)
+        total_hours = (due_date - submitted_at).total_seconds() / 3600
         elapsed_hours = max(0.0, (current_time - submitted_at).total_seconds() / 3600.0)
         delta_hours = (due_date - current_time).total_seconds() / 3600.0
 
@@ -322,10 +366,10 @@ class SlaService:
         )
 
     async def _maybe_record_escalation(self, detail: SlaGrievanceDetail) -> None:
-        if detail.sla_status not in {"AT_RISK", "BREACHED"}:
+        if self._continuity or detail.sla_status not in {"AT_RISK", "BREACHED"}:
             return
 
-        now = datetime.now(timezone.utc)
+        now = self._clock()
         escalation_doc = {
             "escalation_id": f"ESC-{now.year}-{uuid.uuid4().hex[:10].upper()}",
             "grievance_id": detail.grievance_id,
@@ -371,9 +415,13 @@ class SlaService:
         reason: str = "citizen_disputed_resolution",
     ) -> tuple[dict[str, Any], bool]:
         """Record an idempotent escalation event when a citizen disputes a resolution."""
+        if self._continuity:
+            changed = await self._continuity.process(grievance_doc)
+            current = await self._grievance_repo.get_by_grievance_id(grievance_doc["grievance_id"])
+            return current or grievance_doc, changed
         sla_map = await self._load_sla_days_map()
         detail = self.evaluate_grievance_sla(grievance_doc, sla_days_map=sla_map)
-        now = datetime.now(timezone.utc)
+        now = self._clock()
         escalation_doc = {
             "escalation_id": f"ESC-{now.year}-{uuid.uuid4().hex[:10].upper()}",
             "grievance_id": detail.grievance_id,
@@ -418,7 +466,7 @@ class SlaService:
             page=1,
             page_size=500,
         )
-        now = datetime.now(timezone.utc)
+        now = self._clock()
         results: list[SlaGrievanceDetail] = []
         for doc in docs:
             detail = self.evaluate_grievance_sla(
@@ -528,21 +576,12 @@ class SlaService:
         now: datetime | None = None,
     ) -> dict[str, int]:
         """Re-evaluate predictive SLA + priority for one grievance, persist changes, and sync alerts."""
-        current_time = now or datetime.now(timezone.utc)
+        current_time = now or self._clock()
         sla_map = sla_days_map if sla_days_map is not None else await self._load_sla_days_map()
         active_predictor = predictor if predictor is not None else await self._load_predictor()
 
         sla_days = sla_map.get(doc.get("category_id")) if isinstance(doc.get("category_id"), str) else None
-        pred = evaluate_predictive_sla(
-            doc,
-            predictor=active_predictor,
-            sla_days=sla_days,
-            now=current_time,
-            early_warning_ratio=self._early_warning_ratio,
-            at_risk_ratio=self._at_risk_ratio,
-            high_risk_ratio=self._high_risk_ratio,
-            at_risk_hours_threshold=self._at_risk_hours,
-        )
+        pred = self._predict(doc, active_predictor, sla_days, current_time)
         priority_eval = self._priority_service.evaluate_document(doc, now=current_time)
 
         prediction_snapshot = {
@@ -632,7 +671,7 @@ class SlaService:
             )
             alerts_cleared += cleared
 
-        if pred.risk_classification in {"AT_RISK", "BREACHED"}:
+        if not self._continuity and pred.risk_classification in {"AT_RISK", "BREACHED"}:
             detail = self.evaluate_grievance_sla(
                 doc, sla_days_map=sla_map, now=current_time, predictor=active_predictor
             )
@@ -664,9 +703,27 @@ class SlaService:
             "escalations_created": escalations_created,
         }
 
+    async def run_continuity(self) -> int:
+        """Process reminders and return the escalation count across all cases."""
+        if not self._continuity:
+            return 0
+        count = 0
+        async for case in self._database["grievances"].find({}):
+            try:
+                if case["status"] in {"resolved", "closed", "cancelled", "rejected"}:
+                    await self._continuity.project(case)
+                else:
+                    changed = await self._continuity.process(case)
+                    if changed and case["status"] != "pending_citizen_confirmation":
+                        count += 1
+            except Exception:
+                logging.getLogger(__name__).error("SLA continuity deferred for %s", case["grievance_id"])
+        return count
+
     async def run_batch_predictive_evaluation(self) -> SlaBatchEvaluationResponse:
         """Batch-evaluate active grievances, persist predictions, and emit idempotent proactive alerts."""
-        now = datetime.now(timezone.utc)
+        transitions = await self.run_continuity()
+        now = self._clock()
         sla_map = await self._load_sla_days_map()
         predictor = await self._load_predictor()
         docs, _ = await self._grievance_repo.list_grievances(page=1, page_size=500)
@@ -675,7 +732,7 @@ class SlaService:
         alerts_created = 0
         alerts_updated = 0
         alerts_cleared = 0
-        escalations_created = 0
+        escalations_created = transitions
 
         for doc in docs:
             if str(doc.get("status")) in {"resolved", "closed"}:

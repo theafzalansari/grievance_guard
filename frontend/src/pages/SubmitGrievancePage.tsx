@@ -13,7 +13,11 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useOptionalAuth } from '../contexts/AuthContext'
+import { ContinuityGateway, enqueue, loadReport, retry, saveDraft, type Answers, type Draft, type Gateway, type Policy } from '../continuity/recovery'
+import { PendingStatus } from '../continuity/status'
+import { setPending, useContinuity } from '../continuity/store'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Button,
@@ -64,6 +68,13 @@ const STEP_LABELS: readonly { step: IntakeStep; label: string }[] = [
 ]
 
 export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }) {
+  const gateway = useContext(ContinuityGateway)
+  const user = useOptionalAuth()?.user
+  const owner = user?.role === 'citizen' ? user.user_id : ''
+  return <SubmitForm key={owner} embedded={embedded} owner={owner} gateway={owner ? gateway : null} />
+}
+
+function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: string; gateway: Gateway | null }) {
   const navigate = useNavigate()
   const referenceData = useReferenceData()
 
@@ -113,6 +124,125 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
       .catch(() => {})
     return () => controller.abort()
   }, [])
+
+  const [answers, setAnswers] = useState<Answers>({})
+  const [policy, setPolicy] = useState<Policy | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [ready, setReady] = useState(!gateway)
+  const [notice, setNotice] = useState('')
+  const { pending } = useContinuity()
+  const draft = useMemo<Draft>(() => {
+    const video = selectedVideo && { ...selectedVideo, previewUrl: undefined }
+    return {
+      step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
+      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles,
+      selectedVideo: video, answers_json: answers, followChoice, followedClusterId,
+    }
+  }, [step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
+      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles,
+      selectedVideo, answers, followChoice, followedClusterId])
+
+  useEffect(() => {
+    if (!gateway) return
+    let live = true
+    let url: string | undefined
+    loadReport(owner).then(saved => {
+      if (!live) return
+      setPending(Boolean(saved?.pending))
+      if (saved) {
+        const d = saved.draft
+        setStep(d.step)
+        setLanguage(d.language)
+        setNaturalComplaint(d.naturalComplaint)
+        setOriginalText(d.originalText)
+        setTitle(d.title)
+        setDescription(d.description)
+        setSelectedCategoryName(d.selectedCategoryName)
+        setSelectedCategoryId(d.selectedCategoryId)
+        setDistrict(d.district)
+        setTaluka(d.taluka)
+        setLocality(d.locality)
+        setAttachments(d.attachments)
+        setEvidenceImageFiles(d.evidenceImageFiles)
+        setFollowChoice(d.followChoice)
+        setFollowedClusterId(d.followedClusterId)
+        setAnswers(d.answers_json)
+        if (d.selectedVideo) {
+          url = URL.createObjectURL(d.selectedVideo.file)
+          setSelectedVideo({ ...d.selectedVideo, previewUrl: url })
+        }
+        setNotice('Restored your report on this device.')
+      }
+      setReady(true)
+    }).catch(() => {
+      if (live) setNotice('Cannot access saved reports. Enable browser storage and reload.')
+    })
+    return () => {
+      live = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [gateway, owner])
+
+  useEffect(() => {
+    if (!gateway || !ready || submittedGrievance || pending || submitting) return
+    void saveDraft(owner, draft).catch(() => setNotice('Draft could not be saved on this device.'))
+  }, [draft, gateway, owner, ready, submittedGrievance, pending, submitting])
+
+  useEffect(() => {
+    if (!gateway || !ready || step !== 3 || pending || submittedGrievance) return
+    let live = true
+    let request = 0
+    const refresh = () => {
+      const sequence = ++request
+      setChecking(true)
+      setConfirmed(false)
+      gateway.policy(draft).then(result => {
+        if (live && sequence === request) {
+          setChecking(false)
+          setPolicy(result)
+          setNotice('')
+        }
+      }).catch(() => {
+        if (live && sequence === request) {
+          setChecking(false)
+          setPolicy(null)
+          setNotice('Reconnect to check the current policy before confirming.')
+        }
+      })
+    }
+    refresh()
+    window.addEventListener('online', refresh)
+    return () => { live = false; window.removeEventListener('online', refresh) }
+  }, [gateway, draft, ready, step, pending, submittedGrievance])
+
+  const resume = useCallback(async (token?: string) => {
+    if (!gateway) return
+    try {
+      const receipt = await retry(owner, gateway, token)
+      if (receipt) {
+        setSubmittedGrievance(receipt)
+        setPending(false)
+        setNotice('')
+      }
+    } catch {
+      const saved = await loadReport(owner).catch(() => null)
+      if (saved === null) {
+        setNotice('Cannot access saved reports. Check browser storage and retry.')
+      } else if (!saved?.pending) {
+        setPending(false)
+        setConfirmed(false)
+        setNotice('Review the latest policy and confirm again.')
+      } else setNotice('Could not confirm submission. Retry with the same reference.')
+    }
+  }, [gateway, owner])
+
+  useEffect(() => {
+    if (!gateway || !ready || !pending || submitting) return
+    const reconnect = () => { void resume() }
+    reconnect()
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
+  }, [gateway, resume, ready, pending, submitting])
 
   const copy = INTAKE_COPY[language]
   const uiLang: UiLanguage = language === 'Hindi' ? 'hi' : language === 'Marathi' ? 'mr' : 'en'
@@ -389,6 +519,20 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
       }
       const useMultipart =
         selectedVideo !== null || (evidenceStorageEnabled && evidenceImageFiles.length > 0)
+      if (gateway) {
+        if (checking || !policy || policy.missing_fields.length || policy.invalid_fields.length) {
+          setSubmitError('Complete the current policy questions first.')
+          return
+        }
+        const multipart = selectedVideo !== null || evidenceImageFiles.length > 0
+        const token = await enqueue(owner, draft, {
+          ...basePayload, department_id: policy.department_id, assigned_department: policy.assigned_department,
+          ...(!multipart && attachments.length ? { attachments } : {}),
+        }, policy.version, multipart)
+        setPending(true)
+        await resume(token)
+        return
+      }
       const created = useMultipart
         ? await createGrievanceWithEvidence(
             basePayload,
@@ -455,13 +599,21 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     setConfirmed(false)
     setErrors({})
     setSubmitError(null)
+    setAnswers({})
+    setPolicy(null)
     setSubmittedGrievance(null)
     setCopiedId(false)
   }
 
   const innerContent = (
     <div className="mx-auto" style={{ maxWidth: embedded ? '920px' : '860px' }}>
-            {submittedGrievance ? (
+      {gateway && notice && <p role="status">{notice}</p>}
+      {gateway && !ready ? <p>Waiting for local storage...</p> : gateway && pending ? (
+        <Card surface="canvas">
+          <PendingStatus />
+          <Button variant="secondary" disabled={submitting} onClick={() => void resume()}>Check submission</Button>
+        </Card>
+      ) : submittedGrievance ? (
               /* Submission Confirmation View */
               <Card surface="canvas" style={{ borderRadius: 'var(--radius-md)', padding: 'var(--space-xxl)' }}>
                 <div className="flex flex-col gap-6">
@@ -1500,7 +1652,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             Responsible Department
                           </dt>
                           <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                            {resolvedDepartment?.department_name}
+                            {gateway ? policy?.assigned_department ?? 'Checking current policy...' : resolvedDepartment?.department_name}
                           </dd>
                         </div>
                         <div className="sm:col-span-2">
@@ -1586,18 +1738,19 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
 
                       {/* Policy & Review Guidance (display-only; enforced on backend) */}
                       {(() => {
-                        const evalResult = aiAnalysis?.policy_evaluation
+                        if (gateway && !policy) return null
+                        const evalResult = gateway ? undefined : aiAnalysis?.policy_evaluation
                         const categoryMatchesEval =
                           evalResult &&
                           evalResult.category_id === selectedCategoryRecord?.category_id
 
-                        const isSensitive = categoryMatchesEval
+                        const isSensitive = policy ? policy.sensitive : categoryMatchesEval
                           ? evalResult.is_sensitive
                           : Boolean(selectedCategoryRecord?.sensitive)
-                        const identityHiding = categoryMatchesEval
+                        const identityHiding = policy ? policy.identity_hiding : categoryMatchesEval
                           ? evalResult.identity_hiding_required
                           : Boolean(selectedCategoryRecord?.identity_hiding)
-                        const requiresReview = categoryMatchesEval
+                        const requiresReview = policy ? policy.requires_human_review : categoryMatchesEval
                           ? evalResult.requires_human_review
                           : isSensitive ||
                             identityHiding ||
@@ -1673,9 +1826,13 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                         )
                       })()}
 
+                      {gateway && policy && (
+                        <gateway.Questions policy={policy} answers={answers} onChange={setAnswers} />
+                      )}
                       <label className="flex items-start gap-3 cursor-pointer">
                         <input
                           type="checkbox"
+                          disabled={Boolean(gateway && (checking || !policy || policy.missing_fields.length || policy.invalid_fields.length))}
                           checked={confirmed}
                           onChange={(e) => {
                             setConfirmed(e.target.checked)
