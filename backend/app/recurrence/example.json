@@ -1,0 +1,122 @@
+{
+  "district": "Nanded",
+  "taluka": "Hadgaon",
+  "centroid_latitude": 19.4938,
+  "centroid_longitude": 77.6644,
+  "from_date": "2024-01-01",
+  "through_date": "2025-12-31",
+  "truncated": false,
+  "findings": [
+    {
+      "area": "Area 1",
+      "locality": null,
+      "category_id": "C003",
+      "subcategory": "Pipeline leakage",
+      "classification": "recurring",
+      "report_count": 3,
+      "distinct_incident_count": 3,
+      "episodes": [
+        {
+          "start": "2025-01-01",
+          "incident_id": null,
+          "reports": [
+            {
+              "grievance_id": "GG-2025-000001",
+              "category_id": "C003",
+              "source": "live",
+              "submitted": "2025-01-01",
+              "resolution_date": "2025-01-04",
+              "repair_basis": "citizen_confirmed"
+            }
+          ],
+          "repair_date": "2025-01-04",
+          "follows_repair": null
+        },
+        {
+          "start": "2025-04-01",
+          "incident_id": null,
+          "reports": [
+            {
+              "grievance_id": "GG-2025-000002",
+              "category_id": "C003",
+              "source": "live",
+              "submitted": "2025-04-01",
+              "resolution_date": "2025-04-06",
+              "repair_basis": "citizen_confirmed"
+            }
+          ],
+          "repair_date": "2025-04-06",
+          "follows_repair": "2025-01-04"
+        },
+        {
+          "start": "2025-09-01",
+          "incident_id": null,
+          "reports": [
+            {
+              "grievance_id": "GG-2025-000003",
+              "category_id": "C003",
+              "source": "live",
+              "submitted": "2025-09-01",
+              "resolution_date": null,
+              "repair_basis": "unverified"
+            }
+          ],
+          "repair_date": null,
+          "follows_repair": "2025-04-06"
+        }
+      ],
+      "related_road_reports": [
+        {
+          "grievance_id": "GG-2025-000004",
+          "category_id": "C001",
+          "source": "live",
+          "submitted": "2025-09-09",
+          "resolution_date": null,
+          "repair_basis": "unverified"
+        }
+      ],
+      "uncertainty": [
+        "Submission dates approximate onset. A recorded resolution cannot prove physical repair.",
+        "Locations are broad areas. Separate assets may be involved.",
+        "Citizen confirmation is a repair proxy. Verify work records before acting.",
+        "Road damage within 30 days in this locality is correlation only."
+      ],
+      "hypothesis": "A deteriorating pipe or repeated joint failure is possible. Water loss may affect road bedding. Independent road wear is also possible.",
+      "recommendation": "Check pipe joints, pressure and prior repair sites for leakage. Coordinate a road-bed and drainage inspection with Public Works."
+    },
+    {
+      "area": "Area 1",
+      "locality": null,
+      "category_id": "C001",
+      "subcategory": "Road damage",
+      "classification": "single_incident",
+      "report_count": 1,
+      "distinct_incident_count": 1,
+      "episodes": [
+        {
+          "start": "2025-09-09",
+          "incident_id": null,
+          "reports": [
+            {
+              "grievance_id": "GG-2025-000004",
+              "category_id": "C001",
+              "source": "live",
+              "submitted": "2025-09-09",
+              "resolution_date": null,
+              "repair_basis": "unverified"
+            }
+          ],
+          "repair_date": null,
+          "follows_repair": null
+        }
+      ],
+      "related_road_reports": [],
+      "uncertainty": [
+        "Submission dates approximate onset. A recorded resolution cannot prove physical repair.",
+        "Locations are broad areas. Separate assets may be involved."
+      ],
+      "hypothesis": null,
+      "recommendation": "Verify the site, incident links and prior repair records with the assigned officer."
+    }
+  ]
+}
