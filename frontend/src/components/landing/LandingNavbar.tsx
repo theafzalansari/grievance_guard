@@ -15,7 +15,7 @@ const NAV_LINKS = [
 ] as const
 
 export function LandingNavbar() {
-  const { status, user } = useAuth()
+  const { user } = useAuth()
   const { t } = useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
@@ -23,7 +23,7 @@ export function LandingNavbar() {
   const [scrolled, setScrolled] = useState(false)
   const [surfaceMode, setSurfaceMode] = useState<'dark' | 'light'>('dark')
   const dashboardPath = user ? getDefaultRouteForRole(user.role) : null
-  const isLoggedOut = status === 'unauthenticated'
+  const isLoggedOut = !dashboardPath
 
   // Detect whether the navbar sits over a dark or light section
   useEffect(() => {
