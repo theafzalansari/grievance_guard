@@ -281,3 +281,97 @@ export async function apiDelete<TResponse>(
 
   return (await response.json()) as TResponse
 }
+
+export async function apiPostFormData<TResponse>(
+  path: string,
+  formData: FormData,
+  options: {
+    signal?: AbortSignal
+    timeoutMs?: number
+    onProgress?: (percent: number) => void
+  } = {},
+): Promise<TResponse> {
+  const timeoutMs = options.timeoutMs ?? 120000
+  if (typeof XMLHttpRequest !== 'undefined' && options.onProgress) {
+    return new Promise<TResponse>((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${API_BASE_URL}${path}`, true)
+      xhr.withCredentials = true
+      xhr.timeout = timeoutMs
+      xhr.setRequestHeader('Accept', 'application/json')
+      const csrf = getCsrfTokenFromCookie()
+      if (csrf) {
+        xhr.setRequestHeader('X-CSRF-Token', csrf)
+      }
+
+      const handleAbort = () => xhr.abort()
+      options.signal?.addEventListener('abort', handleAbort, { once: true })
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && evt.total > 0) {
+          options.onProgress?.(Math.min(100, Math.round((evt.loaded / evt.total) * 100)))
+        }
+      }
+
+      xhr.onload = () => {
+        options.signal?.removeEventListener('abort', handleAbort)
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText) as TResponse)
+          } catch {
+            reject(new ApiError('Malformed response from server.', xhr.status))
+          }
+          return
+        }
+        try {
+          const parsed = JSON.parse(xhr.responseText) as { detail?: unknown; error?: unknown }
+          if (typeof parsed.detail === 'string') {
+            reject(new ApiError(parsed.detail, xhr.status))
+            return
+          }
+          if (typeof parsed.error === 'string') {
+            reject(new ApiError(parsed.error, xhr.status))
+            return
+          }
+        } catch {
+          // Ignore non-JSON error
+        }
+        reject(new ApiError(`Request failed with status ${xhr.status}`, xhr.status))
+      }
+
+      xhr.onerror = () => {
+        options.signal?.removeEventListener('abort', handleAbort)
+        reject(new ApiError('Network error while uploading evidence.', 0))
+      }
+      xhr.ontimeout = () => {
+        options.signal?.removeEventListener('abort', handleAbort)
+        reject(new ApiError('The upload timed out. Please check your connection and try again.', 408))
+      }
+      xhr.onabort = () => {
+        options.signal?.removeEventListener('abort', handleAbort)
+        reject(new ApiError('Upload cancelled.', 499))
+      }
+
+      xhr.send(formData)
+    })
+  }
+
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+      },
+      body: formData,
+    },
+    options.signal,
+    timeoutMs,
+  )
+
+  if (!response.ok) {
+    throw new ApiError(await parseErrorMessage(response), response.status)
+  }
+
+  return (await response.json()) as TResponse
+}

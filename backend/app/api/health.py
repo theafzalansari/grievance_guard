@@ -33,6 +33,11 @@ def _build_health_payload(settings: Settings) -> HealthResponse:
             gemini_configured=gemini_configured,
             gemini_model=settings.gemini_model,
         ),
+        evidence_storage_enabled=bool(
+            settings.supabase_storage_enabled
+            and settings.supabase_url
+            and settings.supabase_secret_key
+        ),
     )
 
 

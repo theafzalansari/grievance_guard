@@ -6,8 +6,8 @@ import math
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.api.auth_deps import require_department_access
@@ -20,15 +20,25 @@ from app.database.client import get_database
 from app.database.grievance_repository import GrievanceRepository
 from app.models.grievance import ALLOWED_STATUS_TRANSITIONS, GrievanceStatus
 from app.schemas.auth import UserPublicResponse
-from app.schemas.grievance import GrievanceListResponse, GrievanceResponse, ProposeResolutionRequest
+from app.schemas.grievance import (
+    EvidenceSignedUrlsResponse,
+    GrievanceListResponse,
+    GrievanceResponse,
+    ProposeResolutionRequest,
+)
 from app.schemas.sla import SlaGrievanceListResponse, SlaStatus
 from app.services.audit_service import AuditService
 from app.services.auth_service import to_user_public
+from app.services.evidence_storage_service import (
+    EvidenceStorageUnavailableError,
+    EvidenceValidationError,
+)
 from app.services.grievance_service import (
     ConflictStateError,
     GrievanceNotFoundError,
     GrievanceService,
     InvalidStatusTransitionError,
+    OwnershipError,
     _to_grievance_response,
 )
 from app.services.notification_service import NotificationService
@@ -249,6 +259,80 @@ async def propose_department_grievance_resolution(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (InvalidStatusTransitionError, ConflictStateError) as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/grievances/{grievance_id}/propose-resolution/with-evidence",
+    response_model=GrievanceResponse,
+)
+async def propose_department_grievance_resolution_with_evidence(
+    grievance_id: str,
+    resolution_remarks: str = Form(...),
+    images: list[UploadFile] = File(default_factory=list),
+    video: UploadFile | None = File(default=None),
+    user: UserPublicResponse = Depends(require_department_access),
+    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    dept_id = _resolve_department_scope(user, None)
+    repo = GrievanceRepository(database)
+    existing = await repo.get_by_grievance_id(grievance_id)
+    if existing is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
+    if existing.get("department_id") != dept_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only propose resolution for grievances assigned to your department.",
+        )
+    try:
+        payload = ProposeResolutionRequest(resolution_remarks=resolution_remarks)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    try:
+        return await service.propose_resolution(
+            grievance_id,
+            payload,
+            actor=user,
+            image_uploads=images,
+            video_upload=video,
+        )
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except EvidenceValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except EvidenceStorageUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except (InvalidStatusTransitionError, ConflictStateError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.get(
+    "/grievances/{grievance_id}/evidence-urls",
+    response_model=EvidenceSignedUrlsResponse,
+)
+async def get_department_evidence_urls(
+    grievance_id: str,
+    user: UserPublicResponse = Depends(require_department_access),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> EvidenceSignedUrlsResponse:
+    """Return short-lived signed evidence URLs scoped strictly to the user's department."""
+    try:
+        return await service.get_evidence_signed_urls(grievance_id, actor=user)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except OwnershipError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EvidenceStorageUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get("/team")

@@ -1,7 +1,8 @@
-import { apiGet, apiPatch, apiPost } from './apiClient'
+import { apiGet, apiPatch, apiPost, apiPostFormData } from './apiClient'
 import type { AuditEvent } from './auditService'
 import type { UserProfile } from './authService'
 import type {
+  EvidenceMediaItem,
   Grievance,
   GrievanceAttachment,
   GrievanceListResponse,
@@ -35,9 +36,11 @@ export interface CitizenGrievanceSummary {
   resolution_proposed_by_name?: string | null
   resolution_proposed_at?: string | null
   attachments?: GrievanceAttachment[]
+  complaint_evidence?: EvidenceMediaItem[]
   followed_cluster_id?: string | null
   linked_incident?: LinkedIncidentSummary | null
   resolution_attachments?: GrievanceAttachment[]
+  resolution_evidence?: EvidenceMediaItem[]
   resolution_image_check?: ResolutionImageCheck | null
   resolution_history?: Array<{
     attempt_number: number
@@ -221,6 +224,29 @@ export async function proposeDepartmentResolution(
     `/api/v1/department/grievances/${encodeURIComponent(grievanceId)}/propose-resolution`,
     payload,
     signal,
+  )
+}
+
+export async function proposeDepartmentResolutionWithEvidence(
+  grievanceId: string,
+  payload: { resolution_remarks: string; images?: File[]; video?: File | null },
+  options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {},
+): Promise<Grievance> {
+  const formData = new FormData()
+  formData.append('resolution_remarks', payload.resolution_remarks)
+  for (const img of payload.images ?? []) {
+    formData.append('images', img)
+  }
+  if (payload.video) {
+    formData.append('video', payload.video)
+  }
+  return apiPostFormData<Grievance>(
+    `/api/v1/department/grievances/${encodeURIComponent(grievanceId)}/propose-resolution/with-evidence`,
+    formData,
+    {
+      signal: options.signal,
+      onProgress: options.onProgress,
+    },
   )
 }
 

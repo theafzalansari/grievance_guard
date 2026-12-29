@@ -4,8 +4,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../components'
 import { AIImageDetectionCard } from '../components/AIImageDetectionCard'
+import { EvidenceUploadInput } from '../components/EvidenceUploadInput'
+import { EvidenceViewerSection } from '../components/EvidenceViewerSection'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
-import { PhotoUploadInput } from '../components/PhotoUploadInput'
 import { ResolutionEvidenceSection } from '../components/ResolutionEvidenceSection'
 import { GrievanceAssignmentPanel } from '../components/GrievanceAssignmentPanel'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -15,12 +16,15 @@ import { useGrievances } from '../hooks/useGrievances'
 import {
   fetchGrievanceById,
   proposeGrievanceResolution,
+  proposeGrievanceResolutionWithEvidence,
   updateGrievanceStatus,
   type Grievance,
   type GrievanceAttachment,
   type GrievanceLanguage,
   type GrievanceStatus,
 } from '../services/grievanceService'
+import type { SelectedVideoEvidence } from '../services/evidenceMedia'
+import { fetchHealthStatus } from '../services/healthService'
 
 function toGrievanceLanguage(uiLang: UiLanguage): GrievanceLanguage {
   if (uiLang === 'hi') return 'Hindi'
@@ -66,6 +70,22 @@ export function GrievancesPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [resolutionRemarks, setResolutionRemarks] = useState('')
   const [afterAttachments, setAfterAttachments] = useState<GrievanceAttachment[]>([])
+  const [afterImageFiles, setAfterImageFiles] = useState<File[]>([])
+  const [afterVideo, setAfterVideo] = useState<SelectedVideoEvidence | null>(null)
+  const [evidenceStorageEnabled, setEvidenceStorageEnabled] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchHealthStatus(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setEvidenceStorageEnabled(Boolean(res?.evidence_storage_enabled))
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -82,6 +102,9 @@ export function GrievancesPage() {
     setStatusMessage(null)
     setResolutionRemarks('')
     setAfterAttachments([])
+    setAfterImageFiles([])
+    setAfterVideo(null)
+    setUploadProgress(null)
     try {
       const detail = await fetchGrievanceById(grievanceId)
       setSelectedDetail(detail)
@@ -103,20 +126,43 @@ export function GrievancesPage() {
     setStatusUpdating(true)
     setDetailError(null)
     setStatusMessage(null)
+    setUploadProgress(null)
     try {
-      const updated = await proposeGrievanceResolution(selectedDetail.grievance_id, {
-        resolution_remarks: trimmed,
-        ...(afterAttachments.length > 0 ? { attachments: afterAttachments } : {}),
-      })
+      const useMultipart =
+        afterVideo !== null || (evidenceStorageEnabled && afterImageFiles.length > 0)
+      const updated = useMultipart
+        ? await proposeGrievanceResolutionWithEvidence(
+            selectedDetail.grievance_id,
+            {
+              resolution_remarks: trimmed,
+              images: afterImageFiles,
+              video: afterVideo?.file ?? null,
+            },
+            { onProgress: (pct) => setUploadProgress(pct) },
+          )
+        : await proposeGrievanceResolution(selectedDetail.grievance_id, {
+            resolution_remarks: trimmed,
+            ...(afterAttachments.length > 0 ? { attachments: afterAttachments } : {}),
+          })
       setSelectedDetail(updated)
       setResolutionRemarks('')
       setAfterAttachments([])
+      setAfterImageFiles([])
+      if (afterVideo?.previewUrl) {
+        try {
+          URL.revokeObjectURL(afterVideo.previewUrl)
+        } catch {
+          // Ignore
+        }
+      }
+      setAfterVideo(null)
       setStatusMessage(t('resolution.proposeSuccess'))
       grievances.refresh()
     } catch (err: unknown) {
       setDetailError(err instanceof Error ? err.message : 'Unable to propose resolution')
     } finally {
       setStatusUpdating(false)
+      setUploadProgress(null)
     }
   }
 
@@ -887,12 +933,30 @@ export function GrievancesPage() {
                 </div>
               )}
 
+              {(Boolean(selectedDetail.complaint_evidence?.length) ||
+                Boolean(selectedDetail.resolution_evidence?.length)) && (
+                <EvidenceViewerSection
+                  grievanceId={selectedDetail.grievance_id}
+                  scope="grievances"
+                  complaintEvidence={selectedDetail.complaint_evidence}
+                  resolutionEvidence={selectedDetail.resolution_evidence}
+                />
+              )}
+
               {(Boolean(selectedDetail.attachments?.length) ||
-                Boolean(selectedDetail.resolution_attachments?.length)) && (
+                Boolean(selectedDetail.resolution_attachments?.length) ||
+                Boolean(selectedDetail.complaint_evidence?.some((e) => e.evidence_type === 'image')) ||
+                Boolean(selectedDetail.resolution_evidence?.some((e) => e.evidence_type === 'image'))) && (
                 <AIImageDetectionCard
                   grievanceId={selectedDetail.grievance_id}
-                  hasComplaintImages={Boolean(selectedDetail.attachments?.length)}
-                  hasResolutionImages={Boolean(selectedDetail.resolution_attachments?.length)}
+                  hasComplaintImages={
+                    Boolean(selectedDetail.attachments?.length) ||
+                    Boolean(selectedDetail.complaint_evidence?.some((e) => e.evidence_type === 'image'))
+                  }
+                  hasResolutionImages={
+                    Boolean(selectedDetail.resolution_attachments?.length) ||
+                    Boolean(selectedDetail.resolution_evidence?.some((e) => e.evidence_type === 'image'))
+                  }
                 />
               )}
 
@@ -937,12 +1001,19 @@ export function GrievancesPage() {
                         backgroundColor: 'var(--color-canvas)',
                       }}
                     >
-                      <PhotoUploadInput
+                      <EvidenceUploadInput
                         attachments={afterAttachments}
+                        imageFiles={afterImageFiles}
+                        video={afterVideo}
                         language={toGrievanceLanguage(language)}
-                        onChange={setAfterAttachments}
-                        buttonLabel={t('resolution.addAfterPhotoBtn')}
+                        photoButtonLabel={t('resolution.addAfterPhotoBtn')}
+                        uploadProgress={uploadProgress}
                         disabled={statusUpdating}
+                        onChange={({ attachments: nextAtts, imageFiles: nextFiles, video: nextVid }) => {
+                          setAfterAttachments(nextAtts)
+                          setAfterImageFiles(nextFiles)
+                          setAfterVideo(nextVid)
+                        }}
                       />
                     </div>
                   </div>
