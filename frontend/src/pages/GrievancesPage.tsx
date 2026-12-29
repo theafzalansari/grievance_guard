@@ -1,13 +1,10 @@
 import { CaseQueue } from '../components/CaseQueue'
-import { CaseEvidence } from '../components/CaseEvidence'
+import { LinkedIncidentCard } from '../components/LinkedIncidentCard'
 import { ThemedSelect } from '../components/ThemedSelect'
 import { AlertCircle, ChevronLeft, ChevronRight, Inbox, RefreshCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Modal, PriorityBadge } from '../components'
-import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
-import { PhotoUploadInput } from '../components/PhotoUploadInput'
-import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../components'
 import { AIImageDetectionCard } from '../components/AIImageDetectionCard'
 import { EvidenceUploadInput } from '../components/EvidenceUploadInput'
 import { EvidenceViewerSection } from '../components/EvidenceViewerSection'
@@ -777,8 +774,13 @@ export function GrievancesPage() {
                 </div>
               )}
 
-              <CaseEvidence record={selectedDetail} />
-              {(Boolean(selectedDetail.resolution_attachments?.length) ||
+              {selectedDetail.linked_incident && (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <LinkedIncidentCard incident={selectedDetail.linked_incident} />
+                </div>
+              )}
+              {(Boolean(selectedDetail.attachments?.length) ||
+                Boolean(selectedDetail.resolution_attachments?.length) ||
                 Boolean(selectedDetail.resolution_image_check) ||
                 selectedDetail.status === 'pending_citizen_confirmation') && (
                 <div className="sm:col-span-2 lg:col-span-3">

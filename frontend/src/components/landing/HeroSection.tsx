@@ -122,25 +122,31 @@ export function HeroSection() {
                   to="/citizen/login?next=/citizen/submit"
                   className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] no-underline hover:no-underline btn-mainline-primary"
                 >
-                  <span>{t('landing.ctaSubmit')}</span>
+                  <span>{t('landing.citizenSignInCta')}</span>
                   <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
                 </Link>
                 <Link
+                  to="/register"
+                  className="btn-mainline-secondary inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold no-underline hover:no-underline"
+                >
+                  <span>{t('landing.registerCitizenCta')}</span>
+                </Link>
+                <Link
                   to="/track-grievance"
-                  className="btn-mainline-secondary inline-flex min-h-12 items-center justify-center gap-2 px-6 text-[15px] font-semibold"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold no-underline hover:no-underline"
+                  style={{ color: 'var(--color-ink)' }}
                 >
                   <Search size={15} strokeWidth={2} aria-hidden="true" />
-                  <span>{t('nav.trackGrievance')}</span>
+                  <span>{t('landing.ml.heroTrackCta')}</span>
                 </Link>
               </>
             )}
           </div>
 
           {!user && (
-            <div className="mt-4 flex flex-wrap justify-center gap-4 text-[13px] font-medium underline-offset-4">
-              <Link to="/citizen/login?next=/citizen/submit">{t('landing.citizenSignInCta')}</Link>
-              <Link to="/register">{t('landing.registerCitizenCta')}</Link>
-            </div>
+            <p className="m-0 mt-3 text-[12.5px]" style={{ color: 'var(--color-muted)' }}>
+              Citizen sign-in is required before submitting a grievance. Public tracking remains open without sign-in.
+            </p>
           )}
         </div>
       </div>

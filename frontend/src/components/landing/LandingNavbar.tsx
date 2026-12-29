@@ -35,16 +35,26 @@ export function LandingNavbar() {
     }
   }
 
-  const actions = (
+  const actions = user ? (
     <>
       <Link to={dashboardPath} onClick={() => setMobileOpen(false)}
-        className="btn-mainline-secondary inline-flex min-h-10 items-center justify-center gap-2 px-4 text-[13px] font-semibold"
-        title={user ? undefined : t('landing.ml.navSignIn')}>
+        className="btn-mainline-secondary inline-flex min-h-10 items-center justify-center gap-2 px-4 text-[13px] font-semibold">
         Dashboard <ArrowRight size={14} aria-hidden="true" />
       </Link>
       <Link to={submitPath} onClick={() => setMobileOpen(false)}
         className="btn-mainline-primary inline-flex min-h-10 items-center justify-center gap-2 px-4 text-[13px]">
         {submitLabel} <ArrowRight size={14} aria-hidden="true" />
+      </Link>
+    </>
+  ) : (
+    <>
+      <Link to="/login" onClick={() => setMobileOpen(false)}
+        className="btn-mainline-secondary inline-flex min-h-10 items-center justify-center gap-2 px-4 text-[13px] font-semibold">
+        {t('landing.ml.navSignIn')}
+      </Link>
+      <Link to="/register" onClick={() => setMobileOpen(false)}
+        className="btn-mainline-primary inline-flex min-h-10 items-center justify-center gap-2 px-4 text-[13px]">
+        {t('landing.registerCitizenCta')} <ArrowRight size={14} aria-hidden="true" />
       </Link>
     </>
   )
