@@ -719,7 +719,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                     ? 'var(--color-primary-soft)'
                                     : 'var(--color-surface)',
                                   border: selected
-                                    ? '1.5px solid var(--color-primary)'
+                                    ? '1px solid var(--color-primary)'
                                     : '1px solid var(--color-hairline)',
                                 }}
                               >
@@ -935,7 +935,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             className="p-4 flex flex-col gap-3"
                             style={{
                               backgroundColor: 'var(--color-canvas)',
-                              border: '1.5px solid var(--color-primary)',
+                              border: '1px solid var(--color-primary)',
                               borderRadius: 'var(--radius-xs)',
                             }}
                           >
@@ -1053,7 +1053,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             minHeight: 'var(--target-min-height)',
                             borderRadius: 'var(--radius-xs)',
                             border: errors.title
-                              ? '1.5px solid var(--color-primary)'
+                              ? '1px solid var(--color-primary)'
                               : '1px solid var(--color-hairline)',
                             backgroundColor: 'var(--color-canvas)',
                             color: 'var(--color-ink)',
@@ -1146,9 +1146,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                   {step === 2 && (
                     <div className="flex flex-col gap-6">
                       {referenceData.state === 'loading' && (
-                        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-                          Loading grievance categories and departments…
-                        </p>
+                        <p className="gg-state" data-state="loading" role="status">Loading grievance categories and departments…</p>
                       )}
 
                       {referenceData.state === 'error' && (
@@ -1185,9 +1183,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                       )}
 
                       {referenceData.state === 'ready' && referenceData.categories.length === 0 && (
-                        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-                          No grievance categories are currently available. Please try again later.
-                        </p>
+                        <p className="gg-state" data-state="empty">No grievance categories are currently available. Please try again later.</p>
                       )}
 
                       {referenceData.state === 'ready' && referenceData.categories.length > 0 && (
@@ -1206,7 +1202,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                   minHeight: 'var(--target-min-height)',
                                   borderRadius: 'var(--radius-xs)',
                                   border: errors.category
-                                    ? '1.5px solid var(--color-primary)'
+                                    ? '1px solid var(--color-primary)'
                                     : '1px solid var(--color-hairline)',
                                   backgroundColor: 'var(--color-canvas)',
                                   color: 'var(--color-ink)',
@@ -1245,7 +1241,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                                   minHeight: 'var(--target-min-height)',
                                   borderRadius: 'var(--radius-xs)',
                                   border: errors.subcategory
-                                    ? '1.5px solid var(--color-primary)'
+                                    ? '1px solid var(--color-primary)'
                                     : '1px solid var(--color-hairline)',
                                   backgroundColor: 'var(--color-canvas)',
                                   color: 'var(--color-ink)',
@@ -1320,7 +1316,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               minHeight: 'var(--target-min-height)',
                               borderRadius: 'var(--radius-xs)',
                               border: errors.district
-                                ? '1.5px solid var(--color-primary)'
+                                ? '1px solid var(--color-primary)'
                                 : '1px solid var(--color-hairline)',
                               backgroundColor: 'var(--color-canvas)',
                               color: 'var(--color-ink)',
@@ -1353,7 +1349,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               minHeight: 'var(--target-min-height)',
                               borderRadius: 'var(--radius-xs)',
                               border: errors.taluka
-                                ? '1.5px solid var(--color-primary)'
+                                ? '1px solid var(--color-primary)'
                                 : '1px solid var(--color-hairline)',
                               backgroundColor: 'var(--color-canvas)',
                               color: 'var(--color-ink)',
@@ -1385,7 +1381,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                               minHeight: 'var(--target-min-height)',
                               borderRadius: 'var(--radius-xs)',
                               border: errors.locality
-                                ? '1.5px solid var(--color-primary)'
+                                ? '1px solid var(--color-primary)'
                                 : '1px solid var(--color-hairline)',
                               backgroundColor: 'var(--color-canvas)',
                               color: 'var(--color-ink)',

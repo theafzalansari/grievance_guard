@@ -5,66 +5,40 @@ import { Card } from './Card'
 interface KpiCardProps {
   label: string
   value: ReactNode
-  caption: string
+  caption?: string
+  tone?: 'green' | 'amber' | 'red' | 'neutral'
   delta?: string
   icon: LucideIcon
 }
 
-export function KpiCard({ label, value, caption, delta, icon: Icon }: KpiCardProps) {
-  const labelKey = label.trim().toLowerCase()
-  const accent =
-    labelKey === 'on track' || labelKey === 'resolved'
-      ? { color: 'var(--status-green-text)', background: 'var(--status-green-bg)' }
-      : labelKey === 'at risk' || labelKey === 'pending review'
-        ? { color: 'var(--status-amber-text)', background: 'var(--status-amber-bg)' }
-        : labelKey === 'breached' || labelKey === 'overdue (breached)'
-          ? { color: 'var(--status-red-text)', background: 'var(--status-red-bg)' }
-          : { color: 'var(--color-ink)', background: 'var(--color-surface-soft)' }
+export function KpiCard({ label, value, caption, delta, tone, icon: Icon }: KpiCardProps) {
+  const dot = tone ?? ({
+    'On Track': 'green',
+    Resolved: 'green',
+    'At Risk': 'amber',
+    'SLA At Risk': 'amber',
+    Pending: 'amber',
+    Breached: 'red',
+    Overdue: 'red',
+    'Overdue (Breached)': 'red',
+  }[label] ?? 'neutral')
 
   return (
-    <Card className="flex h-full flex-col justify-between hover:shadow-[var(--shadow-sm)]">
-      <div className="flex min-h-[2.5rem] items-start justify-between gap-3">
-        <p className="type-body-sm m-0 min-w-0" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
+    <Card className="flex h-full min-w-0 flex-col gap-3 tabular-nums" style={{ padding: 'clamp(14px, 1.5vw, 22px)' }}>
+      <div className="flex items-center justify-between gap-2 text-[var(--color-muted)]">
+        <span className="flex min-w-0 items-center gap-2 text-sm font-medium leading-snug">
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: `var(--status-${dot}-text)` }} />
           {label}
-        </p>
-        <span
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-          style={{ backgroundColor: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}
-        >
-          <Icon
-            size={16}
-            strokeWidth={1.85}
-            aria-hidden="true"
-            style={{ color: 'var(--color-primary)' }}
-          />
         </span>
+        <Icon className="hidden shrink-0 sm:block" size={16} strokeWidth={1.7} aria-hidden="true" />
       </div>
-
-      <p
-        className="type-heading-xl m-0"
-        style={{
-          marginTop: 'var(--space-xs)',
-          marginBottom: 'var(--space-xxs)',
-          color: 'var(--color-ink)',
-          fontWeight: 700,
-        }}
-      >
-        {value}
-      </p>
-
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-2">
-        <p className="type-body-xs m-0 min-w-0 flex-1" style={{ color: 'var(--color-muted)' }}>
+      <p className="m-0 text-[clamp(1.45rem,2.3vw,1.875rem)] font-semibold tracking-tight text-[var(--color-ink)]">{value}</p>
+      {(caption || delta) && (
+        <div className="type-body-xs mt-auto flex flex-wrap items-center justify-between gap-1 text-[var(--color-muted)]">
           {caption}
-        </p>
-        {delta && (
-          <span
-            className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-            style={{ color: accent.color, backgroundColor: accent.background }}
-          >
-            {delta}
-          </span>
-        )}
-      </div>
+          {delta && <span className="rounded-full bg-[var(--color-canvas)] px-2 py-0.5">{delta}</span>}
+        </div>
+      )}
     </Card>
   )
 }

@@ -148,12 +148,12 @@ export function NotificationBell() {
         <div
           role="region"
           aria-label={t('notifications.title')}
-          className="absolute right-0 mt-2 w-80 sm:w-96 overflow-hidden"
+          className="gg-notifications absolute right-0 mt-2 w-80 sm:w-96 overflow-hidden"
           style={{
             backgroundColor: 'var(--color-canvas)',
             border: '1px solid var(--color-hairline)',
             borderRadius: 'var(--radius-sm)',
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.12)',
+            boxShadow: 'var(--shadow-md)',
             zIndex: 40,
           }}
         >

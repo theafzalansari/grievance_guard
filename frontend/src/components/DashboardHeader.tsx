@@ -38,14 +38,14 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
 
   return (
     <header
-      className="sticky top-0 z-10"
+      className="gg-workspace-header sticky top-0 z-35"
       style={{
         backgroundColor: 'var(--color-canvas)',
         borderBottom: '1px solid var(--color-hairline)',
       }}
     >
       <div
-        className="mx-auto flex items-center justify-between gap-4"
+        className="gg-toolbar mx-auto flex items-center justify-between gap-4"
         style={{
           maxWidth: 'var(--container-max-width)',
           minHeight: 'var(--header-height)',
@@ -73,13 +73,13 @@ export function DashboardHeader({ onOpenMobileMenu }: DashboardHeaderProps) {
           </button>
 
           <div className="min-w-0">
-            <h1 className="type-heading-md truncate">
+            <h1 className="type-heading-md">
               {HEADER_TITLE_KEY_BY_PATH[location.pathname]
                 ? t(HEADER_TITLE_KEY_BY_PATH[location.pathname])
                 : currentNav.label}
             </h1>
             <p
-              className="type-body-xs m-0 truncate hidden sm:block"
+              className="type-body-xs m-0 hidden sm:block"
               style={{ color: 'var(--color-muted)' }}
             >
               {currentNav.description}

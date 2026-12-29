@@ -1,3 +1,4 @@
+import { ActivityList } from '../../components/ActivityList'
 import { ThemedSelect } from '../../components/ThemedSelect'
 import { RefreshCw, ScrollText } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -50,37 +51,39 @@ export function AdminActivityPage() {
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2">
             <ScrollText size={18} style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
             <h2 className="type-heading-sm m-0">{t('adminOps.activityTitle')}</h2>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <input
               type="text"
               placeholder="Grievance ID…"
               value={grievanceId}
               onChange={(e) => setGrievanceId(e.target.value)}
-              className="px-3 type-body-sm"
+              className="w-44 shrink-0 px-3 type-body-sm"
               style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
             />
-            <ThemedSelect
-              aria-label="Filter Actor Type"
-              value={actorType}
-              onChange={(e) => setActorType(e.target.value)}
-              className="px-3 type-body-sm"
-              style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
-            >
-              <option value="">Human Operations (Default)</option>
-              <option value="officer">Officer / Admin</option>
-              <option value="citizen">Citizen</option>
-              <option value="AI_SYSTEM">AI_SYSTEM</option>
-            </ThemedSelect>
-            <label className="flex items-center gap-1.5 type-body-xs cursor-pointer">
+            <div className="w-auto min-w-[210px] max-w-[260px] shrink-0">
+              <ThemedSelect
+                aria-label="Filter Actor Type"
+                value={actorType}
+                onChange={(e) => setActorType(e.target.value)}
+                className="px-3 type-body-sm"
+                style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
+              >
+                <option value="">Human Operations (Default)</option>
+                <option value="officer">Officer / Admin</option>
+                <option value="citizen">Citizen</option>
+                <option value="AI_SYSTEM">AI_SYSTEM</option>
+              </ThemedSelect>
+            </div>
+            <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap type-body-xs cursor-pointer">
               <input type="checkbox" checked={includeAi} onChange={(e) => setIncludeAi(e.target.checked)} />
               Include AI_SYSTEM events
             </label>
-            <Button variant="secondary" onClick={refresh}>
+            <Button variant="secondary" onClick={refresh} className="shrink-0 whitespace-nowrap">
               <RefreshCw size={15} aria-hidden="true" />
               {t('common.refresh')}
             </Button>
@@ -88,30 +91,15 @@ export function AdminActivityPage() {
         </div>
       </Card>
 
-      {error && <Card surface="canvas"><p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>{error}</p></Card>}
+      {error && <Card surface="canvas"><p className="gg-state" data-state="error" role="alert">{error}</p></Card>}
 
       <Card surface="canvas">
         {loading ? (
-          <p className="type-body-sm m-0 text-center" style={{ color: 'var(--color-muted)' }}>Loading audit timeline…</p>
+          <p className="gg-state" data-state="loading" role="status">Loading audit timeline…</p>
         ) : items.length === 0 ? (
-          <p className="type-body-sm m-0 text-center" style={{ color: 'var(--color-muted)' }}>No operational events match the selected filters.</p>
+          <p className="gg-state" data-state="empty">No operational events match the selected filters.</p>
         ) : (
-          <div className="flex flex-col gap-2">
-            {items.map((ev) => (
-              <div key={ev.event_id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5" style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-xs)' }}>
-                <div>
-                  <span className="type-body-xs" style={{ fontWeight: 600 }}>{ev.event_type}</span>
-                  {' · '}
-                  <span className="type-body-xs" style={{ color: ev.actor_type === 'AI_SYSTEM' ? 'var(--color-primary)' : 'var(--color-ink)', fontWeight: 600 }}>
-                    {ev.actor_role || ev.actor_type}
-                  </span>
-                  {ev.grievance_id ? <span className="type-body-xs"> · {ev.grievance_id}</span> : null}
-                  {ev.reasoning_summary && <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>{ev.reasoning_summary}</p>}
-                </div>
-                <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>{new Date(ev.timestamp).toLocaleString()}</span>
-              </div>
-            ))}
-          </div>
+          <ActivityList items={items} />
         )}
       </Card>
     </div>

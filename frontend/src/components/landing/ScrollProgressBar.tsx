@@ -31,13 +31,13 @@ export function ScrollProgressBar() {
       aria-hidden="true"
       data-testid="scroll-progress-bar"
       className="fixed top-0 left-0 right-0 z-[60] h-[3px] pointer-events-none"
-      style={{ backgroundColor: 'rgba(8, 13, 10, 0.12)' }}
+      style={{ backgroundColor: 'var(--color-hairline)' }}
     >
       <div
         className="h-full w-full origin-left transition-transform duration-75 ease-out"
         style={{
           transform: `scaleX(${progress})`,
-          background: 'linear-gradient(90deg, #35A85B 0%, #4AAE5E 55%, #F28C28 100%)',
+          background: 'var(--color-primary)',
         }}
       />
     </div>

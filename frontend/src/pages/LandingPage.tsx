@@ -1,3 +1,4 @@
+import '../styles/landing.css'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { lazy, Suspense, useEffect, useRef } from 'react'
@@ -123,59 +124,48 @@ export function LandingPage() {
       <LandingNavbar />
 
       <main className="flex-1">
-        {/* 1. Dark Hero */}
-        <div data-surface="dark">
-          <HeroSection />
-        </div>
+        <HeroSection />
 
-        <SectionTransitionDivider from="dark" to="light" variant="steps" accent="green" />
+        <SectionTransitionDivider variant="steps" />
 
-        {/* 2. Light Cream: Civic Scale & Department Reach */}
-        <div data-surface="light" className="gg-scroll-reveal">
+        <div className="gg-scroll-reveal">
           <DepartmentStrip />
         </div>
 
-        <SectionTransitionDivider from="light" to="dark" variant="notch" accent="orange" />
+        <SectionTransitionDivider variant="notch" />
 
-        {/* 3. Dark: Core Platform Capabilities (Intake, AI Triage, SLA, Verification) */}
-        <div data-surface="dark" className="gg-scroll-reveal">
+        <div className="gg-scroll-reveal">
           <FeaturesSection />
         </div>
 
-        <SectionTransitionDivider from="dark" to="light" variant="jagged" accent="green" />
+        <SectionTransitionDivider variant="jagged" />
 
-        {/* 4. Light Cream: 5-Stage Transparent Journey & Routing */}
-        <div data-surface="light" className="gg-scroll-reveal">
+        <div className="gg-scroll-reveal">
           <RoutingFlowSection />
         </div>
 
-        <SectionTransitionDivider from="light" to="dark" variant="steps" accent="orange" />
+        <SectionTransitionDivider variant="steps" />
 
-        {/* 5. Vision-by-Dandy-Inspired Interactive Glassmorphism Comparison */}
-        <div data-surface="dark">
-          <Suspense fallback={null}>
+        <div>
+          <Suspense fallback={<div className="min-h-[680px]" aria-hidden="true" />}>
             <CivicComparisonShowcase />
             <ScrollTriggerRefresh />
           </Suspense>
         </div>
 
-        <SectionTransitionDivider from="dark" to="light" variant="notch" accent="green" />
+        <SectionTransitionDivider variant="notch" />
 
-        {/* 6. Light: Public FAQ & Accountability */}
-        <div data-surface="light" className="gg-scroll-reveal">
-          <Suspense fallback={null}>
+        <div className="gg-scroll-reveal">
+          <Suspense fallback={<div className="min-h-[600px]" aria-hidden="true" />}>
             <FaqSection />
             <ScrollTriggerRefresh />
           </Suspense>
         </div>
       </main>
 
-      <SectionTransitionDivider from="light" to="dark" variant="steps" accent="orange" />
+      <SectionTransitionDivider variant="steps" />
 
-      {/* 7. Dark Forest Footer with Oversized GRIEVANCEGUARD Wordmark */}
-      <div data-surface="dark">
-        <LandingFooter />
-      </div>
+      <LandingFooter />
 
       <Suspense fallback={null}>
         <HomepageFaqAssistant />

@@ -1,3 +1,4 @@
+import { StatusBadge } from './StatusBadge'
 import { ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -53,37 +54,20 @@ function DetectionItemList({
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((item) => {
             const label = getVerdictLabel(item, t)
-            const isSuspicious = item.status === 'completed' && item.verdict === 'suspicious'
             return (
               <li
                 key={`${item.source}-${item.attachment_id}-${item.image_hash ?? item.filename}`}
-                className="p-2.5 flex flex-col gap-1"
-                style={{
-                  backgroundColor: 'var(--color-canvas)',
-                  border: isSuspicious
-                    ? '1px solid var(--color-primary)'
-                    : '1px solid var(--color-hairline)',
-                  borderRadius: 'var(--radius-xs)',
-                }}
+                className="flex flex-col gap-2 border-t border-[var(--color-hairline)] pt-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                     {item.filename}
                   </span>
-                  <span
-                    className="type-body-xs px-2 py-0.5"
-                    style={{
-                      backgroundColor: 'var(--color-surface)',
-                      border: isSuspicious
-                        ? '1px solid var(--color-primary)'
-                        : '1px solid var(--color-hairline)',
-                      borderRadius: 'var(--radius-full)',
-                      color: isSuspicious ? 'var(--color-primary)' : 'var(--color-ink)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {label}
-                  </span>
+                  <StatusBadge
+                    status={item.status === 'completed' ? item.verdict : 'unavailable'}
+                    label={label}
+                    className="whitespace-normal!"
+                  />
                 </div>
                 <p className="type-body-xs m-0" style={{ color: 'var(--color-body)' }}>
                   {item.reasoning}
@@ -145,11 +129,11 @@ export function AIImageDetectionCard({
   return (
     <div
       aria-label={t('imageDetection.title')}
-      className="sm:col-span-2 lg:col-span-3 p-3.5 flex flex-col gap-3"
+      className="sm:col-span-2 lg:col-span-3 p-4 flex flex-col gap-3"
       style={{
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-hairline)',
-        borderRadius: 'var(--radius-xs)',
+        borderRadius: '0.875rem',
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -164,58 +148,52 @@ export function AIImageDetectionCard({
             {t('imageDetection.title')}
           </span>
         </div>
-        <span
-          className="type-body-xs px-2 py-0.5"
-          style={{
-            backgroundColor: 'var(--color-canvas)',
-            border: '1px solid var(--color-hairline)',
-            borderRadius: 'var(--radius-xs)',
-            color: 'var(--color-muted)',
-            fontWeight: 600,
-          }}
-        >
+        <StatusBadge status="neutral" label={t('portal.advisory')} showIcon={false} />
+      </div>
+      <div className="gg-advisory flex flex-col gap-3">
+        <span className="type-body-xs">
           {report?.disclaimer
             ? report.disclaimer.endsWith('.')
               ? report.disclaimer
               : `${report.disclaimer}.`
             : t('imageDetection.disclaimer')}
         </span>
-      </div>
 
-      {loading ? (
-        <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-          {t('imageDetection.loading')}
-        </p>
-      ) : failed || !report ? (
-        <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-          {t('imageDetection.verdictUnavailable')}
-        </p>
-      ) : (
-        <>
-          {report.screening_skipped_for_privacy && (
-            <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-              {t('imageDetection.privacySkipped')}
-            </p>
-          )}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <DetectionItemList
-              title={t('imageDetection.complaintSection')}
-              items={report.complaint_images}
-              emptyText={t('imageDetection.noImages')}
-            />
-            <DetectionItemList
-              title={t('imageDetection.resolutionSection')}
-              items={report.resolution_images}
-              emptyText={t('imageDetection.noImages')}
-            />
-          </div>
-          {report.metadata_provenance_note && (
-            <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-              {report.metadata_provenance_note}
-            </p>
-          )}
-        </>
-      )}
+        {loading ? (
+          <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+            {t('imageDetection.loading')}
+          </p>
+        ) : failed || !report ? (
+          <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+            {t('imageDetection.verdictUnavailable')}
+          </p>
+        ) : (
+          <>
+            {report.screening_skipped_for_privacy && (
+              <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                {t('imageDetection.privacySkipped')}
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <DetectionItemList
+                title={t('imageDetection.complaintSection')}
+                items={report.complaint_images}
+                emptyText={t('imageDetection.noImages')}
+              />
+              <DetectionItemList
+                title={t('imageDetection.resolutionSection')}
+                items={report.resolution_images}
+                emptyText={t('imageDetection.noImages')}
+              />
+            </div>
+            {report.metadata_provenance_note && (
+              <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
+                {report.metadata_provenance_note}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }

@@ -19,7 +19,6 @@ import {
   type FaqLanguageChoice,
   type FaqResolvedLanguage,
 } from '../../services/faqService'
-import { AssistantMascotIcon } from '../AssistantMascotIcon'
 import { buildLocalFaqFallback } from './faqFallback'
 
 interface FaqMessage {
@@ -207,8 +206,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 /**
  * DeboisTech-inspired circular floating FAQ Assistant strictly for the public homepage.
- * - Small circular FAB with green glow ring + auto/manually dismissible speech bubble
- * - Dark forest-green/near-black chat panel with #35A85B green & #F28C28 orange accents
+ * - Circular launcher with a dismissible greeting
  * - Prevents duplicate user messages on retry and falls back cleanly on any backend/Groq error
  */
 export function HomepageFaqAssistant() {
@@ -450,43 +448,43 @@ export function HomepageFaqAssistant() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-45 flex flex-col items-end gap-3">
+    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
       {isOpen && (
         <div
           role="dialog"
           aria-label={copy.title}
-          className="gg-animate-enter flex w-[min(94vw,400px)] max-h-[76vh] flex-col overflow-hidden rounded-2xl"
+          className="gg-animate-enter flex w-[min(calc(100vw-2.5rem),400px)] max-h-[min(76dvh,calc(100dvh-120px))] flex-col overflow-hidden rounded-2xl"
           style={{
-            backgroundColor: '#080D0A',
-            border: '1px solid rgba(53, 168, 91, 0.34)',
-            color: '#FFFFFF',
-            boxShadow: '0 24px 64px -14px rgba(0, 0, 0, 0.72), 0 0 32px -10px rgba(53, 168, 91, 0.24)',
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid var(--color-hairline)',
+            color: 'var(--color-ink)',
+            boxShadow: 'var(--shadow-md)',
           }}
         >
           {/* Header */}
           <div
             className="flex items-start justify-between gap-2.5 px-4 py-3.5"
             style={{
-              background: 'linear-gradient(135deg, #123D2B 0%, #080D0A 100%)',
-              borderBottom: '1px solid rgba(53, 168, 91, 0.22)',
+              background: 'var(--color-canvas)',
+              borderBottom: '1px solid var(--color-hairline)',
             }}
           >
             <div className="min-w-0 flex items-center gap-2.5">
               <span
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                 style={{
-                  backgroundColor: 'rgba(53, 168, 91, 0.18)',
-                  border: '1px solid rgba(53, 168, 91, 0.45)',
-                  color: '#35A85B',
+                  backgroundColor: 'var(--color-primary-soft)',
+                  border: '1px solid var(--color-hairline)',
+                  color: 'var(--color-primary)',
                 }}
               >
                 <ShieldCheck size={16} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h2 className="m-0 text-[13.5px] font-semibold tracking-[-0.01em] truncate text-white">
+                <h2 className="m-0 text-[13.5px] font-semibold tracking-[-0.01em] truncate text-[var(--color-ink)]">
                   {copy.title}
                 </h2>
-                <p className="m-0 text-[11px] truncate" style={{ color: '#9BB0A3' }}>
+                <p className="m-0 text-[11px] truncate" style={{ color: 'var(--color-muted)' }}>
                   {copy.subtitle}
                 </p>
               </div>
@@ -502,9 +500,9 @@ export function HomepageFaqAssistant() {
                   onClick={() => setLangMenuOpen((prev) => !prev)}
                   className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium cursor-pointer"
                   style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.10)',
-                    border: '1px solid rgba(53, 168, 91, 0.35)',
-                    color: '#FFFFFF',
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-hairline)',
+                    color: 'var(--color-ink)',
                   }}
                 >
                   <span>
@@ -523,10 +521,10 @@ export function HomepageFaqAssistant() {
                   <div
                     role="listbox"
                     aria-label="FAQ assistant language options"
-                    className="absolute right-0 mt-1.5 z-30 w-28 overflow-hidden rounded-xl py-1 shadow-xl"
+                    className="absolute right-0 mt-1.5 z-30 w-28 overflow-hidden rounded-xl py-1 shadow-sm"
                     style={{
-                      backgroundColor: '#141615',
-                      border: '1px solid rgba(53, 168, 91, 0.35)',
+                      backgroundColor: 'var(--color-surface)',
+                      border: '1px solid var(--color-hairline)',
                     }}
                   >
                     {(
@@ -548,8 +546,8 @@ export function HomepageFaqAssistant() {
                             setSelectedLang(opt.value)
                             setLangMenuOpen(false)
                           }}
-                          className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12px] bg-transparent border-0 cursor-pointer hover:bg-white/10"
-                          style={{ color: active ? '#35A85B' : '#FFFFFF', fontWeight: active ? 600 : 400 }}
+                          className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12px] bg-transparent border-0 cursor-pointer hover:bg-[var(--color-surface-soft)]"
+                          style={{ color: active ? 'var(--color-primary)' : 'var(--color-ink)', fontWeight: active ? 600 : 400 }}
                         >
                           <span>{opt.label}</span>
                           {active && <Check size={12} aria-hidden="true" />}
@@ -571,8 +569,8 @@ export function HomepageFaqAssistant() {
                   }}
                   aria-label={copy.clear}
                   title={copy.clear}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-transparent border-0 cursor-pointer hover:bg-white/10"
-                  style={{ color: '#9BB0A3' }}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-transparent border-0 cursor-pointer hover:bg-[var(--color-surface-soft)]"
+                  style={{ color: 'var(--color-muted)' }}
                 >
                   <RotateCcw size={14} />
                 </button>
@@ -582,8 +580,8 @@ export function HomepageFaqAssistant() {
                 type="button"
                 onClick={handleToggleOpen}
                 aria-label={copy.close}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-transparent border-0 cursor-pointer hover:bg-white/10"
-                style={{ color: '#9BB0A3' }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-transparent border-0 cursor-pointer hover:bg-[var(--color-surface-soft)]"
+                style={{ color: 'var(--color-muted)' }}
               >
                 <X size={16} />
               </button>
@@ -597,14 +595,14 @@ export function HomepageFaqAssistant() {
                 <div
                   className="rounded-xl p-3.5"
                   style={{
-                    backgroundColor: '#0E1B14',
-                    border: '1px solid rgba(53, 168, 91, 0.22)',
+                    backgroundColor: 'var(--color-canvas)',
+                    border: '1px solid var(--color-hairline)',
                   }}
                 >
-                  <p className="m-0 text-[13px] font-semibold text-white">
+                  <p className="m-0 text-[13px] font-semibold text-[var(--color-ink)]">
                     {copy.emptyTitle}
                   </p>
-                  <p className="m-0 mt-1 text-[12px] leading-[1.5]" style={{ color: '#9BB0A3' }}>
+                  <p className="m-0 mt-1 text-[12px] leading-[1.5]" style={{ color: 'var(--color-muted)' }}>
                     {copy.emptyHint}
                   </p>
                 </div>
@@ -615,11 +613,11 @@ export function HomepageFaqAssistant() {
                       key={starter}
                       type="button"
                       onClick={() => void submitQuestion(starter)}
-                      className="text-left rounded-xl px-3 py-2 text-[12.5px] font-medium cursor-pointer transition-colors hover:border-[#35A85B]"
+                      className="text-left rounded-xl px-3 py-2 text-[12.5px] font-medium cursor-pointer transition-colors hover:border-[var(--color-primary)]"
                       style={{
-                        backgroundColor: '#12241B',
-                        border: '1px solid rgba(255, 255, 255, 0.12)',
-                        color: '#DCE7E0',
+                        backgroundColor: 'var(--color-surface)',
+                        border: '1px solid var(--color-hairline)',
+                        color: 'var(--color-body)',
                       }}
                     >
                       {starter}
@@ -648,25 +646,25 @@ export function HomepageFaqAssistant() {
                       style={
                         isUser
                           ? {
-                              backgroundColor: '#35A85B',
-                              color: '#080D0A',
+                              backgroundColor: 'var(--color-primary)',
+                              color: 'white',
                               fontWeight: 600,
                             }
                           : {
-                              backgroundColor: '#0E1B14',
-                              border: '1px solid rgba(53, 168, 91, 0.24)',
-                              color: '#DCE7E0',
+                              backgroundColor: 'var(--color-canvas)',
+                              border: '1px solid var(--color-hairline)',
+                              color: 'var(--color-body)',
                             }
                       }
                     >
                       <p className="m-0 whitespace-pre-wrap">{msg.text}</p>
 
                       {!isUser && (
-                        <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                        <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-[var(--color-hairline)]">
                           <span
                             className="font-mono text-[10px] uppercase tracking-[0.06em]"
                             style={{
-                              color: msg.source === 'out_of_scope' ? '#F28C28' : '#35A85B',
+                              color: msg.source === 'out_of_scope' ? 'var(--color-primary)' : 'var(--civic-trust)',
                             }}
                           >
                             {sourceLabel}
@@ -677,9 +675,9 @@ export function HomepageFaqAssistant() {
                             onClick={() => handleSpeakMessage(msg)}
                             className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium cursor-pointer"
                             style={{
-                              backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                              border: '1px solid rgba(255, 255, 255, 0.14)',
-                              color: '#FFFFFF',
+                              backgroundColor: 'var(--color-surface)',
+                              border: '1px solid var(--color-hairline)',
+                              color: 'var(--color-ink)',
                             }}
                           >
                             {isSpeaking ? (
@@ -707,9 +705,9 @@ export function HomepageFaqAssistant() {
                             onClick={() => void submitQuestion(suggestion)}
                             className="rounded-full px-2.5 py-1 text-[11px] cursor-pointer"
                             style={{
-                              backgroundColor: '#12241B',
-                              border: '1px solid rgba(255, 255, 255, 0.12)',
-                              color: '#9BB0A3',
+                              backgroundColor: 'var(--color-surface)',
+                              border: '1px solid var(--color-hairline)',
+                              color: 'var(--color-muted)',
                             }}
                           >
                             {suggestion}
@@ -726,12 +724,12 @@ export function HomepageFaqAssistant() {
               <div
                 className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-[12px]"
                 style={{
-                  backgroundColor: '#0E1B14',
-                  border: '1px solid rgba(53, 168, 91, 0.22)',
-                  color: '#9BB0A3',
+                  backgroundColor: 'var(--color-canvas)',
+                  border: '1px solid var(--color-hairline)',
+                  color: 'var(--color-muted)',
                 }}
               >
-                <span className="inline-block h-2 w-2 rounded-full animate-pulse" style={{ backgroundColor: '#35A85B' }} />
+                <span className="inline-block h-2 w-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--color-primary)' }} />
                 <span>{copy.thinking}</span>
               </div>
             )}
@@ -743,7 +741,7 @@ export function HomepageFaqAssistant() {
                 style={{
                   backgroundColor: 'rgba(239, 68, 68, 0.16)',
                   border: '1px solid rgba(248, 113, 113, 0.36)',
-                  color: '#FCA5A5',
+                  color: '#991b1b',
                 }}
               >
                 <span className="flex items-center gap-1.5">
@@ -767,9 +765,9 @@ export function HomepageFaqAssistant() {
                 role="status"
                 className="rounded-xl px-3 py-2 text-[11.5px]"
                 style={{
-                  backgroundColor: 'rgba(242, 140, 40, 0.16)',
-                  border: '1px solid rgba(242, 140, 40, 0.38)',
-                  color: '#FCD34D',
+                  backgroundColor: 'var(--color-primary-soft)',
+                  border: '1px solid var(--color-hairline)',
+                  color: '#92400e',
                 }}
               >
                 {voiceNotice}
@@ -787,8 +785,8 @@ export function HomepageFaqAssistant() {
             }}
             className="flex items-center gap-2 p-3"
             style={{
-              backgroundColor: '#0B130F',
-              borderTop: '1px solid rgba(53, 168, 91, 0.22)',
+              backgroundColor: 'var(--color-canvas)',
+              borderTop: '1px solid var(--color-hairline)',
             }}
           >
             <button
@@ -798,9 +796,9 @@ export function HomepageFaqAssistant() {
               title={isListening ? copy.micStop : copy.micStart}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full cursor-pointer transition-colors"
               style={{
-                backgroundColor: isListening ? '#F28C28' : '#12241B',
-                border: '1px solid rgba(255, 255, 255, 0.16)',
-                color: isListening ? '#080D0A' : '#FFFFFF',
+                backgroundColor: isListening ? 'var(--color-primary)' : 'var(--color-surface)',
+                border: '1px solid var(--color-hairline)',
+                color: isListening ? 'white' : 'var(--color-ink)',
               }}
             >
               {isListening ? <MicOff size={16} /> : <Mic size={16} />}
@@ -814,9 +812,9 @@ export function HomepageFaqAssistant() {
               maxLength={500}
               className="min-w-0 flex-1 rounded-full px-3.5 py-2 text-[13px] outline-none"
               style={{
-                backgroundColor: '#12241B',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                color: '#FFFFFF',
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-hairline)',
+                color: 'var(--color-ink)',
               }}
             />
 
@@ -826,8 +824,8 @@ export function HomepageFaqAssistant() {
               aria-label={copy.sendLabel}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full cursor-pointer disabled:opacity-45 border-0"
               style={{
-                backgroundColor: '#35A85B',
-                color: '#080D0A',
+                backgroundColor: 'var(--color-primary)',
+                color: 'white',
               }}
             >
               <Send size={15} />
@@ -841,12 +839,12 @@ export function HomepageFaqAssistant() {
         {!isOpen && showBubble && (
           <div
             data-testid="faq-greeting-bubble"
-            className="gg-animate-enter mr-3 flex max-w-[260px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] leading-[1.38] shadow-xl"
+            className="gg-animate-enter mr-3 flex max-w-[min(260px,calc(100vw-118px))] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] leading-[1.38] shadow-sm"
             style={{
-              backgroundColor: '#141615',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
-              color: '#FFFFFF',
-              boxShadow: '0 16px 36px -10px rgba(0, 0, 0, 0.65)',
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-hairline)',
+              color: 'var(--color-ink)',
+              boxShadow: 'var(--shadow-md)',
             }}
           >
             <button
@@ -860,7 +858,7 @@ export function HomepageFaqAssistant() {
               type="button"
               onClick={() => setShowBubble(false)}
               aria-label={copy.dismissBubble}
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-transparent border-0 text-white/65 hover:text-white cursor-pointer"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-transparent border-0 text-[var(--color-muted)] hover:text-[var(--color-ink)] cursor-pointer"
             >
               <X size={13} />
             </button>
@@ -872,17 +870,21 @@ export function HomepageFaqAssistant() {
           onClick={handleToggleOpen}
           aria-expanded={isOpen}
           aria-label={copy.launcherLabel}
-          className="gg-faq-fab inline-flex h-15 w-15 items-center justify-center rounded-full cursor-pointer transition-transform duration-200 hover:scale-105"
+          className="gg-faq-fab inline-flex size-14 shrink-0 items-center justify-center rounded-full cursor-pointer transition-transform duration-200 hover:scale-105"
           style={{
-            backgroundColor: '#FFFFFF',
-            border: '3.5px solid #123D2B',
-            color: '#123D2B',
+            backgroundColor: 'var(--color-primary)',
+            border: '1px solid var(--color-primary)',
+            color: 'white',
           }}
         >
           {isOpen ? (
             <X size={22} strokeWidth={2.4} aria-hidden="true" />
           ) : (
-            <AssistantMascotIcon size={42} />
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className="h-8 w-8">
+              <path d="M16 3L5.5 7.4V15.2C5.5 21.8 10 27.3 16 29C22 27.3 26.5 21.8 26.5 15.2V7.4L16 3Z" fill="#1C1917" />
+              <path d="M16 3V29C22 27.3 26.5 21.8 26.5 15.2V7.4L16 3Z" fill="#2E2A27" />
+              <path d="M11.2 16.4L14.4 19.6L21 13" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           )}
         </button>
       </div>

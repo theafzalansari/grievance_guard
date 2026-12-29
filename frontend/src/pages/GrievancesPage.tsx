@@ -1,12 +1,12 @@
+import { CaseQueue } from '../components/CaseQueue'
+import { CaseEvidence } from '../components/CaseEvidence'
 import { ThemedSelect } from '../components/ThemedSelect'
-import { AlertCircle, ChevronLeft, ChevronRight, Eye, Inbox, RefreshCw } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, Inbox, RefreshCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../components'
-import { AIImageDetectionCard } from '../components/AIImageDetectionCard'
+import { Button, Card, Modal, PriorityBadge } from '../components'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
 import { PhotoUploadInput } from '../components/PhotoUploadInput'
-import { ResolutionEvidenceSection } from '../components/ResolutionEvidenceSection'
 import { GrievanceAssignmentPanel } from '../components/GrievanceAssignmentPanel'
 import { useLanguage } from '../contexts/LanguageContext'
 import type { UiLanguage } from '../i18n/translations'
@@ -242,7 +242,7 @@ export function GrievancesPage() {
                   <option
                     key={p || 'all'}
                     value={p}
-                    data-dot-color={p === 'critical' ? '#dc2626' : p === 'high' ? '#ea580c' : p === 'medium' ? '#d97706' : p === 'low' ? '#059669' : undefined}
+                    data-dot-color={p === 'critical' ? 'var(--priority-critical)' : p === 'high' ? 'var(--priority-high)' : p === 'medium' ? 'var(--priority-medium)' : p === 'low' ? 'var(--priority-low)' : undefined}
                   >
                     {p ? p.toUpperCase() : 'All Priorities'}
                   </option>
@@ -432,131 +432,7 @@ export function GrievancesPage() {
         {/* Data Table */}
         {grievances.state === 'ready' && grievances.data.items.length > 0 && (
           <>
-            <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[920px] border-collapse text-left">
-                <thead>
-                  <tr
-                    style={{
-                      backgroundColor: 'var(--color-surface)',
-                      borderBottom: '1px solid var(--color-hairline)',
-                    }}
-                  >
-                    <th className="type-body-xs px-5 py-3 w-[150px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Grievance ID
-                    </th>
-                    <th className="type-body-xs px-4 py-3 min-w-[220px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Title & Location
-                    </th>
-                    <th className="type-body-xs px-4 py-3 hidden md:table-cell w-[150px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Category
-                    </th>
-                    <th className="type-body-xs px-4 py-3 hidden lg:table-cell w-[160px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Department
-                    </th>
-                    <th className="type-body-xs px-4 py-3 w-[100px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Priority
-                    </th>
-                    <th className="type-body-xs px-4 py-3 w-[170px]" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                      Status
-                    </th>
-                    <th
-                      className="type-body-xs px-5 py-3 text-right sticky right-0 z-10 w-[100px]"
-                      style={{
-                        color: 'var(--color-muted)',
-                        fontWeight: 600,
-                        backgroundColor: 'var(--color-surface)',
-                      }}
-                    >
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {grievances.data.items.map((item) => {
-                    const locationLabel = [
-                      item.location.village_or_city,
-                      item.location.taluka,
-                      item.location.district,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')
-                    return (
-                      <tr
-                        key={item.grievance_id}
-                        className="transition-colors hover:bg-[var(--color-surface-soft)]"
-                        style={{ borderBottom: '1px solid var(--color-hairline)' }}
-                      >
-                        <td className="px-5 py-3.5 align-middle whitespace-nowrap">
-                          <p className="type-body-sm m-0 font-mono" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                            {item.grievance_id}
-                          </p>
-                          <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
-                            {item.language}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle max-w-[260px]">
-                          <p
-                            className="type-body-sm m-0 truncate"
-                            style={{ color: 'var(--color-ink)', fontWeight: 500 }}
-                            title={item.title}
-                          >
-                            {item.title}
-                          </p>
-                          <p
-                            className="type-body-xs m-0 mt-0.5 truncate"
-                            style={{ color: 'var(--color-muted)' }}
-                            title={locationLabel}
-                          >
-                            {locationLabel || '—'}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle hidden md:table-cell max-w-[160px]">
-                          <span className="block type-body-sm truncate" style={{ color: 'var(--color-body)' }} title={item.category}>
-                            {item.category}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle hidden lg:table-cell max-w-[170px]">
-                          <span
-                            className="block type-body-sm truncate"
-                            style={{ color: 'var(--color-muted)' }}
-                            title={item.assigned_department || 'Unassigned'}
-                          >
-                            {item.assigned_department || 'Unassigned'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                          <PriorityBadge priority={(item.priority ?? 'medium').toUpperCase()} />
-                        </td>
-                        <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                          <StatusBadge status={item.status} />
-                        </td>
-                        <td
-                          className="px-5 py-3.5 align-middle text-right whitespace-nowrap sticky right-0"
-                          style={{ backgroundColor: 'var(--color-canvas)' }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleViewDetail(item.grievance_id)}
-                            aria-label={`Inspect ${item.grievance_id}`}
-                            className="inline-flex items-center gap-1 type-body-xs px-3 py-1.5 cursor-pointer transition-colors hover:bg-[var(--color-surface)]"
-                            style={{
-                              borderRadius: 'var(--radius-full)',
-                              backgroundColor: 'var(--color-surface)',
-                              border: '1px solid var(--color-hairline)',
-                              color: 'var(--color-ink)',
-                              fontWeight: 600,
-                            }}
-                          >
-                            <Eye size={13} strokeWidth={1.75} aria-hidden="true" />
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <CaseQueue items={grievances.data.items} action="View" onOpen={item => handleViewDetail(item.grievance_id)} />
 
             {/* Pagination Footer */}
             {(grievances.data.total_pages > 1 || grievances.data.total > 0) && (
@@ -619,7 +495,7 @@ export function GrievancesPage() {
       </Card>
 
       {/* Detailed Record Modal Popup (GET /api/v1/grievances/{grievance_id}) */}
-      <Modal
+      <Modal drawer
         open={Boolean(detailLoading || detailError || selectedDetail)}
         onClose={() => {
           setSelectedDetail(null)
@@ -631,17 +507,11 @@ export function GrievancesPage() {
             ? `Grievance Record · ${selectedDetail.grievance_id}`
             : 'Grievance Record'
         }
-        subtitle={
-          selectedDetail
-            ? `Retrieved live via GET /api/v1/grievances/${selectedDetail.grievance_id}`
-            : undefined
-        }
+        subtitle={selectedDetail?.title}
       >
         <div aria-label="Grievance detail panel">
           {detailLoading && (
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              Loading full grievance record…
-            </p>
+            <p className="gg-state" data-state="loading" role="status">Loading full grievance record…</p>
           )}
 
           {detailError && (
@@ -748,24 +618,6 @@ export function GrievancesPage() {
                   {selectedDetail.description}
                 </dd>
               </div>
-              {selectedDetail.attachments && selectedDetail.attachments.length > 0 && (
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                    Evidence Photos
-                  </dt>
-                  <dd className="m-0 mt-2 flex flex-wrap gap-2">
-                    {selectedDetail.attachments.map((attachment) => (
-                      <img
-                        key={attachment.id}
-                        src={`data:${attachment.mime_type};base64,${attachment.data_base64}`}
-                        alt={attachment.filename}
-                        loading="lazy"
-                        className="h-20 w-20 rounded border border-[var(--color-hairline)] object-cover"
-                      />
-                    ))}
-                  </dd>
-                </div>
-              )}
               <div>
                 <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
                   Category & Subcategory
@@ -874,27 +726,7 @@ export function GrievancesPage() {
                 </div>
               )}
 
-              {(Boolean(selectedDetail.resolution_attachments?.length) ||
-                Boolean(selectedDetail.resolution_image_check) ||
-                selectedDetail.status === 'pending_citizen_confirmation') && (
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <ResolutionEvidenceSection
-                    beforeAttachments={selectedDetail.attachments}
-                    afterAttachments={selectedDetail.resolution_attachments}
-                    imageCheck={selectedDetail.resolution_image_check}
-                    showMissingCheckNotice={selectedDetail.status === 'pending_citizen_confirmation'}
-                  />
-                </div>
-              )}
-
-              {(Boolean(selectedDetail.attachments?.length) ||
-                Boolean(selectedDetail.resolution_attachments?.length)) && (
-                <AIImageDetectionCard
-                  grievanceId={selectedDetail.grievance_id}
-                  hasComplaintImages={Boolean(selectedDetail.attachments?.length)}
-                  hasResolutionImages={Boolean(selectedDetail.resolution_attachments?.length)}
-                />
-              )}
+              <CaseEvidence record={selectedDetail} />
 
               {['triaged', 'in_review', 'escalated', 'reopened'].includes(selectedDetail.status) && (
                 <form

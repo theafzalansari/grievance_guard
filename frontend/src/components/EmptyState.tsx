@@ -10,7 +10,7 @@ export interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="px-6 py-10 text-center flex flex-col items-center">
+    <div className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-surface)] px-6 py-10 text-center flex flex-col items-center">
       <div
         className="mb-3 flex h-11 w-11 items-center justify-center rounded-full"
         style={{

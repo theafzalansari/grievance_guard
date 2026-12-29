@@ -1,5 +1,5 @@
 import gsap from 'gsap'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLanguage } from '../../contexts/LanguageContext'
 import type { UiLanguage } from '../../i18n/translations'
 
@@ -12,6 +12,12 @@ export interface TypewriterHeadlineProps {
 interface LocalizedHeadlineConfig {
   prefix: string
   suffixes: readonly [string, string, string, string]
+}
+
+// Keep vowel marks and conjuncts together when typing Devanagari.
+const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null
+function characters(text: string) {
+  return segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text)
 }
 
 const HEADLINE_BY_LANG: Record<UiLanguage, LocalizedHeadlineConfig> = {
@@ -55,6 +61,7 @@ export function TypewriterHeadline({ className = '', style }: TypewriterHeadline
   const { language } = useLanguage()
   const config = HEADLINE_BY_LANG[language] ?? HEADLINE_BY_LANG.en
 
+  const phrases = useMemo(() => config.suffixes.map(characters), [config])
   const [phraseIndex, setPhraseIndex] = useState(0)
   const [charCount, setCharCount] = useState<number>(config.suffixes[0].length)
   const [reducedMotion, setReducedMotion] = useState(false)
@@ -65,33 +72,32 @@ export function TypewriterHeadline({ className = '', style }: TypewriterHeadline
     const isReduced = Boolean(mq?.matches)
     setReducedMotion(isReduced)
 
-    const suffixes = HEADLINE_BY_LANG[language]?.suffixes ?? HEADLINE_BY_LANG.en.suffixes
     setPhraseIndex(0)
 
     if (isReduced) {
-      setCharCount(suffixes[0].length)
+      setCharCount(phrases[0].length)
       return
     }
 
     setCharCount(0)
     const tl = gsap.timeline({ repeat: -1 })
 
-    suffixes.forEach((phrase, idx) => {
+    phrases.forEach(({ length }, idx) => {
       const proxy = { count: 0 }
       tl.call(() => {
         setPhraseIndex(idx)
         setCharCount(0)
       })
       tl.to(proxy, {
-        count: phrase.length,
-        duration: Math.max(0.75, phrase.length * 0.05),
+        count: length,
+        duration: Math.max(0.75, length * 0.05),
         ease: 'none',
         onUpdate: () => setCharCount(Math.round(proxy.count)),
       })
       tl.to({}, { duration: 1.8 })
       tl.to(proxy, {
         count: 0,
-        duration: Math.max(0.45, phrase.length * 0.03),
+        duration: Math.max(0.45, length * 0.03),
         ease: 'none',
         onUpdate: () => setCharCount(Math.round(proxy.count)),
       })
@@ -101,12 +107,11 @@ export function TypewriterHeadline({ className = '', style }: TypewriterHeadline
     return () => {
       tl.kill()
     }
-  }, [language])
+  }, [phrases])
 
-  const longestSuffix = config.suffixes.reduce((a, b) => (a.length >= b.length ? a : b))
   const activeSuffix = reducedMotion
     ? config.suffixes[0]
-    : (config.suffixes[phraseIndex] ?? config.suffixes[0]).slice(0, charCount)
+    : (phrases[phraseIndex] ?? phrases[0]).slice(0, charCount).join('')
 
   return (
     <h1 className={`flex flex-col items-center text-center ${className}`} style={style}>
@@ -114,29 +119,28 @@ export function TypewriterHeadline({ className = '', style }: TypewriterHeadline
       <span className="sr-only">{`${config.prefix} ${config.suffixes[0]}`}</span>
 
       {/* Line 1: Strictly static prefix */}
-      <span aria-hidden="true" className="block w-full sm:whitespace-nowrap">
+      <span aria-hidden="true" className="block w-full text-balance">
         {config.prefix}
       </span>
 
-      {/* Line 2: Reserved-height animated line with cursor pinned inline (never wraps to 3rd line) */}
       <span
         aria-hidden="true"
-        className="relative grid w-full justify-items-center mt-1 sm:mt-2 text-[26px] leading-[1.08] sm:text-[42px] md:text-[50px] lg:text-[58px] xl:text-[66px]"
+        className="civic-phrase relative mt-1 grid w-full justify-items-center"
         data-testid="typewriter-animated-line"
       >
-        {/* Invisible sizer prevents vertical jumping during typing/deletion */}
-        <span className="col-start-1 row-start-1 opacity-0 pointer-events-none select-none px-2 sm:whitespace-nowrap">
-          {longestSuffix}
-        </span>
-
-        {/* Visible animated phrase + attached cursor */}
-        <span className="col-start-1 row-start-1 px-2 sm:whitespace-nowrap">
+        {/* Size against each translation, including the cursor, before typing starts. */}
+        {config.suffixes.map(phrase => (
+          <span key={phrase} className="invisible col-start-1 row-start-1 select-none">
+            {phrase}<span className="inline-block w-[7px]" />
+          </span>
+        ))}
+        <span className="col-start-1 row-start-1">
           <span style={{ color: 'var(--color-link)' }}>{activeSuffix}</span>
           {!reducedMotion && (
             <span
               data-testid="typewriter-cursor"
               className="inline-block w-[3px] h-[0.82em] ml-1 align-baseline animate-pulse rounded-full"
-              style={{ backgroundColor: 'var(--color-orange)' }}
+              style={{ backgroundColor: 'currentColor', opacity: 0.65 }}
             />
           )}
         </span>

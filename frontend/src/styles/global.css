@@ -158,102 +158,80 @@
   letter-spacing: var(--text-body-xs-ls);
 }
 
-/* Legacy Hero / Footer helpers (theme-aware) */
-.hero-fullbleed {
-  background-image: url('/images/grievanceguard-hero.png');
-  background-size: cover;
-  background-repeat: no-repeat;
-  background-position: 75% center;
-}
+/* Shared actions, focus states and form controls */
+@layer base {
+  body {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
 
-.hero-readability-overlay {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(255, 255, 255, 0.86) 55%,
-    rgba(255, 255, 255, 0.62) 100%
-  );
-}
+  :where(a, button, [role="button"], [role="option"]) {
+    min-height: 24px;
+    min-width: 24px;
+    transition: color 160ms, background-color 160ms, border-color 160ms, box-shadow 160ms;
+  }
 
-.dark .hero-readability-overlay,
-[data-theme="dark"] .hero-readability-overlay {
-  background: linear-gradient(
-    180deg,
-    rgba(10, 10, 10, 0.94) 0%,
-    rgba(10, 10, 10, 0.86) 55%,
-    rgba(10, 10, 10, 0.66) 100%
-  );
+  :where(main, footer) a:not(.leaflet-control-attribution a) {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  :where(input, textarea, select, button) {
+    max-width: 100%;
+    accent-color: var(--color-primary);
+  }
+
+  :where(input, textarea)::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
 }
 
 .footer-hero-bg {
-  background-image: url('/images/grievanceguard-hero.png');
-  background-size: cover;
-  background-repeat: no-repeat;
-  background-position: center center;
+  background: var(--color-surface);
 }
 
-.footer-readability-overlay {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(245, 245, 245, 0.92) 55%,
-    rgba(238, 238, 238, 0.88) 100%
-  );
-}
-
-.dark .footer-readability-overlay,
-[data-theme="dark"] .footer-readability-overlay {
-  background: linear-gradient(
-    135deg,
-    rgba(10, 10, 10, 0.96) 0%,
-    rgba(20, 20, 20, 0.92) 55%,
-    rgba(23, 23, 23, 0.9) 100%
-  );
-}
-
-/* DESIGN.md Glowing Green Pill Primary & Hairline Secondary Buttons */
-.btn-mainline-primary {
-  background-color: var(--color-champagne);
-  color: var(--color-champagne-ink);
-  border: 1px solid var(--color-champagne-border);
-  border-radius: 9999px;
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 30px -10px rgba(74, 174, 94, 0.6);
-  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
-}
-
-.btn-mainline-primary:hover:not(:disabled) {
-  background-color: var(--color-champagne-hover);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 34px -8px rgba(74, 174, 94, 0.72);
-}
-
-.btn-mainline-secondary {
-  background-color: var(--color-surface);
-  color: var(--color-ink);
+.btn-mainline-primary, .btn-mainline-secondary {
   border: 1px solid var(--color-hairline-strong);
-  border-radius: 9999px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-  transition: background-color 150ms ease, border-color 150ms ease;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+  transition: background-color 160ms, border-color 160ms, transform 160ms;
 }
-
+.btn-mainline-primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.btn-mainline-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
 .btn-mainline-secondary:hover:not(:disabled) {
-  background-color: var(--color-surface-soft);
-  border-color: var(--color-link);
+  background: var(--color-surface-soft);
+  border-color: var(--color-primary);
 }
-
-/* DESIGN.md Hero Radial Green Glow + Matrix Grid on Dark Canvas */
-.landing-hero-gradient {
-  background:
-    radial-gradient(closest-side at 50% 28%, rgba(74, 174, 94, 0.22), rgba(0, 0, 0, 0) 70%),
-    linear-gradient(90deg, rgba(74, 174, 94, 0.07) 1px, rgba(0, 0, 0, 0) 1px),
-    linear-gradient(rgba(74, 174, 94, 0.07) 1px, rgba(0, 0, 0, 0) 1px),
-    linear-gradient(
-      180deg,
-      var(--color-hero-top) 0%,
-      var(--color-hero-mid) 60%,
-      var(--color-canvas) 100%
-    );
-  background-size: 100% 100%, 48px 48px, 48px 48px, 100% 100%;
+:is(.btn-mainline-primary, .btn-mainline-secondary):hover {
+  text-decoration: none;
+}
+:is(.btn-mainline-primary, .btn-mainline-secondary):active:not(:disabled) {
+  transform: translateY(1px);
+}
+:is(button, input, textarea, select):disabled:not(.sr-only) {
+  cursor: not-allowed;
+  background-color: var(--color-surface-soft) !important;
+  color: var(--color-muted) !important;
+  border-color: var(--color-hairline-strong) !important;
+  opacity: 1 !important;
+}
+:is(input, textarea):not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"]) {
+  min-width: 0;
+  transition: border-color 160ms, box-shadow 160ms;
+}
+:is(input, textarea, button[aria-haspopup="listbox"]):focus-visible {
+  border-color: var(--color-primary) !important;
 }
 
 .font-mono,
@@ -263,7 +241,7 @@ pre {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-orange);
+  outline: 2px solid var(--color-primary) !important;
   outline-offset: 2px;
 }
 
@@ -302,7 +280,7 @@ pre {
 }
 
 .gg-animate-enter {
-  animation: ggFadeUp 220ms ease-out both;
+  animation: ggFadeUp 180ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -427,114 +405,15 @@ pre {
   letter-spacing: -0.045em;
   text-transform: uppercase;
   white-space: nowrap;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(53, 168, 91, 0.88) 62%,
-    rgba(18, 61, 43, 0.98) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.gg-pixel-divider {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 6px;
-  height: 14px;
-  opacity: 0.85;
-}
-
-.gg-pixel-block {
-  border-radius: 3px;
-  height: 100%;
-}
-
-/* ==========================================================================
- * Public Website Alternating Section Art Direction (Dark & Light Surfaces)
- * ========================================================================== */
-[data-surface="dark"] {
-  --color-canvas: #080D0A;
-  --color-surface: #0E1B14;
-  --color-surface-soft: #123D2B;
-  --color-hero-top: #0B1912;
-  --color-hero-mid: #080D0A;
-  --color-ink: #FFFFFF;
-  --color-body: #DCE7E0;
-  --color-muted: #9BB0A3;
-  --color-faint: #6D8477;
-  --color-hairline: rgba(255, 255, 255, 0.12);
-  --color-hairline-strong: rgba(53, 168, 91, 0.34);
-  --color-primary: #35A85B;
-  --color-link: #35A85B;
-  --color-orange: #F28C28;
-  --color-champagne: #35A85B;
-  --color-champagne-border: #2B8A4B;
-  --color-champagne-ink: #080D0A;
-  --color-primary-soft: rgba(53, 168, 91, 0.16);
-  --color-primary-border: rgba(53, 168, 91, 0.36);
-  background-color: var(--color-canvas);
-  color: var(--color-body);
-}
-
-[data-surface="light"] {
-  --color-canvas: #F7F5EC;
-  --color-surface: #FFFFFF;
-  --color-surface-soft: #EDE9DA;
-  --color-ink: #080D0A;
-  --color-body: #24382D;
-  --color-muted: #4C6255;
-  --color-faint: #6E8276;
-  --color-hairline: rgba(18, 61, 43, 0.14);
-  --color-hairline-strong: rgba(18, 61, 43, 0.28);
-  --color-primary: #123D2B;
-  --color-link: #123D2B;
-  --color-orange: #F28C28;
-  --color-champagne: #123D2B;
-  --color-champagne-border: #0C2B1E;
-  --color-champagne-ink: #FFFFFF;
-  --color-primary-soft: rgba(53, 168, 91, 0.12);
-  --color-primary-border: rgba(18, 61, 43, 0.26);
-  background-color: var(--color-canvas);
-  color: var(--color-body);
-}
-
-/* Composited pulse ring: animates transform + opacity on a pseudo-element
-   instead of box-shadow to stay on the GPU compositor. */
-@keyframes ggFaqRing {
-  0% {
-    transform: scale(1);
-    opacity: 0.55;
-  }
-  70%,
-  100% {
-    transform: scale(1.85);
-    opacity: 0;
-  }
+  color: var(--color-primary);
 }
 
 .gg-faq-fab {
   position: relative;
-  box-shadow: 0 12px 28px -8px rgba(8, 13, 10, 0.65);
-}
-
-.gg-faq-fab::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: 9999px;
-  border: 2px solid rgba(53, 168, 91, 0.55);
-  opacity: 0;
-  transform: scale(1);
-  pointer-events: none;
-  animation: ggFaqRing 2.8s ease-in-out infinite;
+  box-shadow: var(--shadow-md);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gg-faq-fab::before {
-    animation: none;
-  }
   .gg-shield-float,
   .gg-shield-ring-slow,
   .gg-shield-ring-fast,
@@ -610,4 +489,194 @@ pre {
 
 .gg-shield-paused * {
   animation-play-state: paused !important;
+}
+
+/* Keep overlay menus above table headers and map controls. */
+.gg-workspace-header {
+  background-color: var(--color-navbar-bg) !important;
+  backdrop-filter: blur(14px);
+}
+.gg-portal main, .gg-portal .gg-animate-enter {
+  min-width: 0;
+}
+.gg-portal .gg-card {
+  min-width: 0;
+}
+.gg-portal table {
+  font-variant-numeric: tabular-nums;
+}
+.gg-portal thead th {
+  background-color: var(--color-canvas) !important;
+  color: var(--color-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gg-portal tbody td {
+  padding-block: 0.95rem;
+  vertical-align: middle;
+}
+.gg-portal tbody td.sticky {
+  background-color: var(--color-surface) !important;
+}
+.gg-portal tbody tr:hover,
+.gg-portal tbody tr:hover td.sticky {
+  background-color: var(--color-surface-soft) !important;
+}
+.gg-portal tbody tr:last-child {
+  border-bottom: none !important;
+}
+.gg-advisory {
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-hairline);
+  color: var(--color-body);
+  padding: 1rem;
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* Keep controls legible on both canvas and card surfaces. */
+:where(form, .gg-card) :is(input, textarea, button[aria-haspopup="listbox"]):not(.sr-only, [type="checkbox"], [type="radio"], [type="range"], [type="file"]):not(:focus-visible, :disabled, [aria-invalid="true"]) {
+  border-color: var(--color-field-border) !important;
+}
+.gg-language [role="listbox"] {
+  min-width: 8rem;
+  left: auto;
+}
+.gg-language:focus-within {
+  border-color: var(--color-primary) !important;
+}
+.gg-toolbar {
+  padding-block: 8px;
+}
+.gg-workspace-header h1 {
+  font-size: clamp(1.15rem, 1.8vw, 1.5rem);
+}
+.gg-portal nav a svg, .gg-portal .rounded-full svg {
+  flex-shrink: 0;
+}
+.gg-portal nav a:hover {
+  background: var(--color-surface-soft) !important;
+}
+.gg-portal table :is(td, th) {
+  overflow-wrap: normal;
+}
+.gg-portal table td {
+  transition: background-color 160ms;
+}
+.gg-portal .overflow-x-auto {
+  overscroll-behavior-inline: contain;
+}
+.gg-portal .gg-card[data-card-surface="canvas"] {
+  box-shadow: none;
+}
+input:is([type="checkbox"], [type="radio"]) {
+  min-width: 24px;
+  min-height: 24px;
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+}
+.gg-card :is(h2, h3, h4), .gg-portal h1 {
+  text-wrap: pretty;
+}
+:where(:lang(hi), :lang(mr)):is(h1, h2, h3, h4, button, a, [role="option"], .type-body-xs, .type-body-sm, .truncate) {
+  letter-spacing: normal;
+  line-height: 1.55;
+}
+:where(.gg-portal, .gg-card) :is(.type-body-xs, .type-body-sm):is(:lang(hi), :lang(mr)) {
+  letter-spacing: normal;
+  line-height: 1.6;
+}
+
+.gg-state {
+  margin: 0;
+  padding: 1.75rem 1rem;
+  text-align: center;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-muted);
+  background: var(--color-canvas);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-hairline);
+}
+.gg-state[data-state="loading"]::before {
+  content: '';
+  display: block;
+  width: min(72%, 18rem);
+  height: 8px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  background: var(--color-hairline-strong);
+  animation: gg-loading 1.4s ease-in-out infinite alternate;
+}
+@keyframes gg-loading {
+  to { opacity: .38; }
+}
+.gg-state[data-state="error"], :is(p, span)[role="alert"] {
+  color: var(--status-red-text) !important;
+}
+.gg-state[data-state="error"] {
+  padding: .9rem 1rem;
+  text-align: start;
+  font-weight: 600;
+  border-inline-start-color: var(--status-red-text);
+}
+
+@media (max-width: 639px) {
+  .gg-toolbar {
+    position: relative;
+    gap: .375rem;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding-block: .65rem;
+  }
+  .gg-toolbar > div:first-child, .gg-toolbar > div:first-child > div {
+    display: contents;
+  }
+  .gg-toolbar > div:first-child > button {
+    justify-self: start;
+  }
+  .gg-toolbar h1 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    line-height: 1.35;
+  }
+  .gg-toolbar > div:last-child {
+    position: static;
+    grid-area: 1 / 2;
+    gap: .375rem;
+  }
+  .gg-toolbar .gg-language {
+    padding-inline: .4rem;
+  }
+  .gg-toolbar .gg-language > svg {
+    display: none;
+  }
+  .gg-toolbar :has(> .gg-notifications) {
+    position: static;
+  }
+  .gg-toolbar .gg-notifications {
+    inset: 100% 12px auto;
+    margin-top: 4px;
+    width: auto;
+    max-height: calc(100dvh - 135px);
+    overflow-y: auto;
+  }
+  .gg-portal .gg-card > .flex.items-center.justify-between {
+    flex-wrap: wrap;
+  }
+  .gg-portal .gg-card > .flex.items-center.justify-between > * {
+    min-width: 0;
+  }
+  .gg-portal .gg-card .sticky.right-0 {
+    padding-inline: .625rem;
+  }
+  .gg-portal .gg-card .sticky.right-0 button {
+    min-height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .gg-state::before, .animate-pulse { animation: none !important; }
+  button, a, input, textarea, [role="listbox"], .landing-accordion-panel {
+    transition: none !important;
+  }
 }

@@ -37,10 +37,10 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
   }
 
   return (
-    <div className="flex min-h-screen" style={{ backgroundColor: 'var(--color-canvas)' }}>
+    <div className="gg-portal flex min-h-screen tabular-nums" style={{ backgroundColor: 'var(--color-canvas)' }}>
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex ${collapsed ? 'lg:w-16' : 'lg:w-64'} lg:flex-col shrink-0 transition-[width] duration-200 ease-out`}
+        className={`hidden lg:sticky lg:top-0 lg:h-screen lg:flex ${collapsed ? 'lg:w-16' : 'lg:w-64'} lg:flex-col shrink-0 transition-[width] duration-200 ease-out`}
         style={{
           backgroundColor: 'var(--color-surface)',
           borderRight: '1px solid var(--color-hairline)',
@@ -100,7 +100,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                   })}
                 >
                   {item.icon}
-                  {!collapsed && <span className="truncate">{item.label}</span>}
+                  {!collapsed && <span className="min-w-0 py-2 leading-snug">{item.label}</span>}
                 </NavLink>
               </li>
             ))}
@@ -164,7 +164,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0"
-            style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}
+            style={{ backgroundColor: 'var(--color-overlay)' }}
             onClick={() => setMobileOpen(false)}
           />
           <div
@@ -183,7 +183,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                 <X size={18} />
               </button>
             </div>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0 flex-1">
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 flex-1 overflow-y-auto">
               {navItems.map((item) => (
                 <li key={item.path}>
                   <NavLink
@@ -226,11 +226,11 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header
-          className="sticky top-0 z-10"
+          className="gg-workspace-header sticky top-0 z-35"
           style={{ backgroundColor: 'var(--color-canvas)', borderBottom: '1px solid var(--color-hairline)' }}
         >
           <div
-            className="mx-auto flex items-center justify-between gap-4"
+            className="gg-toolbar mx-auto flex items-center justify-between gap-4"
             style={{
               maxWidth: 'var(--container-max-width)',
               minHeight: 'var(--header-height)',
@@ -243,7 +243,7 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                 type="button"
                 aria-label="Open navigation menu"
                 onClick={() => setMobileOpen(true)}
-                className="inline-flex lg:hidden items-center justify-center cursor-pointer"
+                className="inline-flex lg:hidden shrink-0 items-center justify-center cursor-pointer"
                 style={{
                   minWidth: 'var(--target-min-height)',
                   minHeight: 'var(--target-min-height)',
@@ -256,8 +256,8 @@ export function RoleShellLayout({ title, subtitle, navItems, children }: RoleShe
                 <Menu size={18} strokeWidth={1.75} aria-hidden="true" />
               </button>
               <div className="min-w-0">
-                <h1 className="type-heading-md truncate">{title}</h1>
-                <p className="type-body-xs m-0 truncate hidden sm:block" style={{ color: 'var(--color-muted)' }}>
+                <h1 className="type-heading-md">{title}</h1>
+                <p className="type-body-xs m-0 hidden sm:block" style={{ color: 'var(--color-muted)' }}>
                   {subtitle}
                 </p>
               </div>

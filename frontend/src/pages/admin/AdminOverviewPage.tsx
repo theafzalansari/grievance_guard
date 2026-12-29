@@ -1,16 +1,17 @@
+import { ActivityList } from '../../components/ActivityList'
+import { RecordIdentity } from '../../components/RecordIdentity'
+import { PortalHeader } from '../../components/PortalHeader'
 import { ThemedSelect } from '../../components/ThemedSelect'
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
-  Clock,
   FileText,
   RefreshCw,
-  ShieldAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, KpiCard, NumberTicker } from '../../components'
+import { Button, Card, KpiCard, NumberTicker, StatusBadge } from '../../components'
 import { useLanguage } from '../../contexts/LanguageContext'
 import {
   fetchAdminOverview,
@@ -60,39 +61,41 @@ export function AdminOverviewPage() {
     return [...data.officers].sort((a, b) => b[officerSort] - a[officerSort])
   }, [data, officerSort])
 
+  const metric = (value?: number) => loading ? '…' : value == null ? '—' : <NumberTicker value={value} />
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="type-heading-md m-0">{t('adminOps.overviewTitle')}</h2>
-          <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-            {t('adminOps.overviewSubtitle')}
-          </p>
-        </div>
+      <PortalHeader eyebrow={t('sidebar.roleAdmin')} title={t('adminOps.overviewTitle')} subtitle={t('adminOps.overviewSubtitle')}>
         <Button variant="secondary" onClick={refresh}>
           <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
           {t('common.refresh')}
         </Button>
-      </div>
+      </PortalHeader>
 
       {error && (
         <Card surface="canvas">
-          <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            {error}
-          </p>
+          <p className="gg-state" data-state="error" role="alert">{error}</p>
         </Card>
       )}
 
-      {/* 7 Operational KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
-        <KpiCard label={t('dashboard.totalGrievances')} value={loading ? '…' : <NumberTicker value={data?.kpis.total_grievances ?? 0} />} caption="All cases" delta="Total" icon={FileText} />
-        <KpiCard label={t('adminOps.kpiSubmitted')} value={loading ? '…' : <NumberTicker value={data?.kpis.submitted ?? 0} />} caption="New & triaged" delta="Queue" icon={Clock} />
-        <KpiCard label={t('dashboard.inProgress')} value={loading ? '…' : <NumberTicker value={data?.kpis.in_progress ?? 0} />} caption="Under review" delta="Active" icon={Activity} />
-        <KpiCard label={t('adminOps.kpiPendingConfirm')} value={loading ? '…' : <NumberTicker value={data?.kpis.pending_citizen_confirmation ?? 0} />} caption="Awaiting citizen" delta="Verify" icon={CheckCircle2} />
-        <KpiCard label={t('dashboard.resolved')} value={loading ? '…' : <NumberTicker value={data?.kpis.resolved ?? 0} />} caption="Confirmed / closed" delta="Done" icon={CheckCircle2} />
-        <KpiCard label={t('adminOps.kpiEscalated')} value={loading ? '…' : <NumberTicker value={data?.kpis.escalated ?? 0} />} caption="Escalated cases" delta="Alert" icon={ShieldAlert} />
-        <KpiCard label={t('adminOps.kpiOverdue')} value={loading ? '…' : <NumberTicker value={data?.kpis.overdue_breached ?? 0} />} caption="SLA breached" delta="Urgent" icon={AlertTriangle} />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <KpiCard label={t('dashboard.totalGrievances')} value={metric(data?.kpis.total_grievances)} icon={FileText} />
+        <KpiCard label={t('dashboard.inProgress')} value={metric(data?.kpis.in_progress)} tone="amber" icon={Activity} />
+        <KpiCard label={t('adminOps.kpiOverdue')} value={metric(data?.kpis.overdue_breached)} tone="red" icon={AlertTriangle} />
+        <KpiCard label={t('dashboard.resolved')} value={metric(data?.kpis.resolved)} tone="green" icon={CheckCircle2} />
       </div>
+      <dl className="m-0 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--color-muted)]">
+        {[
+          [t('adminOps.kpiSubmitted'), data?.kpis.submitted],
+          [t('adminOps.kpiPendingConfirm'), data?.kpis.pending_citizen_confirmation],
+          [t('adminOps.kpiEscalated'), data?.kpis.escalated],
+        ].map(([label, value]) => (
+          <div key={label} className="flex gap-2">
+            <dt>{label}</dt>
+            <dd className="m-0 font-semibold text-[var(--color-ink)]">{value ?? '—'}</dd>
+          </div>
+        ))}
+      </dl>
 
       {/* Priority Attention */}
       <Card surface="canvas">
@@ -107,30 +110,16 @@ export function AdminOverviewPage() {
             {t('adminOps.noPriorityAttention')}
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <div className="flex flex-col divide-y divide-[var(--color-hairline)]">
             {data?.priority_attention.slice(0, 8).map((item) => (
               <button
                 key={item.grievance_id}
                 type="button"
                 onClick={() => navigate(`/app/admin/grievances?search=${encodeURIComponent(item.grievance_id)}`)}
-                className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-left cursor-pointer"
-                style={{
-                  borderRadius: 'var(--radius-xs)',
-                  backgroundColor: 'var(--color-surface)',
-                  border: '1px solid var(--color-hairline)',
-                }}
+                className="flex items-center gap-3 py-3 text-left cursor-pointer hover:bg-[var(--color-canvas)]"
               >
-                <div className="min-w-0">
-                  <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-                    {item.grievance_id} · {item.bucket.replace('_', ' ').toUpperCase()}
-                  </p>
-                  <p className="type-body-sm m-0 truncate" style={{ color: 'var(--color-ink)', fontWeight: 500 }}>
-                    {item.title}
-                  </p>
-                </div>
-                <span className="type-body-xs shrink-0" style={{ color: 'var(--color-muted)' }}>
-                  {item.assigned_department || 'Unassigned'}
-                </span>
+                <RecordIdentity title={item.title} meta={[item.grievance_id, item.assigned_department].filter(Boolean).join(' · ')} />
+                <StatusBadge status={item.sla_status || item.bucket} label={item.bucket.replaceAll('_', ' ').toUpperCase()} />
               </button>
             ))}
           </div>
@@ -175,7 +164,7 @@ export function AdminOverviewPage() {
                   className="cursor-pointer"
                   style={{ borderBottom: '1px solid var(--color-hairline)' }}
                 >
-                  <td className="px-6 py-3 type-body-sm" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{d.department_name}</td>
+                  <td className="px-6 py-3 type-body-sm" style={{ color: 'var(--color-primary)', fontWeight: 600 }}><RecordIdentity kind="person" title={d.department_name} /></td>
                   <td className="px-4 py-3 type-body-xs">{d.total_assigned}</td>
                   <td className="px-4 py-3 type-body-xs">{d.pending}</td>
                   <td className="px-4 py-3 type-body-xs">{d.resolved}</td>
@@ -217,7 +206,8 @@ export function AdminOverviewPage() {
                 <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)' }}>Resolved</th>
                 <th className="type-body-xs px-4 py-3" style={{ color: 'var(--color-muted)' }}>Overdue</th>
                 <th className="type-body-xs px-6 py-3 text-right" style={{ color: 'var(--color-muted)' }}>Last Activity</th>
-              </tr>
+                <th className="type-body-xs px-5 py-3 text-right">Role</th>
+                </tr>
             </thead>
             <tbody>
               {sortedOfficers.map((o) => (
@@ -227,7 +217,7 @@ export function AdminOverviewPage() {
                   className="cursor-pointer"
                   style={{ borderBottom: '1px solid var(--color-hairline)' }}
                 >
-                  <td className="px-6 py-3 type-body-sm" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{o.full_name}</td>
+                  <td className="px-6 py-3 type-body-sm" style={{ color: 'var(--color-primary)', fontWeight: 600 }}><RecordIdentity kind="person" title={o.full_name} /></td>
                   <td className="px-4 py-3 type-body-xs">{o.department_name || 'Global / Officer'}</td>
                   <td className="px-4 py-3 type-body-xs">{o.assigned_grievances}</td>
                   <td className="px-4 py-3 type-body-xs">{o.pending}</td>
@@ -236,7 +226,8 @@ export function AdminOverviewPage() {
                   <td className="px-6 py-3 text-right type-body-xs" style={{ color: 'var(--color-muted)' }}>
                     {o.last_activity_at ? new Date(o.last_activity_at).toLocaleDateString() : 'Unavailable'}
                   </td>
-                </tr>
+                  <td className="px-5 text-right"><StatusBadge status={o.role} showIcon={false} /></td>
+                  </tr>
               ))}
             </tbody>
           </table>
@@ -247,23 +238,9 @@ export function AdminOverviewPage() {
       <Card surface="canvas">
         <h3 className="type-heading-sm m-0 mb-3">{t('adminOps.recentActivity')}</h3>
         {data && data.recent_activity.length === 0 ? (
-          <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>No recent operational events.</p>
+          <p className="gg-state" data-state="empty">No recent operational events.</p>
         ) : (
-          <div className="flex flex-col gap-2">
-            {data?.recent_activity.slice(0, 8).map((ev) => (
-              <div key={ev.event_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-xs)' }}>
-                <div className="type-body-xs">
-                  <span style={{ fontWeight: 600, color: 'var(--color-ink)' }}>{ev.event_type}</span>
-                  {' · '}
-                  <span style={{ color: 'var(--color-primary)' }}>{ev.actor_role || ev.actor_type}</span>
-                  {ev.grievance_id ? ` · ${ev.grievance_id}` : ''}
-                </div>
-                <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                  {new Date(ev.timestamp).toLocaleString()}
-                </span>
-              </div>
-            ))}
-          </div>
+          <ActivityList items={data?.recent_activity.slice(0, 8) ?? []} />
         )}
       </Card>
     </div>

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { ThemedSelect } from './ThemedSelect'
 import {
   Bot,
@@ -22,7 +23,6 @@ import {
   type CopilotReference,
   type CopilotSuggestionItem,
 } from '../services/copilotService'
-import { AssistantMascotIcon } from './AssistantMascotIcon'
 import { ChainOfThought } from './animated/ChainOfThought'
 
 interface ChatMessage {
@@ -269,16 +269,43 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
   return (
     <>
       {/* Circular AI Copilot Launcher + Pop-out Greeting Bubble */}
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2.5">
+      <div className="group/copilot fixed bottom-6 right-6 z-50 flex shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setShowBubble(false)
+            setOpen(true)
+          }}
+          aria-label={t('copilot.launcherLabel')}
+          data-testid="staff-copilot-launcher"
+          className="inline-flex size-12 items-center justify-center rounded-full cursor-pointer transition-transform duration-200 hover:scale-105"
+          style={{
+            backgroundColor: 'var(--color-primary)',
+            border: '1px solid var(--color-primary)',
+            color: 'var(--color-on-primary)',
+          }}
+        >
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            aria-hidden="true"
+            className="h-8 w-8"
+          >
+            <path d="M16 3L5.5 7.4V15.2C5.5 21.8 10 27.3 16 29C22 27.3 26.5 21.8 26.5 15.2V7.4L16 3Z" fill="#1C1917" />
+            <path d="M16 3V29C22 27.3 26.5 21.8 26.5 15.2V7.4L16 3Z" fill="#2E2A27" />
+            <path d="M11.2 16.4L14.4 19.6L21 13" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+
         {!open && showBubble && (
           <div
             data-testid="staff-copilot-bubble"
-            className="gg-animate-enter mr-3 flex max-w-[260px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] leading-[1.38] shadow-xl"
+            className="invisible group-hover/copilot:visible group-focus-within/copilot:visible absolute bottom-full right-0 z-40 mb-3 flex w-[min(260px,calc(100vw-64px))] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] leading-normal"
             style={{
-              backgroundColor: '#141615',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
-              color: '#FFFFFF',
-              boxShadow: '0 16px 36px -10px rgba(0, 0, 0, 0.65)',
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-hairline)',
+              color: 'var(--color-ink)',
+              boxShadow: 'var(--shadow-md)',
             }}
           >
             <button
@@ -295,37 +322,19 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
               type="button"
               onClick={() => setShowBubble(false)}
               aria-label={t('common.close')}
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-transparent border-0 text-white/65 hover:text-white cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-transparent border-0 text-[var(--color-muted)] hover:text-[var(--color-ink)] cursor-pointer"
             >
               <X size={13} />
             </button>
           </div>
         )}
-
-        <button
-          type="button"
-          onClick={() => {
-            setShowBubble(false)
-            setOpen(true)
-          }}
-          aria-label={t('copilot.launcherLabel')}
-          data-testid="staff-copilot-launcher"
-          className="gg-faq-fab inline-flex h-15 w-15 items-center justify-center rounded-full cursor-pointer transition-transform duration-200 hover:scale-105"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '3.5px solid #123D2B',
-            color: '#123D2B',
-          }}
-        >
-          <AssistantMascotIcon size={42} />
-        </button>
       </div>
 
       {/* Slide-over Copilot Drawer */}
-      {open && (
-        <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
+      {open && createPortal(
+        <div className="pointer-events-none fixed inset-0 z-50" role="presentation">
           <div
-            className="fixed inset-0 bg-black/25 backdrop-blur-[1px]"
+            className="pointer-events-auto fixed inset-0 bg-[var(--color-overlay)] backdrop-blur-[1px]"
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
@@ -335,7 +344,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
             aria-modal="true"
             aria-label={t('copilot.title')}
             data-testid="staff-copilot-drawer"
-            className="relative z-10 flex h-full w-full max-w-md flex-col shadow-2xl"
+            className="pointer-events-auto fixed bottom-24 right-6 z-10 flex h-[min(720px,calc(100dvh-8rem))] w-[min(420px,calc(100vw-3rem))] flex-col overflow-hidden rounded-2xl shadow-xl"
             style={{
               backgroundColor: 'var(--color-canvas)',
               borderLeft: '1px solid var(--color-hairline)',
@@ -500,7 +509,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                     style={{
                       backgroundColor:
                         msg.sender === 'user' ? 'var(--color-primary)' : 'var(--color-surface)',
-                      color: msg.sender === 'user' ? '#FFFFFF' : 'var(--color-ink)',
+                      color: msg.sender === 'user' ? 'var(--color-on-primary)' : 'var(--color-ink)',
                       border:
                         msg.sender === 'user' ? 'none' : '1px solid var(--color-hairline)',
                     }}
@@ -620,11 +629,11 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                   role="alert"
                   className="rounded-xl p-3 flex items-center justify-between gap-2"
                   style={{
-                    backgroundColor: 'rgba(220, 38, 38, 0.08)',
-                    border: '1px solid rgba(220, 38, 38, 0.25)',
+                    backgroundColor: 'var(--status-red-bg)',
+                    border: '1px solid var(--status-red-border)',
                   }}
                 >
-                  <span className="type-body-xs" style={{ color: '#991b1b' }}>
+                  <span className="type-body-xs" style={{ color: 'var(--status-red-text)' }}>
                     {error}
                   </span>
                   {lastFailedPrompt && (
@@ -667,7 +676,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                 onChange={(e) => setInput(e.target.value)}
                 disabled={loading}
                 maxLength={2000}
-                className="flex-1 px-3.5 py-2 type-body-sm"
+                className="min-w-0 flex-1 px-3.5 py-2 type-body-sm"
                 style={{
                   minHeight: 'var(--target-min-height)',
                   borderRadius: 'var(--radius-full)',
@@ -689,7 +698,8 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
               </button>
             </form>
           </aside>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

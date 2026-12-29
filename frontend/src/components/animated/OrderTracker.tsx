@@ -20,9 +20,9 @@ const BADGE =
 
 const TRACKER_CSS = `
 @keyframes gg-order-tracker-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(217, 195, 155, 0.55); }
-  70% { box-shadow: 0 0 0 6px rgba(217, 195, 155, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(217, 195, 155, 0); }
+  0% { box-shadow: 0 0 0 0 var(--status-amber-border); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 .gg-order-tracker-pulse {
   animation: gg-order-tracker-pulse 1.8s ease-out infinite;
@@ -34,7 +34,7 @@ const TRACKER_CSS = `
 @media (prefers-reduced-motion: reduce) {
   .gg-order-tracker-pulse {
     animation: none;
-    box-shadow: 0 0 0 3px rgba(217, 195, 155, 0.45);
+    box-shadow: 0 0 0 3px var(--status-amber-border);
   }
   .gg-order-tracker-line {
     transition: none;
@@ -138,27 +138,27 @@ export function OrderTracker({
                   aria-hidden="true"
                   className="absolute top-6 bottom-0 left-3 w-px -translate-x-1/2"
                 >
-                  <span className="absolute inset-0 bg-[#e6e0d4] dark:bg-[#262626]" />
+                  <span className="absolute inset-0 bg-[var(--color-hairline)]" />
                   <span
-                    className="gg-order-tracker-line absolute inset-x-0 top-0 h-full bg-[#d9c39b]"
+                    className="gg-order-tracker-line absolute inset-x-0 top-0 h-full bg-[var(--civic-trust)]"
                     style={{ transform: lineFilled ? 'scaleY(1)' : 'scaleY(0)' }}
                   />
                 </span>
               )}
 
               {isCompleted ? (
-                <span className={`${BADGE} bg-[#09090b] text-[#fafafa] dark:bg-[#fafafa] dark:text-[#09090b]`}>
+                <span className={`${BADGE} bg-[var(--status-green-bg)] text-[var(--status-green-text)]`}>
                   <Check size={12} strokeWidth={2.5} aria-hidden="true" className="block" />
                 </span>
               ) : isActive ? (
                 <span
-                  className={`${BADGE} gg-order-tracker-pulse border border-[#d9c39b] bg-[#f0e2c8] text-[11px] font-semibold text-[#09090b]`}
+                  className={`${BADGE} gg-order-tracker-pulse border border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] text-[11px] font-semibold text-[var(--status-amber-text)]`}
                 >
                   {index + 1}
                 </span>
               ) : (
                 <span
-                  className={`${BADGE} bg-[#e6e0d4] text-[11px] font-semibold text-[#6b6860] dark:bg-[#262626] dark:text-[#fafafa]`}
+                  className={`${BADGE} bg-[var(--color-surface-soft)] text-[11px] font-semibold text-[var(--color-muted)]`}
                 >
                   {index + 1}
                 </span>

@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../components/StatusBadge'
+import { RecordIdentity } from '../../components/RecordIdentity'
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -31,8 +33,8 @@ export function AdminDepartmentDetailPage() {
     return () => controller.abort()
   }, [departmentId])
 
-  if (loading) return <Card><p className="type-body-sm m-0">Loading department details…</p></Card>
-  if (error || !data) return <Card><p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>{error || 'Not found'}</p></Card>
+  if (loading) return <Card><p className="gg-state" data-state="loading" role="status">Loading department details…</p></Card>
+  if (error || !data) return <Card><p className="gg-state" data-state="error" role="alert">{error || 'Not found'}</p></Card>
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,7 +65,8 @@ export function AdminDepartmentDetailPage() {
                 <th className="type-body-xs px-4 py-3">Pending</th>
                 <th className="type-body-xs px-4 py-3">Resolved</th>
                 <th className="type-body-xs px-6 py-3 text-right">Overdue</th>
-              </tr>
+                <th className="type-body-xs px-5 py-3 text-right">Role</th>
+                </tr>
             </thead>
             <tbody>
               {data.officers.map((o) => (
@@ -73,12 +76,13 @@ export function AdminDepartmentDetailPage() {
                   className="cursor-pointer"
                   style={{ borderBottom: '1px solid var(--color-hairline)' }}
                 >
-                  <td className="px-6 py-3 type-body-sm font-semibold" style={{ color: 'var(--color-primary)' }}>{o.full_name}</td>
+                  <td className="px-6 py-3 type-body-sm font-semibold" style={{ color: 'var(--color-primary)' }}><RecordIdentity kind="person" title={o.full_name} /></td>
                   <td className="px-4 py-3 type-body-xs">{o.assigned_grievances}</td>
                   <td className="px-4 py-3 type-body-xs">{o.pending}</td>
                   <td className="px-4 py-3 type-body-xs">{o.resolved}</td>
                   <td className="px-6 py-3 text-right type-body-xs">{o.overdue}</td>
-                </tr>
+                  <td className="px-5 text-right"><StatusBadge status={o.role} showIcon={false} /></td>
+                  </tr>
               ))}
             </tbody>
           </table>

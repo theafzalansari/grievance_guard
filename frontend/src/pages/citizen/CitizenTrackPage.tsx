@@ -1,7 +1,7 @@
-import { AlertCircle, CheckCircle2, Clock, Search } from 'lucide-react'
+import { AlertCircle, Clock, Search } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Card } from '../../components'
+import { Button, Card, StatusBadge } from '../../components'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -102,19 +102,7 @@ export function CitizenTrackPage() {
               </p>
               <h3 className="type-heading-sm m-0 mt-0.5">{record.title}</h3>
             </div>
-            <span
-              className="inline-flex items-center gap-1.5 type-body-xs px-3 py-1"
-              style={{
-                borderRadius: 'var(--radius-full)',
-                backgroundColor: 'var(--color-surface)',
-                border: '1px solid var(--color-hairline)',
-                color: 'var(--color-ink)',
-                fontWeight: 600,
-              }}
-            >
-              <CheckCircle2 size={14} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-              {formatStatusLabel(record.status, t)}
-            </span>
+            <StatusBadge status={record.status} label={formatStatusLabel(record.status, t)} />
           </div>
           <p className="type-body-sm m-0 mb-3" style={{ color: 'var(--color-muted)' }}>
             Department: {record.assigned_department ?? 'Pending assignment'}
@@ -122,7 +110,7 @@ export function CitizenTrackPage() {
           {record.sla && (
             <p className="type-body-xs m-0 mb-4 inline-flex items-center gap-1.5" style={{ color: 'var(--color-ink)' }}>
               <Clock size={14} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-              SLA: <strong>{record.sla.sla_status}</strong>
+              SLA <StatusBadge status={record.sla.sla_status} showIcon={false} />
               {record.sla.due_date ? ` · Due ${new Date(record.sla.due_date).toLocaleDateString()}` : ''}
             </p>
           )}
