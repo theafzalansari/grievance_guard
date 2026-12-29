@@ -120,6 +120,15 @@ class Settings(BaseSettings):
     ai_image_detection_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
     ai_image_detection_max_images_per_side: int = Field(default=3, ge=1, le=5)
 
+    # Hybrid Supabase Storage for Image & Video Evidence
+    supabase_url: str | None = Field(default=None)
+    supabase_secret_key: str | None = Field(default=None)
+    supabase_storage_bucket: str = Field(default="grievance-evidence")
+    supabase_storage_enabled: bool = Field(default=False)
+    supabase_storage_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
+    evidence_signed_url_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+    evidence_probe_timeout_seconds: float = Field(default=3.0, ge=0.5, le=15.0)
+
     # Rate Limiting (slowapi) — disabled automatically under pytest
     rate_limit_enabled: bool = Field(default=True)
 

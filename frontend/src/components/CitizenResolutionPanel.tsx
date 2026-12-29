@@ -9,6 +9,7 @@ import {
   type CitizenGrievanceSummary,
 } from '../services/roleWorkspaceService'
 import { Button } from './Button'
+import { EvidenceViewerSection } from './EvidenceViewerSection'
 import { ResolutionEvidenceSection } from './ResolutionEvidenceSection'
 
 interface CitizenResolutionPanelProps {
@@ -159,6 +160,16 @@ export function CitizenResolutionPanel({ grievance, onUpdated }: CitizenResoluti
             showMissingCheckNotice={true}
           />
 
+          {(Boolean(grievance.complaint_evidence?.length) ||
+            Boolean(grievance.resolution_evidence?.length)) && (
+            <EvidenceViewerSection
+              grievanceId={grievance.grievance_id}
+              scope="citizen"
+              complaintEvidence={grievance.complaint_evidence}
+              resolutionEvidence={grievance.resolution_evidence}
+            />
+          )}
+
           {!confirmStep && !disputeOpen && (
             <div className="flex flex-wrap gap-2.5 pt-1">
               <Button
@@ -276,6 +287,17 @@ export function CitizenResolutionPanel({ grievance, onUpdated }: CitizenResoluti
             afterAttachments={grievance.resolution_attachments}
             imageCheck={grievance.resolution_image_check}
             showMissingCheckNotice={false}
+          />
+        )}
+
+      {!isPending &&
+        (Boolean(grievance.complaint_evidence?.length) ||
+          Boolean(grievance.resolution_evidence?.length)) && (
+          <EvidenceViewerSection
+            grievanceId={grievance.grievance_id}
+            scope="citizen"
+            complaintEvidence={grievance.complaint_evidence}
+            resolutionEvidence={grievance.resolution_evidence}
           />
         )}
     </div>

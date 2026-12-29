@@ -36,3 +36,7 @@ class HealthResponse(BaseModel):
     timestamp: datetime = Field(description="UTC timestamp of the health check")
     database: DatabaseHealthStatus = Field(description="MongoDB readiness status")
     ai: AIHealthStatus | None = Field(default=None, description="Non-secret Gemini config status")
+    evidence_storage_enabled: bool = Field(
+        default=False,
+        description="True when hybrid Supabase Storage uploads are enabled on backend",
+    )

@@ -2,8 +2,9 @@ import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../../components'
+import { EvidenceUploadInput } from '../../components/EvidenceUploadInput'
+import { EvidenceViewerSection } from '../../components/EvidenceViewerSection'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
-import { PhotoUploadInput } from '../../components/PhotoUploadInput'
 import { ResolutionEvidenceSection } from '../../components/ResolutionEvidenceSection'
 import { useLanguage } from '../../contexts/LanguageContext'
 import type { UiLanguage } from '../../i18n/translations'
@@ -19,8 +20,11 @@ import {
   fetchDepartmentGrievances,
   fetchDepartmentTeam,
   proposeDepartmentResolution,
+  proposeDepartmentResolutionWithEvidence,
   updateDepartmentGrievance,
 } from '../../services/roleWorkspaceService'
+import type { SelectedVideoEvidence } from '../../services/evidenceMedia'
+import { fetchHealthStatus } from '../../services/healthService'
 
 function toGrievanceLanguage(uiLang: UiLanguage): GrievanceLanguage {
   if (uiLang === 'hi') return 'Hindi'
@@ -54,7 +58,23 @@ export function DepartmentGrievancesPage() {
   const [resolutionNote, setResolutionNote] = useState('')
   const [resolutionRemarks, setResolutionRemarks] = useState('')
   const [afterAttachments, setAfterAttachments] = useState<GrievanceAttachment[]>([])
+  const [afterImageFiles, setAfterImageFiles] = useState<File[]>([])
+  const [afterVideo, setAfterVideo] = useState<SelectedVideoEvidence | null>(null)
+  const [evidenceStorageEnabled, setEvidenceStorageEnabled] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const [proposalSuccess, setProposalSuccess] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchHealthStatus(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setEvidenceStorageEnabled(Boolean(res?.evidence_storage_enabled))
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
   const [proposing, setProposing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -107,6 +127,9 @@ export function DepartmentGrievancesPage() {
     setResolutionNote(item.resolution_note ?? '')
     setResolutionRemarks('')
     setAfterAttachments([])
+    setAfterImageFiles([])
+    setAfterVideo(null)
+    setUploadProgress(null)
     setProposalSuccess(null)
   }
 
@@ -143,20 +166,43 @@ export function DepartmentGrievancesPage() {
     setProposing(true)
     setError(null)
     setProposalSuccess(null)
+    setUploadProgress(null)
     try {
-      const updated = await proposeDepartmentResolution(selected.grievance_id, {
-        resolution_remarks: trimmed,
-        attachments: afterAttachments,
-      })
+      const useMultipart =
+        afterVideo !== null || (evidenceStorageEnabled && afterImageFiles.length > 0)
+      const updated = useMultipart
+        ? await proposeDepartmentResolutionWithEvidence(
+            selected.grievance_id,
+            {
+              resolution_remarks: trimmed,
+              images: afterImageFiles,
+              video: afterVideo?.file ?? null,
+            },
+            { onProgress: (pct) => setUploadProgress(pct) },
+          )
+        : await proposeDepartmentResolution(selected.grievance_id, {
+            resolution_remarks: trimmed,
+            attachments: afterAttachments,
+          })
       setSelected(updated)
       setResolutionRemarks('')
       setAfterAttachments([])
+      setAfterImageFiles([])
+      if (afterVideo?.previewUrl) {
+        try {
+          URL.revokeObjectURL(afterVideo.previewUrl)
+        } catch {
+          // Ignore
+        }
+      }
+      setAfterVideo(null)
       setProposalSuccess(t('resolution.proposeSuccess'))
       refresh()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to propose resolution')
     } finally {
       setProposing(false)
+      setUploadProgress(null)
     }
   }
 
@@ -346,6 +392,16 @@ export function DepartmentGrievancesPage() {
                 showMissingCheckNotice={selected.status === 'pending_citizen_confirmation'}
               />
 
+              {(Boolean(selected.complaint_evidence?.length) ||
+                Boolean(selected.resolution_evidence?.length)) && (
+                <EvidenceViewerSection
+                  grievanceId={selected.grievance_id}
+                  scope="department"
+                  complaintEvidence={selected.complaint_evidence}
+                  resolutionEvidence={selected.resolution_evidence}
+                />
+              )}
+
             <label className="flex flex-col gap-1.5">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Assign to Department Staff
@@ -485,12 +541,19 @@ export function DepartmentGrievancesPage() {
                     backgroundColor: 'var(--color-canvas)',
                   }}
                 >
-                  <PhotoUploadInput
+                  <EvidenceUploadInput
                     attachments={afterAttachments}
+                    imageFiles={afterImageFiles}
+                    video={afterVideo}
                     language={toGrievanceLanguage(language)}
-                    onChange={setAfterAttachments}
-                    buttonLabel={t('resolution.addAfterPhotoBtn')}
+                    photoButtonLabel={t('resolution.addAfterPhotoBtn')}
+                    uploadProgress={uploadProgress}
                     disabled={proposing || saving}
+                    onChange={({ attachments: nextAtts, imageFiles: nextFiles, video: nextVid }) => {
+                      setAfterAttachments(nextAtts)
+                      setAfterImageFiles(nextFiles)
+                      setAfterVideo(nextVid)
+                    }}
                   />
                 </div>
               </div>

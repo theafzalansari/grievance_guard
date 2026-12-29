@@ -1,15 +1,18 @@
 """Development-stage grievance CRUD and controlled status REST endpoints."""
 
+import json
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from pydantic import ValidationError
 
 from app.ai.ai_image_detection_schemas import AIImageDetectionResponse
 from app.ai.ai_image_detection_service import AIImageDetectionService
 from app.ai.gemini_client import GeminiClient
 from app.ai.image_check_service import BeforeAfterImageCheckService
 from app.api.auth_deps import (
+    get_current_user,
     get_optional_current_user,
     require_officer_route_access,
     require_roles,
@@ -38,12 +41,18 @@ from app.models.grievance import (
 )
 from app.policies.analysis_token import InvalidAnalysisTokenError
 from app.schemas.grievance import (
+    EvidenceSignedUrlsResponse,
     GrievanceCreateRequest,
     GrievanceListResponse,
     GrievanceResponse,
     GrievanceStatusUpdateRequest,
     GrievanceUpdateRequest,
     ProposeResolutionRequest,
+)
+from app.services.evidence_storage_service import (
+    EvidenceStorageService,
+    EvidenceStorageUnavailableError,
+    EvidenceValidationError,
 )
 from app.services.grievance_service import (
     ConflictStateError,
@@ -102,6 +111,7 @@ def get_grievance_service(
         action_dispatcher=action_dispatcher,
         image_check_service=image_check_service,
         ai_image_detection_service=ai_image_detection_service,
+        evidence_storage_service=EvidenceStorageService(settings=settings),
     )
 
 
@@ -140,6 +150,7 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
             ),
             "complaint_text": None,
             "attachments": [],
+            "complaint_evidence": [],
             "location": location,
             "broad_location_locality": broad_locality,
             "requires_human_review": False,
@@ -158,6 +169,7 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
             "resolution_proposed_by_name": None,
             "resolution_proposed_at": None,
             "resolution_attachments": [],
+            "resolution_evidence": [],
             "resolution_image_check": None,
             "resolution_history": [],
             "citizen_confirmation_status": None,
@@ -195,6 +207,52 @@ async def create_grievance(
             payload,
             submitted_by_user_id=current_user.user_id if current_user else None,
         )
+    except (InvalidReferenceError, InvalidAnalysisTokenError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/with-evidence",
+    response_model=GrievanceResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a grievance via multipart/form-data with streamed image/video evidence",
+)
+@limiter.limit("15/minute")
+async def create_grievance_with_evidence(
+    request: Request,
+    payload_json: str = Form(...),
+    images: list[UploadFile] = File(default_factory=list),
+    video: UploadFile | None = File(default=None),
+    service: GrievanceService = Depends(get_grievance_service),
+    current_user: UserPublicResponse | None = Depends(get_optional_current_user),
+) -> GrievanceResponse:
+    """Validate and persist a grievance alongside private Supabase-backed media evidence."""
+    try:
+        raw_obj = json.loads(payload_json)
+        payload = GrievanceCreateRequest.model_validate(raw_obj)
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    try:
+        return await service.create_grievance(
+            payload,
+            submitted_by_user_id=current_user.user_id if current_user else None,
+            image_uploads=images,
+            video_upload=video,
+        )
+    except EvidenceValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except EvidenceStorageUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
     except (InvalidReferenceError, InvalidAnalysisTokenError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -353,6 +411,80 @@ async def propose_grievance_resolution(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (InvalidStatusTransitionError, ConflictStateError) as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{grievance_id}/propose-resolution/with-evidence",
+    response_model=GrievanceResponse,
+    summary="Officer proposes resolution via multipart/form-data with image/video evidence",
+)
+async def propose_grievance_resolution_with_evidence(
+    grievance_id: str,
+    resolution_remarks: str = Form(...),
+    images: list[UploadFile] = File(default_factory=list),
+    video: UploadFile | None = File(default=None),
+    officer: UserPublicResponse = Depends(require_roles("officer", "admin")),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> GrievanceResponse:
+    try:
+        payload = ProposeResolutionRequest(resolution_remarks=resolution_remarks)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    if officer.role == "officer" and officer.department_id:
+        existing = await service._repository.get_by_grievance_id(grievance_id)
+        if existing is not None and existing.get("department_id") not in {None, officer.department_id}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Officers cannot propose resolution for another department's grievance.",
+            )
+
+    try:
+        return await service.propose_resolution(
+            grievance_id,
+            payload,
+            actor=officer,
+            image_uploads=images,
+            video_upload=video,
+        )
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except EvidenceValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except EvidenceStorageUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except (InvalidStatusTransitionError, ConflictStateError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{grievance_id}/evidence-urls",
+    response_model=EvidenceSignedUrlsResponse,
+    summary="Generate short-lived signed URLs for private grievance evidence after RBAC verification",
+)
+async def get_grievance_evidence_urls(
+    grievance_id: str,
+    current_user: UserPublicResponse = Depends(get_current_user),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> EvidenceSignedUrlsResponse:
+    """Return short-lived signed access URLs only for authorized owner, dept, officer, or admin."""
+    try:
+        return await service.get_evidence_signed_urls(grievance_id, actor=current_user)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except OwnershipError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EvidenceStorageUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get(

@@ -8,8 +8,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.ai.image_check_schemas import BeforeAfterImageCheckResult
 
 from app.models.grievance import (
-    GrievanceLanguage,
+    EvidenceMediaItem,
+    EvidenceMediaType,
+    EvidenceMimeType,
     GrievanceAttachment,
+    GrievanceLanguage,
     GrievancePriority,
     GrievanceSeverity,
     GrievanceStatus,
@@ -45,6 +48,7 @@ class GrievanceCreateRequest(BaseModel):
     description: str = Field(..., min_length=10, max_length=5000)
     complaint_text: str | None = Field(default=None, min_length=10, max_length=5000)
     attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    complaint_evidence: list[EvidenceMediaItem] = Field(default_factory=list, max_length=4)
     language: GrievanceLanguage
     category_id: str | None = Field(default=None, max_length=32)
     category: str | None = Field(default=None, min_length=2, max_length=120)
@@ -200,6 +204,7 @@ class GrievanceResponse(BaseModel):
     description: str
     complaint_text: str | None = None
     attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    complaint_evidence: list[EvidenceMediaItem] = Field(default_factory=list, max_length=4)
     language: GrievanceLanguage
     category_id: str | None = None
     category: str
@@ -236,6 +241,7 @@ class GrievanceResponse(BaseModel):
     resolution_proposed_by_name: str | None = None
     resolution_proposed_at: datetime | None = None
     resolution_attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    resolution_evidence: list[EvidenceMediaItem] = Field(default_factory=list, max_length=4)
     resolution_image_check: BeforeAfterImageCheckResult | None = None
     resolution_history: list[dict[str, Any]] = Field(default_factory=list)
     citizen_confirmation_status: str | None = None
@@ -261,3 +267,25 @@ class GrievanceListResponse(BaseModel):
     page: int = Field(..., ge=1)
     page_size: int = Field(..., ge=1)
     total_pages: int = Field(..., ge=0)
+
+
+class EvidenceSignedUrlItem(BaseModel):
+    """Short-lived signed access URL returned only to authorized users."""
+
+    evidence_id: str
+    source: Literal["complaint", "resolution"]
+    evidence_type: EvidenceMediaType
+    mime_type: EvidenceMimeType
+    original_filename: str
+    size_bytes: int
+    duration_seconds: float | None = None
+    signed_url: str
+    expires_in_seconds: int
+
+
+class EvidenceSignedUrlsResponse(BaseModel):
+    """Authorized short-lived signed URLs for complaint and resolution evidence."""
+
+    grievance_id: str
+    items: list[EvidenceSignedUrlItem] = Field(default_factory=list)
+    generated_at: datetime
