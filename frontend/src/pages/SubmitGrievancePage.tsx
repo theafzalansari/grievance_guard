@@ -109,6 +109,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
+  const pendingSubmission = useRef<{ key: string; body: string; files: File[] } | null>(null)
 
   const [submittedGrievance, setSubmittedGrievance] = useState<Grievance | null>(null)
   const [copiedId, setCopiedId] = useState(false)
@@ -533,16 +534,23 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
         await resume(token)
         return
       }
+      const payload = !useMultipart && attachments.length ? { ...basePayload, attachments } : basePayload
+      const body = JSON.stringify(payload)
+      const files = useMultipart ? [...evidenceImageFiles, ...(selectedVideo ? [selectedVideo.file] : [])] : []
+      // Only retry an unchanged confirmed draft. File instances are immutable.
+      const previous = pendingSubmission.current
+      const sameDraft = previous && previous.body === body &&
+        previous.files.length === files.length && files.every((file, i) => file === previous.files[i])
+      const idempotencyKey = sameDraft ? previous.key : crypto.randomUUID()
+      pendingSubmission.current = { key: idempotencyKey, body, files }
       const created = useMultipart
         ? await createGrievanceWithEvidence(
-            basePayload,
+            payload,
             { images: evidenceImageFiles, video: selectedVideo?.file ?? null },
-            { onProgress: (pct) => setUploadProgress(pct) },
+            { idempotencyKey, onProgress: (pct) => setUploadProgress(pct) },
           )
-        : await createGrievance({
-            ...basePayload,
-            ...(attachments.length > 0 ? { attachments } : {}),
-          })
+        : await createGrievance(payload, idempotencyKey)
+      pendingSubmission.current = null
       setSubmittedGrievance(created)
     } catch (err: unknown) {
       const message =
@@ -569,6 +577,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   }
 
   const handleResetForNew = () => {
+    pendingSubmission.current = null
     setStep(1)
     setNaturalComplaint('')
     setTitle('')

@@ -201,7 +201,7 @@ async def update_department_grievance(
         )
         updates["progress_notes"] = notes
 
-    updated_doc = await repo.update_fields(grievance_id, updates)
+    updated_doc = await repo.update_fields(grievance_id, updates, actor=user)
     if updated_doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
 

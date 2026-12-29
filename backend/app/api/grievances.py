@@ -1,10 +1,11 @@
 """Development-stage grievance CRUD and controlled status REST endpoints."""
 
 import json
+from uuid import UUID
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from pydantic import ValidationError
 
 from app.ai.ai_image_detection_schemas import AIImageDetectionResponse
@@ -55,6 +56,7 @@ from app.services.evidence_storage_service import (
     EvidenceValidationError,
 )
 from app.services.grievance_service import (
+    SubmissionConflict,
     ConflictStateError,
     GrievanceNotFoundError,
     GrievanceService,
@@ -198,15 +200,22 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
 async def create_grievance(
     request: Request,
     payload: GrievanceCreateRequest,
+    idempotency_key: UUID | None = Header(default=None),
     service: GrievanceService = Depends(get_grievance_service),
     current_user: UserPublicResponse | None = Depends(get_optional_current_user),
 ) -> GrievanceResponse:
     """Validate and persist a new grievance with a unique grievance_id."""
     try:
-        return await service.create_grievance(
+        result = await service.create_grievance(
             payload,
+            idempotency_key=idempotency_key,
             submitted_by_user_id=current_user.user_id if current_user else None,
         )
+        if result._replayed and current_user is None:
+            return _public_tracking_response(result)
+        return result
+    except SubmissionConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (InvalidReferenceError, InvalidAnalysisTokenError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -224,6 +233,7 @@ async def create_grievance(
 async def create_grievance_with_evidence(
     request: Request,
     payload_json: str = Form(...),
+    idempotency_key: UUID | None = Header(default=None),
     images: list[UploadFile] = File(default_factory=list),
     video: UploadFile | None = File(default=None),
     service: GrievanceService = Depends(get_grievance_service),
@@ -240,12 +250,16 @@ async def create_grievance_with_evidence(
         ) from exc
 
     try:
-        return await service.create_grievance(
+        result = await service.create_grievance(
             payload,
+            idempotency_key=idempotency_key,
             submitted_by_user_id=current_user.user_id if current_user else None,
             image_uploads=images,
             video_upload=video,
         )
+        if result._replayed and current_user is None:
+            return _public_tracking_response(result)
+        return result
     except EvidenceValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except EvidenceStorageUnavailableError as exc:
@@ -253,6 +267,8 @@ async def create_grievance_with_evidence(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
+    except SubmissionConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (InvalidReferenceError, InvalidAnalysisTokenError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -302,6 +318,27 @@ async def list_grievances(
         page=page,
         page_size=page_size,
     )
+
+
+@router.get(
+    "/assignable-staff",
+    summary="List active staff eligible for grievance assignment within officer scope",
+)
+async def list_assignable_staff(
+    department_id: str | None = Query(default=None, min_length=1, max_length=32),
+    actor: UserPublicResponse = Depends(require_roles("officer", "admin")),
+    database: Any = Depends(get_database),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    from app.services.admin_ops_service import AdminOpsService, OfficerAssignmentScopeError
+
+    try:
+        items = await AdminOpsService(database=database, settings=settings).list_assignable_staff(
+            actor_user=actor, department_id=department_id
+        )
+        return {"items": items, "total": len(items)}
+    except OfficerAssignmentScopeError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
 
 @router.get(
@@ -372,16 +409,16 @@ async def update_grievance(
     "/{grievance_id}/status",
     response_model=GrievanceResponse,
     summary="Controlled status transition for a grievance",
-    dependencies=[Depends(require_officer_route_access)],
 )
 async def update_grievance_status(
     grievance_id: str,
     payload: GrievanceStatusUpdateRequest,
+    actor: UserPublicResponse | None = Depends(require_officer_route_access),
     service: GrievanceService = Depends(get_grievance_service),
 ) -> GrievanceResponse:
     """Validate and apply a controlled status transition."""
     try:
-        return await service.update_grievance_status(grievance_id, payload)
+        return await service.update_grievance_status(grievance_id, payload, actor=actor)
     except GrievanceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -487,27 +524,6 @@ async def get_grievance_evidence_urls(
         ) from exc
 
 
-@router.get(
-    "/assignable-staff",
-    summary="List active staff eligible for grievance assignment within officer scope",
-)
-async def list_assignable_staff(
-    department_id: str | None = Query(default=None, min_length=1, max_length=32),
-    actor: UserPublicResponse = Depends(require_roles("officer", "admin")),
-    database: Any = Depends(get_database),
-    settings: Settings = Depends(get_settings),
-) -> dict[str, Any]:
-    from app.services.admin_ops_service import AdminOpsService, OfficerAssignmentScopeError
-
-    try:
-        items = await AdminOpsService(database=database, settings=settings).list_assignable_staff(
-            actor_user=actor, department_id=department_id
-        )
-        return {"items": items, "total": len(items)}
-    except OfficerAssignmentScopeError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-
-
 @router.post(
     "/{grievance_id}/assign",
     response_model=GrievanceResponse,
@@ -572,17 +588,31 @@ async def get_grievance_image_detection(
         ) from exc
 
 
+async def _check_observability_scope(
+    database: Any, grievance_id: str, actor: UserPublicResponse | None
+) -> None:
+    record = await GrievanceRepository(database).get_by_grievance_id(grievance_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Grievance not found.")
+    if (actor and actor.role == "officer" and actor.department_id
+            and actor.department_id != record.get("department_id")):
+        raise HTTPException(status_code=403, detail="Outside department scope.")
+    if actor is None and (record.get("is_sensitive") or record.get("identity_hiding_required")):
+        raise HTTPException(status_code=403, detail="Authenticated reviewer required.")
+
+
 @router.get(
     "/{grievance_id}/explainability",
     response_model=GlassBoxCaseCardResponse,
     summary="Get Glass-Box AI & Policy Explainability Case Card for a grievance",
-    dependencies=[Depends(require_officer_route_access)],
 )
 async def get_grievance_explainability(
     grievance_id: str,
+    actor: UserPublicResponse | None = Depends(require_officer_route_access),
     database: Any = Depends(get_database),
     settings: Settings = Depends(get_settings),
 ) -> GlassBoxCaseCardResponse:
+    await _check_observability_scope(database, grievance_id, actor)
     service = ExplainabilityService(
         grievance_repository=GrievanceRepository(database),
         audit_repository=AuditRepository(database),
@@ -600,20 +630,21 @@ async def get_grievance_explainability(
     "/{grievance_id}/actions",
     response_model=ActionLogListResponse,
     summary="Get paginated action log history for a grievance",
-    dependencies=[Depends(require_officer_route_access)],
 )
 async def list_grievance_actions(
     grievance_id: str,
+    actor: UserPublicResponse | None = Depends(require_officer_route_access),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     database: Any = Depends(get_database),
 ) -> ActionLogListResponse:
     import math
+    await _check_observability_scope(database, grievance_id, actor)
     repo = ActionRepository(database)
     items, total = await repo.list_actions(grievance_id=grievance_id, page=page, page_size=page_size)
     total_pages = math.ceil(total / page_size) if total > 0 else 0
     return ActionLogListResponse(
-        items=[ActionLogResponse(**item) for item in items],
+        items=[ActionLogResponse(**{**item, "actor_id": None, "payload_summary": {}, "error_summary": None}) for item in items],
         total=total,
         page=page,
         page_size=page_size,

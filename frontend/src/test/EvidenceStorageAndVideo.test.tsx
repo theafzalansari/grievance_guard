@@ -180,6 +180,7 @@ describe('Hybrid Evidence Storage & Video Upload Frontend', () => {
     vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockRejectedValue(new Error('skip'))
     const submitMultipartSpy = vi
       .spyOn(grievanceService, 'createGrievanceWithEvidence')
+      .mockRejectedValueOnce(new Error('Upload timed out'))
       .mockResolvedValue({
         grievance_id: 'GG-2026-000999',
         title: 'Waterlogged pothole road',
@@ -248,6 +249,13 @@ describe('Hybrid Evidence Storage & Video Upload Frontend', () => {
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: /Submit Grievance/i }))
 
+    expect(await screen.findByText('Upload timed out')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Submit Grievance/i }))
+    const [first, retry] = submitMultipartSpy.mock.calls
+    expect(first[2].idempotencyKey).toBeTruthy()
+    expect(retry[2].idempotencyKey).toBe(first[2].idempotencyKey)
+    expect(retry[1].video).toBe(clip)
+    expect(retry[0]).toEqual(first[0])
     await waitFor(() => {
       expect(submitMultipartSpy).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Waterlogged pothole road' }),

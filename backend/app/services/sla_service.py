@@ -386,7 +386,9 @@ class SlaService:
         if created and self._audit is not None:
             await self._audit.record_event(
                 event_type="SLA_ESCALATION_TRIGGERED",
-                actor_type="system",
+                actor_type="AI_SYSTEM",
+                action_result="created",
+                reasoning_summary="Recorded an escalation under the SLA policy.",
                 entity_type="grievance",
                 entity_id=detail.grievance_id,
                 metadata={
@@ -439,13 +441,15 @@ class SlaService:
         if created and self._audit is not None:
             await self._audit.record_event(
                 event_type="SLA_ESCALATION_TRIGGERED",
-                actor_type="system",
+                actor_type="AI_SYSTEM",
+                action_result="created",
+                reasoning_summary="Recorded an escalation under the SLA policy.",
                 entity_type="grievance",
                 entity_id=detail.grievance_id,
                 metadata={
                     "escalation_id": persisted["escalation_id"],
                     "escalation_level": "CITIZEN_DISPUTED",
-                    "reason": reason,
+                    "trigger": "citizen_dispute",
                     "department_id": detail.department_id,
                 },
             )
@@ -584,6 +588,17 @@ class SlaService:
         pred = self._predict(doc, active_predictor, sla_days, current_time)
         priority_eval = self._priority_service.evaluate_document(doc, now=current_time)
 
+        if self._audit:
+            await self._audit.record_event(
+                event_type="SLA_PREDICTED", actor_type="AI_SYSTEM",
+                entity_type="grievance", entity_id=doc["grievance_id"],
+                correlation_id=doc.get("correlation_id"), model_version=pred.model_version,
+                confidence=pred.prediction_confidence, action_result=pred.risk_classification,
+                reasoning_summary=pred.risk_explanation,
+                metadata={"sample_count": pred.historical_sample_count,
+                          "grouping": pred.prediction_grouping_level},
+            )
+
         prediction_snapshot = {
             "risk_classification": pred.risk_classification,
             "predicted_duration_hours": pred.predicted_duration_hours,
@@ -639,7 +654,10 @@ class SlaService:
                 if self._audit is not None:
                     await self._audit.record_event(
                         event_type="SLA_ALERT_CREATED" if created else "SLA_ALERT_UPDATED",
-                        actor_type="system",
+                        actor_type="AI_SYSTEM",
+                        correlation_id=doc.get("correlation_id"),
+                        action_result="created" if created else "updated",
+                        reasoning_summary="Prediction met the configured alert threshold.",
                         entity_type="grievance",
                         entity_id=doc["grievance_id"],
                         metadata={
@@ -690,11 +708,25 @@ class SlaService:
             _, esc_created = await self._sla_repo.record_escalation_if_absent(esc_doc)
             if esc_created:
                 escalations_created += 1
+                if self._audit:
+                    await self._audit.record_event(
+                        event_type="SLA_ESCALATION_TRIGGERED", actor_type="AI_SYSTEM",
+                        entity_type="grievance", entity_id=doc["grievance_id"],
+                        correlation_id=doc.get("correlation_id"), action_result="created",
+                        reasoning_summary="Prediction reached the escalation threshold.",
+                    )
 
         try:
             await self._grievance_repo.update_fields(doc["grievance_id"], updates)
         except Exception:
-            pass
+            if self._audit:
+                await self._audit.record_event(
+                    event_type="SLA_SNAPSHOT_WRITE", actor_type="AI_SYSTEM",
+                    entity_type="grievance", entity_id=doc["grievance_id"],
+                    correlation_id=doc.get("correlation_id"), action_result="failed",
+                    reasoning_summary="Could not persist the prediction snapshot.",
+                )
+            raise
 
         return {
             "alerts_created": alerts_created,

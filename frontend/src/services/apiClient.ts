@@ -159,6 +159,7 @@ export async function apiPost<TResponse, TBody>(
   body: TBody,
   signal?: AbortSignal,
   timeoutMs?: number,
+  idempotencyKey?: string,
 ): Promise<TResponse> {
   const response = await fetchWithTimeout(
     `${API_BASE_URL}${path}`,
@@ -167,6 +168,7 @@ export async function apiPost<TResponse, TBody>(
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
+        ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
       },
       body: JSON.stringify(body),
     },
@@ -288,6 +290,7 @@ export async function apiPostFormData<TResponse>(
   options: {
     signal?: AbortSignal
     timeoutMs?: number
+    idempotencyKey?: string
     onProgress?: (percent: number) => void
   } = {},
 ): Promise<TResponse> {
@@ -299,6 +302,7 @@ export async function apiPostFormData<TResponse>(
       xhr.withCredentials = true
       xhr.timeout = timeoutMs
       xhr.setRequestHeader('Accept', 'application/json')
+      if (options.idempotencyKey) xhr.setRequestHeader('Idempotency-Key', options.idempotencyKey)
       const csrf = getCsrfTokenFromCookie()
       if (csrf) {
         xhr.setRequestHeader('X-CSRF-Token', csrf)
@@ -362,6 +366,7 @@ export async function apiPostFormData<TResponse>(
       method: 'POST',
       headers: {
         Accept: 'application/json',
+        ...(options.idempotencyKey && { 'Idempotency-Key': options.idempotencyKey }),
       },
       body: formData,
     },

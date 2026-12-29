@@ -283,6 +283,12 @@ async def test_alerts_idempotency_escalation_and_rbac_api() -> None:
         assert eval_resp.json()["escalations_created"] == 0
 
         # Resolve grievance -> alert must be cleared on re-evaluation
+        # Resolution requires a human when legacy or conflicting policy data blocks automation.
+        from app.api.auth_deps import require_officer_route_access
+        from app.schemas.auth import UserPublicResponse
+        app.dependency_overrides[require_officer_route_access] = lambda: UserPublicResponse.model_construct(
+            user_id="sla-reviewer", role="officer", is_active=True, department_id=None
+        )
         patch_resp = client.patch(f"/api/v1/grievances/{gid}/status", json={"status": "resolved"})
         assert patch_resp.status_code == 200
         alerts_after_resolve = client.get("/api/v1/sla/alerts?active_only=true")
