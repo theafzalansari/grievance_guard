@@ -7,6 +7,12 @@ from typing import Any
 from pymongo import DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from app.schemas.auth import UserPublicResponse
+
+
+class ReviewRequiredError(ValueError):
+    """A protected transition lacks an authorized human actor."""
+
 
 class DuplicateGrievanceIdError(RuntimeError):
     """Raised when a grievance_id uniqueness conflict occurs."""
@@ -16,6 +22,7 @@ class GrievanceRepository:
     """Data-access layer for the operational grievances collection."""
 
     def __init__(self, database: Any) -> None:
+        self._database = database
         self._collection = database["grievances"]
         self._counters = database["counters"]
 
@@ -46,18 +53,63 @@ class GrievanceRepository:
         created = await self._collection.find_one({"_id": result.inserted_id})
         return created if created is not None else document
 
+    async def get_submission(self, key: str) -> dict[str, Any] | None:
+        return await self._collection.find_one({"_id": key})
+
     async def get_by_grievance_id(self, grievance_id: str) -> dict[str, Any] | None:
         """Fetch a single grievance by its human-readable grievance_id."""
         return await self._collection.find_one({"grievance_id": grievance_id})
+
+    async def _guard_status(
+        self, grievance_id: str, updates: dict[str, Any], actor: UserPublicResponse | None
+    ) -> dict[str, Any]:
+        if updates.get("status") not in {"resolved", "closed", "pending_citizen_confirmation"}:
+            return {}
+        doc = await self.get_by_grievance_id(grievance_id)
+        if doc is None:
+            raise ReviewRequiredError("Missing grievance.")
+        if actor and actor.is_active:
+            department = doc.get("department_id")
+            if actor.role == "admin" or (
+                actor.role == "officer" and not actor.department_id
+            ) or (
+                actor.role in {"department_user", "officer"}
+                and department and department == actor.department_id
+            ):
+                return {"department_id": department} if actor.department_id and actor.role != "admin" else {}
+            if (actor.role == "citizen" and actor.user_id == doc.get("submitted_by_user_id")
+                    and doc.get("status") == "pending_citizen_confirmation"
+                    and updates["status"] == "closed"
+                    and updates.get("citizen_confirmation_status") == "confirmed"):
+                return {"submitted_by_user_id": actor.user_id}
+            raise ReviewRequiredError("Actor outside grievance scope.")
+        category = await self._database["grievance_categories"].find_one(
+            {"category_id": doc.get("category_id")}
+        )
+        if (actor is not None or not category or category.get("sensitive") is not False
+                or category.get("identity_hiding") is not False
+                or category.get("auto_resolution_allowed") is not True
+                or doc.get("is_sensitive") is not False
+                or doc.get("identity_hiding_required") is not False
+                or doc.get("requires_human_review") is not False
+                or doc.get("auto_resolution_allowed") is not True):
+            raise ReviewRequiredError("Authorized human review required.")
+        # Compare the policy snapshot again in the atomic write.
+        return {key: doc[key] for key in (
+            "category_id", "is_sensitive", "identity_hiding_required",
+            "requires_human_review", "auto_resolution_allowed",
+        )}
 
     async def update_fields(
         self,
         grievance_id: str,
         updates: dict[str, Any],
+        actor: UserPublicResponse | None = None,
     ) -> dict[str, Any] | None:
         """Apply partial field updates and return the updated document, or None if missing."""
+        guard = await self._guard_status(grievance_id, updates, actor)
         return await self._collection.find_one_and_update(
-            {"grievance_id": grievance_id},
+            {**guard, "grievance_id": grievance_id},
             {"$set": updates},
             return_document=ReturnDocument.AFTER,
         )
@@ -68,18 +120,49 @@ class GrievanceRepository:
         *,
         expected_statuses: tuple[str, ...],
         updates: dict[str, Any],
+        actor: UserPublicResponse | None = None,
     ) -> dict[str, Any] | None:
         """Atomically update a grievance only if its current status matches expected_statuses."""
+        guard = await self._guard_status(grievance_id, updates, actor)
         return await self._collection.find_one_and_update(
-            {"grievance_id": grievance_id, "status": {"$in": list(expected_statuses)}},
+            {**guard, "grievance_id": grievance_id, "status": {"$in": list(expected_statuses)}},
             {"$set": updates},
             return_document=ReturnDocument.AFTER,
         )
+
+    async def category_allows_matching(self, category_id: str) -> bool:
+        master = await self._database["grievance_categories"].find_one({"category_id": category_id})
+        return bool(master and master.get("sensitive") is False
+                    and master.get("identity_hiding") is False)
+
+    async def matching_candidates(
+        self, anchor: dict[str, Any], start: datetime | None, end: datetime | None,
+    ) -> list[dict[str, Any]]:
+        """Fetch a bounded, indexed window without counting or loading evidence."""
+        query: dict[str, Any] = {"is_sensitive": False, "identity_hiding_required": False}
+        if anchor.get("category_id"):
+            query["category_id"] = anchor["category_id"]
+        elif anchor.get("category"):
+            query["category"] = anchor["category"]
+        else:
+            return []
+        if start and end:
+            query["submission_date"] = {"$gte": start, "$lte": end}
+        taluka = (anchor.get("location") or {}).get("taluka")
+        if taluka:
+            query["broad_location_taluka"] = {"$regex": f"^{re.escape(taluka.strip())}$", "$options": "i"}
+        projection = {field: 1 for field in (
+            "grievance_id", "title", "description", "location", "category_id", "category",
+            "submission_date", "created_at", "status", "is_sensitive", "identity_hiding_required",
+        )}
+        cursor = self._collection.find(query, projection).sort("submission_date", DESCENDING)
+        return await cursor.limit(100).to_list(length=100)
 
     async def list_grievances(
         self,
         *,
         search: str | None = None,
+        exact_id: str | None = None,
         status: str | None = None,
         category_id: str | None = None,
         category: str | None = None,
@@ -100,6 +183,8 @@ class GrievanceRepository:
         query: dict[str, Any] = {}
         if submitted_by_user_id:
             query["submitted_by_user_id"] = submitted_by_user_id
+        if exact_id:
+            query["grievance_id"] = exact_id
         if search:
             query["grievance_id"] = {"$regex": re.escape(search.strip()), "$options": "i"}
         if status:

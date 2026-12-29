@@ -41,6 +41,10 @@ class ClusterMembershipError(ValueError):
     """Raised when a grievance cannot be added to a cluster (e.g. already in an active cluster)."""
 
 
+def _eligible_for_matching(doc: dict[str, Any]) -> bool:
+    return doc.get("is_sensitive") is False and doc.get("identity_hiding_required") is False
+
+
 def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
@@ -222,6 +226,21 @@ class ClusterService:
             return round(_cosine_similarity(vec_a, vec_b), 4)
         return _lexical_similarity(text_a, text_b)
 
+    async def _matching_allowed(self, doc: dict[str, Any]) -> bool:
+        if not _eligible_for_matching(doc):
+            return False
+        category_id = doc.get("category_id")
+        if category_id:
+            return await self._grievance_repo.category_allows_matching(category_id)
+        return False
+
+    async def _candidates(self, anchor: dict[str, Any]) -> list[dict[str, Any]]:
+        when = _as_utc(anchor.get("submission_date")) or _as_utc(anchor.get("created_at"))
+        window = timedelta(days=self._time_window_days)
+        return await self._grievance_repo.matching_candidates(
+            anchor, when - window if when else None, when + window if when else None
+        )
+
     async def detect_advisory_duplicates(
         self,
         target_doc: dict[str, Any],
@@ -229,13 +248,25 @@ class ClusterService:
         """Identify advisory potential duplicates across operational and historical grievances."""
         candidates: list[DuplicateCandidate] = []
         target_gid = target_doc["grievance_id"]
+
+        async def record(event: str, outcome: str, reason: str) -> None:
+            if self._audit:
+                await self._audit.record_event(
+                    event_type=event, actor_type="AI_SYSTEM", entity_type="grievance",
+                    entity_id=target_gid, correlation_id=target_doc.get("correlation_id"),
+                    action_result=outcome, reasoning_summary=reason,
+                )
+
+        if not await self._matching_allowed(target_doc):
+            await record("DUPLICATE_CHECK", "skipped", "Privacy policy excluded matching.")
+            return []
         target_text = f"{target_doc.get('title', '')} {target_doc.get('description', '')}".strip()
 
         # 1. Operational grievances check (multi-factor: semantic + category + location + time)
-        existing_docs, _ = await self._grievance_repo.list_grievances(page=1, page_size=100)
+        existing_docs = await self._candidates(target_doc)
         vec_cache: dict[str, list[float] | None] = {}
         for other in existing_docs:
-            if other["grievance_id"] == target_gid:
+            if not _eligible_for_matching(other) or other["grievance_id"] == target_gid:
                 continue
             if not self._same_category(target_doc, other):
                 continue
@@ -268,6 +299,7 @@ class ClusterService:
                     language=target_doc.get("language"),
                     top_k=3,
                 )
+                await record("DUPLICATE_RETRIEVAL", "retrieved", "Checked historical candidates.")
                 for idx, prec in enumerate(precedents, start=1):
                     score = float(getattr(prec, "similarity_score", 0.0))
                     if score >= self._duplicate_threshold:
@@ -282,8 +314,13 @@ class ClusterService:
                             )
                         )
             except Exception as exc:
+                await record("DUPLICATE_RETRIEVAL", "fallback", "Historical lookup unavailable.")
                 logger.debug("Historical RAG duplicate check skipped (%s).", type(exc).__name__)
 
+        if self._embedding_service and any(not vector for vector in vec_cache.values()):
+            await record("DUPLICATE_EMBEDDING", "fallback", "Used lexical similarity for missing vectors.")
+        await record("DUPLICATE_CHECK", "suggested" if candidates else "none",
+                     "Compared category, location, time and similarity thresholds.")
         candidates.sort(key=lambda c: c.similarity_score, reverse=True)
         return candidates
 
@@ -295,24 +332,35 @@ class ClusterService:
     ) -> ClusterDetectResponse:
         """Evaluate grievances and form/update incident clusters when multi-factor evidence holds."""
         threshold = min_similarity if min_similarity is not None else self._cluster_threshold
-        all_docs, _ = await self._grievance_repo.list_grievances(page=1, page_size=200)
 
-        if grievance_id:
-            target = next((d for d in all_docs if d["grievance_id"] == grievance_id), None)
-            if target is None:
-                raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
-            anchors = [target]
-            advisory = await self.detect_advisory_duplicates(target)
-        else:
-            anchors = all_docs
-            advisory = []
+        async def iter_anchors():
+            page = 1
+            while True:
+                batch, total = await self._grievance_repo.list_grievances(
+                    exact_id=grievance_id, page=page, page_size=200
+                )
+                for item in batch:
+                    if not grievance_id or item["grievance_id"] == grievance_id:
+                        yield item
+                if not batch or page * 200 >= total:
+                    break
+                page += 1
 
-        vec_cache: dict[str, list[float] | None] = {}
+        advisory = []
+        evaluated = 0
+        found = False
         created_count = 0
         updated_count = 0
         touched_clusters: dict[str, IncidentClusterResponse] = {}
 
-        for anchor in anchors:
+        async for anchor in iter_anchors():
+            found = True
+            if not _eligible_for_matching(anchor):
+                continue
+            evaluated += 1
+            if grievance_id:
+                advisory = await self.detect_advisory_duplicates(anchor)
+            vec_cache: dict[str, list[float] | None] = {}
             anchor_gid = anchor["grievance_id"]
             if anchor.get("status") in {"resolved", "closed"}:
                 continue
@@ -321,10 +369,14 @@ class ClusterService:
                 anchor_gid
             )
 
+            if not await self._matching_allowed(anchor):
+                continue
             matching_gids: list[str] = [anchor_gid]
             scores: list[float] = []
 
-            for candidate in all_docs:
+            for candidate in await self._candidates(anchor):
+                if not _eligible_for_matching(candidate):
+                    continue
                 cand_gid = candidate["grievance_id"]
                 if cand_gid == anchor_gid or candidate.get("status") in {"resolved", "closed"}:
                     continue
@@ -374,7 +426,8 @@ class ClusterService:
                         if self._audit is not None:
                             await self._audit.record_event(
                                 event_type="GRIEVANCE_ADDED_TO_CLUSTER",
-                                actor_type="system",
+                                actor_type="AI_SYSTEM", action_result="grouped",
+                                reasoning_summary="Matched incident grouping conditions.",
                                 entity_type="cluster",
                                 entity_id=resp.cluster_id,
                                 metadata={
@@ -409,7 +462,8 @@ class ClusterService:
                 if self._audit is not None:
                     await self._audit.record_event(
                         event_type="INCIDENT_CLUSTER_CREATED",
-                        actor_type="system",
+                        actor_type="AI_SYSTEM", action_result="grouped",
+                        reasoning_summary="Matched incident grouping conditions.",
                         entity_type="cluster",
                         entity_id=cluster_id,
                         metadata={
@@ -419,8 +473,10 @@ class ClusterService:
                         },
                     )
 
+        if grievance_id and not found:
+            raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
         return ClusterDetectResponse(
-            evaluated_grievances=len(anchors),
+            evaluated_grievances=evaluated,
             clusters_created=created_count,
             clusters_updated=updated_count,
             clusters=list(touched_clusters.values()),

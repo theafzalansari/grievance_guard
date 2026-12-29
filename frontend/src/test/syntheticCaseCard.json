@@ -1,0 +1,252 @@
+{
+  "grievance_id": "GG-2026-000001",
+  "status": "triaged",
+  "is_sensitive": false,
+  "identity_hiding_required": false,
+  "intake": {
+    "executed": true,
+    "original_language": "English",
+    "detected_language": null,
+    "ai_summary": null,
+    "predicted_category": null,
+    "predicted_category_id": "C003",
+    "confidence": "medium",
+    "model_provider": "gemini",
+    "model_name": "test-provider-model"
+  },
+  "historical_rag": {
+    "executed": false,
+    "rag_status": "not_executed",
+    "status_detail": "Historical RAG was not executed during this submission (manual or pre-RAG intake).",
+    "vector_corpus_count": null,
+    "retrieval_service": null,
+    "similar_cases_count": 0,
+    "precedents": [],
+    "retrieved_at": null
+  },
+  "policy": {
+    "executed": true,
+    "applied_rule_ids": [
+      "STANDARD_ROUTING"
+    ],
+    "rule_explanations": [],
+    "category_master_id": "C003",
+    "is_sensitive": false,
+    "requires_human_review": false,
+    "human_review_reason": "Deterministic policy evaluated routing_decision=standard_department_routing, priority=36/125.",
+    "priority_score": 36,
+    "priority_band": "high",
+    "priority_explanation": "High priority (score 36/125) because severity is medium (3/5), urgency is high (4/5), and affected population impact is 3/5."
+  },
+  "decision": {
+    "selected_department": "Water Supply Department",
+    "department_id": "D002",
+    "routing_reason": "standard_department_routing",
+    "decision_confidence": "medium",
+    "decision_timestamp": "2026-12-29T09:11:31.797293Z",
+    "sla_risk": "ON_TRACK",
+    "sla_explanation": "Similar grievances in all historical grievances (fallback baseline) historically take 1.00x the prescribed 3d SLA (3.0d median across 0 completed cases). This grievance has consumed 0% of its SLA window. Predicted completion is within the deadline."
+  },
+  "action": {
+    "assignment_result": "Assigned to Water Supply Department",
+    "escalations": [],
+    "resolution_status": "triaged",
+    "citizen_confirmation_status": null,
+    "dispute_reason": null,
+    "actions": [
+      {
+        "action_id": "ACT-2026-C46DF4A00D",
+        "event_type": "DEPARTMENT_ASSIGNED",
+        "grievance_id": "GG-2026-000001",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "trace_id": null,
+        "policy_rule_id": "RULE_DEPARTMENT_ROUTING",
+        "reasoning_summary": "Routed to Water Supply Department via standard_department_routing.",
+        "execution_status": "SUCCEEDED",
+        "retry_count": 0,
+        "error_summary": null,
+        "payload_summary": {
+          "department_id": "D002",
+          "assigned_department": "Water Supply Department",
+          "status": "triaged"
+        },
+        "timestamp": "2026-12-29T09:11:31.797668Z"
+      },
+      {
+        "action_id": "ACT-2026-1C24AA366B",
+        "event_type": "GRIEVANCE_SUBMITTED",
+        "grievance_id": "GG-2026-000001",
+        "actor_type": "citizen",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "trace_id": null,
+        "policy_rule_id": null,
+        "reasoning_summary": null,
+        "execution_status": "SUCCEEDED",
+        "retry_count": 0,
+        "error_summary": null,
+        "payload_summary": {
+          "status": "triaged",
+          "category_id": "C003"
+        },
+        "timestamp": "2026-12-29T09:11:31.797645Z"
+      }
+    ],
+    "webhook_deliveries": []
+  },
+  "observability": {
+    "internal_trace_id": "CORR-AC2EF239EB6C",
+    "langfuse_trace_id": null,
+    "langfuse_trace_url": null,
+    "langfuse_public_url": null,
+    "trace_status": "Not available",
+    "action_ids": [
+      "ACT-2026-C46DF4A00D",
+      "ACT-2026-1C24AA366B"
+    ],
+    "audit_timeline": [
+      {
+        "event_id": "AUD-2026-B53E0F7B55",
+        "event_type": "DUPLICATE_CHECK",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "action_result": "none",
+        "model_version": null,
+        "policy_rule_id": null,
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": "Compared category, location, time and similarity thresholds.",
+        "timestamp": "2026-12-29T09:11:31.797919Z"
+      },
+      {
+        "event_id": "AUD-2026-BA95B637E9",
+        "event_type": "SLA_PREDICTED",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "action_result": "ON_TRACK",
+        "model_version": "hist-median-v1",
+        "policy_rule_id": null,
+        "model_name": null,
+        "confidence": "low",
+        "reasoning_summary": "Similar grievances in all historical grievances (fallback baseline) historically take 1.00x the prescribed 3d SLA (3.0d median across 0 completed cases). This grievance has consumed 0% of its SLA window. Predicted completion is within the deadline.",
+        "timestamp": "2026-12-29T09:11:31.797821Z"
+      },
+      {
+        "event_id": "AUD-2026-872B64DC1A",
+        "event_type": "DEPARTMENT_ASSIGNED",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "action_result": "recorded",
+        "model_version": null,
+        "policy_rule_id": "RULE_DEPARTMENT_ROUTING",
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": "Automated action dispatch.",
+        "timestamp": "2026-12-29T09:11:31.797686Z"
+      },
+      {
+        "event_id": "AUD-2026-6C7797B878",
+        "event_type": "DEPARTMENT_ROUTING_PERFORMED",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "action_result": "assigned",
+        "model_version": null,
+        "policy_rule_id": "STANDARD_ROUTING",
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": "Selected department from validated routing metadata.",
+        "timestamp": "2026-12-29T09:11:31.797612Z"
+      },
+      {
+        "event_id": "AUD-2026-70EEAE4AE0",
+        "event_type": "POLICY_EVALUATED",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "action_result": "standard_department_routing",
+        "model_version": null,
+        "policy_rule_id": "STANDARD_ROUTING",
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": "Deterministic policy evaluated routing_decision=standard_department_routing, priority=36/125.",
+        "timestamp": "2026-12-29T09:11:31.797558Z"
+      },
+      {
+        "event_id": "AUD-2026-1A5A9C7D44",
+        "event_type": "GRIEVANCE_SUBMITTED",
+        "actor_type": "citizen",
+        "actor_id": null,
+        "correlation_id": "CORR-AC2EF239EB6C",
+        "action_result": null,
+        "model_version": null,
+        "policy_rule_id": null,
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": null,
+        "timestamp": "2026-12-29T09:11:31.797488Z"
+      },
+      {
+        "event_id": "AUD-2026-2E1B1F0D08",
+        "event_type": "POLICY_EVALUATION_COMPLETED",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "INTAKE-57213b2ab74b4734b303172ecbe9bfa1",
+        "action_result": "permitted_for_routing",
+        "model_version": null,
+        "policy_rule_id": "RULE_10_HOLISTIC_PRIORITY",
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": "Applied category policy and review rules.",
+        "timestamp": "2026-12-29T09:11:31.766404Z"
+      },
+      {
+        "event_id": "AUD-2026-2C69E6F181",
+        "event_type": "AI_INTAKE_ANALYZED",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "INTAKE-57213b2ab74b4734b303172ecbe9bfa1",
+        "action_result": "standard_department_routing",
+        "model_version": null,
+        "policy_rule_id": null,
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": "Intake completed with a routing recommendation.",
+        "timestamp": "2026-12-29T09:11:31.766296Z"
+      },
+      {
+        "event_id": "AUD-2026-322A79BD83",
+        "event_type": "AI_INTAKE_CLASSIFIED",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "INTAKE-57213b2ab74b4734b303172ecbe9bfa1",
+        "action_result": "classified",
+        "model_version": null,
+        "policy_rule_id": null,
+        "model_name": "test-provider-model",
+        "confidence": "medium",
+        "reasoning_summary": "Classification workflow returned a decision.",
+        "timestamp": "2026-12-29T09:11:31.766000Z"
+      },
+      {
+        "event_id": "AUD-2026-A687231B09",
+        "event_type": "HISTORICAL_RETRIEVAL",
+        "actor_type": "AI_SYSTEM",
+        "actor_id": null,
+        "correlation_id": "INTAKE-57213b2ab74b4734b303172ecbe9bfa1",
+        "action_result": "skipped",
+        "model_version": null,
+        "policy_rule_id": null,
+        "model_name": null,
+        "confidence": null,
+        "reasoning_summary": "Checked historical context for classification.",
+        "timestamp": "2026-12-29T09:11:31.765824Z"
+      }
+    ]
+  }
+}

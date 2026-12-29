@@ -103,6 +103,7 @@ class DatabaseManager:
         await grievances.create_index([("status", ASCENDING)])
         await grievances.create_index([("category", ASCENDING)])
         await grievances.create_index([("category_id", ASCENDING)])
+        await grievances.create_index([("category_id", ASCENDING), ("submission_date", DESCENDING)])
         await grievances.create_index([("created_at", DESCENDING)])
         await grievances.create_index([("submission_date", DESCENDING)])
         await grievances.create_index([("assigned_department", ASCENDING)])

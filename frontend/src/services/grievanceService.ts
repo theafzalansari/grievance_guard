@@ -290,9 +290,12 @@ export async function fetchGrievanceById(
 
 export async function createGrievance(
   payload: GrievanceCreatePayload,
+  idempotencyKey: string,
   signal?: AbortSignal,
 ): Promise<Grievance> {
-  return apiPost<Grievance, GrievanceCreatePayload>('/api/v1/grievances', payload, signal)
+  return apiPost<Grievance, GrievanceCreatePayload>(
+    '/api/v1/grievances', payload, signal, undefined, idempotencyKey,
+  )
 }
 
 export async function updateGrievanceStatus(
@@ -342,7 +345,7 @@ export async function assignOfficerGrievance(
 export async function createGrievanceWithEvidence(
   payload: GrievanceCreatePayload,
   files: { images?: File[]; video?: File | null },
-  options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {},
+  options: { idempotencyKey: string; signal?: AbortSignal; onProgress?: (percent: number) => void },
 ): Promise<Grievance> {
   const formData = new FormData()
   formData.append('payload_json', JSON.stringify(payload))
@@ -353,6 +356,7 @@ export async function createGrievanceWithEvidence(
     formData.append('video', files.video)
   }
   return apiPostFormData<Grievance>('/api/v1/grievances/with-evidence', formData, {
+    idempotencyKey: options.idempotencyKey,
     signal: options.signal,
     onProgress: options.onProgress,
   })

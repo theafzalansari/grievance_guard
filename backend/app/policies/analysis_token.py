@@ -27,6 +27,7 @@ class InvalidAnalysisTokenError(ValueError):
 class AnalysisTokenClaims(BaseModel):
     """Validated claims carried inside an HMAC-signed analysis token (no raw text or PII)."""
 
+    analysis_id: str | None = None
     text_sha256: str
     category_id: str | None = None
     department_id: str | None = None
@@ -84,11 +85,13 @@ def create_analysis_token(
     identity_hiding_required: bool,
     auto_resolution_allowed: bool,
     policy_status: PolicyStatus | Literal["skipped"],
+    analysis_id: str | None = None,
     ttl_seconds: int = DEFAULT_ANALYSIS_TOKEN_TTL_SECONDS,
 ) -> str:
     """Mint an HMAC-SHA256 signed analysis token without embedding raw complaint text or PII."""
     now = int(time.time())
     claims = AnalysisTokenClaims(
+        analysis_id=analysis_id,
         text_sha256=hash_complaint_text(original_text),
         category_id=category_id,
         department_id=department_id,

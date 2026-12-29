@@ -52,6 +52,14 @@ class ExplainabilityService:
         audit_docs, _ = await self._audit_repo.list_events(
             entity_id=grievance_id, page=1, page_size=100
         )
+        protected = bool(doc.get("is_sensitive") or doc.get("identity_hiding_required"))
+        if doc.get("analysis_id"):
+            intake_events, _ = await self._audit_repo.list_events(
+                entity_id=doc["analysis_id"], page=1, page_size=50
+            )
+            audit_docs = [*audit_docs, *[
+                event for event in intake_events if event.get("entity_type") == "intake_analysis"
+            ]]
         action_docs, _ = await self._action_repo.list_actions(
             grievance_id=grievance_id, page=1, page_size=100
         )
@@ -64,6 +72,8 @@ class ExplainabilityService:
 
         # Stage A: AI Intake (from persisted ai_provenance or audit_logs)
         ai_prov = doc.get("ai_provenance") if isinstance(doc.get("ai_provenance"), dict) else {}
+        if protected or doc.get("analysis_id"):
+            ai_prov = {}
         intake_audit = next(
             (a for a in audit_docs if a.get("event_type") in {"AI_INTAKE_CLASSIFIED", "CATEGORY_CLASSIFIED"}),
             None,
@@ -83,7 +93,8 @@ class ExplainabilityService:
 
         # Stage B: Historical RAG
         rag_audit = next(
-            (a for a in audit_docs if a.get("event_type") == "RAG_PRECEDENTS_RETRIEVED"),
+            (a for a in audit_docs if a.get("event_type") == "RAG_PRECEDENTS_RETRIEVED"
+             or (a.get("event_type") == "HISTORICAL_RETRIEVAL" and a.get("action_result") == "ok")),
             None,
         )
         rag_meta = ai_prov.get("rag") if isinstance(ai_prov.get("rag"), dict) else {}
@@ -114,10 +125,11 @@ class ExplainabilityService:
         except Exception:
             vector_corpus_count = None
 
-        if rag_executed and len(precedents) > 0:
+        count = len(precedents) or int((rag_audit or {}).get("metadata", {}).get("precedent_count") or 0)
+        if rag_executed and count > 0:
             rag_status = "executed_matches"
             rag_detail = (
-                f"Retrieved {len(precedents)} similar historical case(s)"
+                f"Retrieved {count} similar historical case(s)"
                 + (f" via {retrieval_service}." if retrieval_service else ".")
             )
         elif rag_executed:
@@ -141,7 +153,7 @@ class ExplainabilityService:
             status_detail=rag_detail,
             vector_corpus_count=vector_corpus_count,
             retrieval_service=retrieval_service,
-            similar_cases_count=len(precedents) or int(rag_meta.get("similar_cases_count") or 0),
+            similar_cases_count=count or int(rag_meta.get("similar_cases_count") or 0),
             precedents=precedents,
             retrieved_at=rag_audit.get("timestamp") if rag_audit else None,
         )
@@ -212,22 +224,22 @@ class ExplainabilityService:
             ],
             resolution_status=doc.get("status"),
             citizen_confirmation_status=doc.get("citizen_confirmation_status"),
-            dispute_reason=doc.get("dispute_reason"),
+            dispute_reason=None if protected else doc.get("dispute_reason"),
             actions=[
                 ActionLogResponse(
                     action_id=a["action_id"],
                     event_type=a["event_type"],
                     grievance_id=a["grievance_id"],
                     actor_type=a["actor_type"],
-                    actor_id=a.get("actor_id"),
+                    actor_id=None,
                     correlation_id=a.get("correlation_id"),
-                    trace_id=a.get("trace_id"),
+                    trace_id=None if protected else a.get("trace_id"),
                     policy_rule_id=a.get("policy_rule_id"),
-                    reasoning_summary=a.get("reasoning_summary"),
+                    reasoning_summary=None if protected else a.get("reasoning_summary"),
                     execution_status=a["execution_status"],
                     retry_count=int(a.get("retry_count", 0)),
-                    error_summary=a.get("error_summary"),
-                    payload_summary=a.get("payload_summary", {}),
+                    error_summary=None if protected else a.get("error_summary"),
+                    payload_summary={} if protected else a.get("payload_summary", {}),
                     timestamp=a["timestamp"],
                 )
                 for a in action_docs
@@ -243,7 +255,7 @@ class ExplainabilityService:
                     http_status=w.get("http_status"),
                     retry_count=int(w.get("retry_count", 0)),
                     idempotency_key=w["idempotency_key"],
-                    error_summary=w.get("error_summary"),
+                    error_summary=None if protected else w.get("error_summary"),
                     timestamp=w["timestamp"],
                 )
                 for w in webhook_docs
@@ -256,6 +268,8 @@ class ExplainabilityService:
             or ai_prov.get("langfuse_trace_id")
             or next((a.get("trace_id") for a in audit_docs if a.get("trace_id")), None)
         )
+        if protected:
+            lf_trace_id = None
         lf_url = build_langfuse_trace_url(lf_trace_id)
         lf_public_url = (
             lf_url if (lf_url and self._settings.langfuse_public_traces_enabled) else None
@@ -278,14 +292,18 @@ class ExplainabilityService:
                     "event_id": a["event_id"],
                     "event_type": a["event_type"],
                     "actor_type": a["actor_type"],
-                    "actor_id": a.get("actor_id"),
+                    "actor_id": None,
+                    "correlation_id": a.get("correlation_id"),
+                    "action_result": a.get("action_result"),
+                    "model_version": a.get("model_version"),
                     "policy_rule_id": a.get("policy_rule_id"),
                     "model_name": a.get("model_name"),
                     "confidence": a.get("confidence"),
-                    "reasoning_summary": a.get("reasoning_summary"),
+                    "reasoning_summary": a.get("reasoning_summary") if a.get("actor_type") == "AI_SYSTEM" and not protected else None,
                     "timestamp": a["timestamp"],
                 }
                 for a in audit_docs
+                if a.get("action_result") != "client_reported"
             ],
         )
 

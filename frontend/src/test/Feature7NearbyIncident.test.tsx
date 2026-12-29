@@ -228,6 +228,7 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({ follow_cluster_id: 'CLU-2026-000101' }),
+        expect.any(String),
       )
       expect(screen.getByText('GG-2026-000777')).toBeInTheDocument()
       expect(screen.getByText(/Linked Nearby Incident Progress/i)).toBeInTheDocument()
