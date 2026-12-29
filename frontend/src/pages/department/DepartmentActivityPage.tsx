@@ -34,11 +34,11 @@ export function DepartmentActivityPage() {
       </div>
 
       {loading ? (
-        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>Loading department activity…</p>
+        <p className="gg-state" data-state="loading" role="status">Loading department activity…</p>
       ) : error ? (
-        <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{error}</p>
+        <p className="gg-state" data-state="error" role="alert">{error}</p>
       ) : items.length === 0 ? (
-        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>No department activity recorded yet.</p>
+        <p className="gg-state" data-state="empty">No department activity recorded yet.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {items.map((ev) => (

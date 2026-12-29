@@ -1,4 +1,5 @@
 import { DecisionTimeline } from './DecisionTimeline'
+import { StatusBadge } from './StatusBadge'
 import { ExternalLink, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -96,7 +97,6 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
           <span>Lang: {data.intake.original_language || '—'} → {data.intake.detected_language || '—'}</span>
           <span>Category: {data.intake.predicted_category || '—'} ({data.intake.confidence ?? 'N/A'})</span>
           {data.intake.model_name && <span>Model: {data.intake.model_provider || 'Gemini'} / {data.intake.model_name}</span>}
-          {data.intake.ai_summary && <span>Summary: {data.intake.ai_summary}</span>}
         </div>
       ) : (
         <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{t('glassbox.notExecuted')}</p>
@@ -252,6 +252,21 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
         restricted={data.is_sensitive || data.identity_hiding_required || data.policy.is_sensitive}
         review={data.policy.requires_human_review}
       />
+      {data.intake.executed && (
+        <div className="gg-advisory flex flex-col gap-3 text-sm tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider">{t('portal.advisory')}</span>
+            {data.policy.requires_human_review && <StatusBadge status="pending_review" label={t('portal.review')} />}
+          </div>
+          {data.intake.ai_summary && <p className="m-0 leading-relaxed">{data.intake.ai_summary}</p>}
+          <ul className="m-0 list-disc space-y-1 pl-4 text-xs">
+            <li>{t('portal.confidence')} · {data.intake.confidence ?? '—'}</li>
+            <li>{t('portal.rules')} · {data.policy.applied_rule_ids.length}</li>
+          </ul>
+          <p className="type-body-xs m-0 text-[var(--color-muted)]">{t('portal.human')}</p>
+        </div>
+      )}
+
       <ChainOfThought steps={reasoningSteps} defaultExpandedSteps="all" />
     </div>
   )

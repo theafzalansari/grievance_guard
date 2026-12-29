@@ -1,3 +1,4 @@
+import { RecordIdentity } from '../components/RecordIdentity'
 import { ThemedSelect } from '../components/ThemedSelect'
 import {
   AlertCircle,
@@ -136,9 +137,7 @@ export function IncidentClustersPage() {
         <Card>
           <div className="flex items-center gap-2">
             <AlertCircle size={18} strokeWidth={1.75} style={{ color: 'var(--color-primary)' }} />
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
-              {error}
-            </p>
+            <p className="gg-state" data-state="error" role="alert">{error}</p>
           </div>
         </Card>
       )}
@@ -255,9 +254,7 @@ export function IncidentClustersPage() {
 
         {loading && (
           <div className="px-6 py-10 text-center">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              Loading incident clusters…
-            </p>
+            <p className="gg-state" data-state="loading" role="status">Loading incident clusters…</p>
           </div>
         )}
 
@@ -308,7 +305,7 @@ export function IncidentClustersPage() {
                   {data.items.map((item) => (
                     <tr key={item.cluster_id} style={{ borderBottom: '1px solid var(--color-hairline)' }}>
                       <td className="px-6 py-3.5 type-body-sm whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                        {item.cluster_id}
+                        <RecordIdentity kind="incident" title={item.cluster_id} />
                       </td>
                       <td className="px-4 py-3.5">
                         <p className="type-body-sm m-0" style={{ color: 'var(--color-body)', fontWeight: 500 }}>

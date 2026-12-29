@@ -363,7 +363,7 @@ export function CitizenVoiceCompanionPage() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 min-h-[160px] max-h-[360px] overflow-y-auto mb-5">
+        <div className="flex min-h-[140px] max-h-[360px] flex-col gap-2.5 overflow-y-auto mb-3 rounded-xl p-1">
           {messages.length === 0 ? (
             <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
               {t('voice.emptyChat')}
@@ -404,14 +404,13 @@ export function CitizenVoiceCompanionPage() {
         </div>
 
         {/* Voice Recording + Editable Transcript Input */}
-        <div className="flex flex-col gap-3 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}>
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col gap-2.5 pt-3" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+          <div className="flex flex-wrap items-center gap-2.5">
             {!isRecording ? (
               <Button
                 variant="primary"
                 onClick={() => void startRecording()}
                 disabled={!micSupported || isTranscribing}
-                className="border border-[#d9c39b] bg-[#f0e2c8] text-[#09090b] hover:bg-[#e4cfab]"
               >
                 {micSupported ? (
                   <Mic size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -678,17 +677,17 @@ export function CitizenVoiceCompanionPage() {
           aria-label={t('voice.listening')}
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{
-            backgroundColor: 'rgba(29, 29, 31, 0.42)',
+            backgroundColor: 'var(--color-overlay)',
             backdropFilter: 'blur(8px)',
           }}
         >
           <div
-            className="w-full max-w-sm flex flex-col items-center text-center p-8 gap-5"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto flex flex-col items-center text-center p-6 sm:p-8 gap-5"
             style={{
               backgroundColor: 'var(--color-canvas)',
               borderRadius: 'var(--radius-lg)',
               border: '1px solid var(--color-hairline)',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.16)',
+              boxShadow: 'var(--shadow-md)',
             }}
           >
             <span

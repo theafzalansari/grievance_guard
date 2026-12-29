@@ -1,3 +1,4 @@
+import { ActivityList } from '../../components/ActivityList'
 import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, Clock, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -28,8 +29,8 @@ export function AdminOfficerDetailPage() {
     return () => controller.abort()
   }, [userId])
 
-  if (loading) return <Card><p className="type-body-sm m-0">Loading officer profile…</p></Card>
-  if (error || !data) return <Card><p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>{error || 'Not found'}</p></Card>
+  if (loading) return <Card><p className="gg-state" data-state="loading" role="status">Loading officer profile…</p></Card>
+  if (error || !data) return <Card><p className="gg-state" data-state="error" role="alert">{error || 'Not found'}</p></Card>
 
   const o = data.officer
   return (
@@ -61,21 +62,7 @@ export function AdminOfficerDetailPage() {
             Activity information unavailable for this account.
           </p>
         ) : (
-          <div className="flex flex-col gap-2">
-            {data.recent_activity.map((ev) => (
-              <div key={ev.event_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-xs)' }}>
-                <div className="type-body-xs">
-                  <span style={{ fontWeight: 600 }}>{ev.event_type}</span>
-                  {' · '}
-                  <span style={{ color: ev.actor_type === 'AI_SYSTEM' ? 'var(--color-primary)' : 'var(--color-ink)' }}>
-                    {ev.actor_role || ev.actor_type}
-                  </span>
-                  {ev.grievance_id ? ` · ${ev.grievance_id}` : ''}
-                </div>
-                <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>{new Date(ev.timestamp).toLocaleString()}</span>
-              </div>
-            ))}
-          </div>
+          <ActivityList items={data.recent_activity} />
         )}
       </Card>
     </div>

@@ -184,14 +184,14 @@ export function ThemedSelect({
         aria-activedescendant={activeOption ? `${listboxId}-option-${activeIndex}` : undefined}
         onClick={() => open ? setOpen(false) : openMenu()}
         onKeyDown={handleKeyDown}
-        className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-[#e6e0d4] bg-white px-3 py-2 text-left text-sm text-[#09090b] outline-none transition-colors focus-visible:border-[#d9c39b] focus-visible:ring-2 focus-visible:ring-[#d9c39b] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#262626] dark:bg-[#141414] dark:text-[#fafafa] ${className}`}
+        className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[var(--color-field-border)] bg-[var(--color-surface)] px-3 py-2 text-left text-sm text-[var(--color-ink)] transition-colors disabled:cursor-not-allowed ${className}`}
         style={style}
       >
-        <span className="min-w-0 truncate">{selectedOption?.label ?? currentValue}</span>
+        <span className="min-w-0 whitespace-normal leading-snug">{selectedOption?.label ?? currentValue}</span>
         <ChevronDown
           aria-hidden="true"
           size={16}
-          className={`shrink-0 text-[#6b6257] transition-transform duration-200 dark:text-[#b8b2a8] ${open ? 'rotate-180' : ''}`}
+          className={`shrink-0 text-[var(--color-muted)] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
@@ -200,7 +200,7 @@ export function ThemedSelect({
         role="listbox"
         aria-label={ariaLabel ? `${ariaLabel} options` : undefined}
         aria-hidden={!open}
-        className={`absolute left-0 right-0 top-full z-[60] mt-1 max-h-60 overflow-y-auto rounded-xl border border-[#e6e0d4] bg-white p-1 text-[#09090b] shadow-lg transition duration-150 dark:border-[#262626] dark:bg-[#141414] dark:text-[#fafafa] ${open ? 'scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-95 opacity-0'}`}
+        className={`absolute inset-x-0 top-full z-[60] mt-1 max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-[var(--color-hairline-strong)] bg-[var(--color-surface)] p-1 text-[var(--color-ink)] shadow-[var(--shadow-md)] transition duration-150 ${open ? 'scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-95 opacity-0'}`}
       >
         {options.map((option, index) => {
           const selected = option.value === currentValue
@@ -219,7 +219,7 @@ export function ThemedSelect({
                 event.stopPropagation()
                 chooseOption(option)
               }}
-              className={`flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${selected ? 'bg-[#f0e2c8] font-medium text-[#09090b] dark:bg-[#f0e2c8]/15 dark:text-[#f0e2c8]' : active ? 'bg-[#f7f0e4] dark:bg-[#262626]' : 'hover:bg-[#f7f0e4] dark:hover:bg-[#262626]'} ${option.disabled ? 'pointer-events-none opacity-45' : ''}`}
+              className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${selected ? 'bg-[var(--color-primary-soft)] font-semibold text-[var(--color-primary)]' : active ? 'bg-[var(--color-surface-soft)]' : 'hover:bg-[var(--color-surface-soft)]'} ${option.disabled ? 'pointer-events-none text-[var(--color-muted)]' : ''}`}
               tabIndex={-1}
             >
               {option.dotColor && <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: option.dotColor }} />}

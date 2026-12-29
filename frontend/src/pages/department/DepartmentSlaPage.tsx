@@ -76,19 +76,15 @@ export function DepartmentSlaPage() {
 
       {error && (
         <Card surface="canvas">
-          <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error}</p>
         </Card>
       )}
 
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <p className="type-body-sm px-6 py-8 m-0 text-center" style={{ color: 'var(--color-muted)' }}>
-            Loading department SLA records…
-          </p>
+          <p className="gg-state" data-state="loading" role="status">Loading department SLA records…</p>
         ) : data && data.items.length === 0 ? (
-          <p className="type-body-sm px-6 py-8 m-0 text-center" style={{ color: 'var(--color-muted)' }}>
-            No SLA records match the filter.
-          </p>
+          <p className="gg-state" data-state="empty">No SLA records match the filter.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">

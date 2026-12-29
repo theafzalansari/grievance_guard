@@ -113,9 +113,7 @@ export function TrackGrievancePage() {
                       <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                         Grievance Not Found
                       </p>
-                      <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                        {error}
-                      </p>
+                      <p className="gg-state" data-state="error" role="alert">{error}</p>
                     </div>
                   </div>
                 </Card>

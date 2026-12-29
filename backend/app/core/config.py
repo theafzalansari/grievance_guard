@@ -86,10 +86,13 @@ class Settings(BaseSettings):
     initial_admin_password: str | None = Field(default=None)
     initial_admin_name: str = Field(default="System Administrator")
 
-    # Phase 11: Password Recovery & EmailJS Integration
+    # Phase 11 / Final EmailJS Configuration (1 Gmail service + 2 templates: Auth & Notifications)
     frontend_base_url: str = Field(default="http://localhost:5173")
     emailjs_enabled: bool = Field(default=False)
+    emailjs_auth_enabled: bool = Field(default=False)
+    emailjs_notifications_enabled: bool = Field(default=False)
     emailjs_service_id: str | None = Field(default=None)
+    emailjs_template_auth: str | None = Field(default=None)
     emailjs_template_id: str | None = Field(default=None)
     emailjs_template_grievance_notifications: str | None = Field(default=None)
     emailjs_public_key: str | None = Field(default=None)
@@ -137,7 +140,7 @@ class Settings(BaseSettings):
     langfuse_public_traces_enabled: bool = Field(default=False)
 
     # Citizen Registration OTP Verification
-    registration_otp_mode: Literal["database", "hashed"] = Field(default="database")
+    registration_otp_mode: Literal["database", "hashed", "emailjs"] = Field(default="database")
     registration_otp_expiry_minutes: int = Field(default=5, ge=1, le=60)
     registration_otp_max_attempts: int = Field(default=5, ge=1, le=20)
     registration_otp_resend_cooldown_seconds: int = Field(default=60, ge=5, le=600)

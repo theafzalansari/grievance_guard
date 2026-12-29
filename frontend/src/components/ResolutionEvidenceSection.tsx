@@ -30,7 +30,7 @@ function PhotoThumbnailList({
   photos: GrievanceAttachment[]
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
         {title}
       </span>
@@ -39,17 +39,21 @@ function PhotoThumbnailList({
           {emptyLabel}
         </span>
       ) : (
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {photos.map((photo) => (
             <li
               key={photo.id}
-              className="h-16 w-16 overflow-hidden rounded border border-[var(--color-hairline)]"
+              className="overflow-hidden rounded-xl border border-[var(--color-hairline)]"
             >
               <img
                 src={`data:${photo.mime_type};base64,${photo.data_base64}`}
                 alt={photo.filename}
-                className="h-full w-full object-cover"
+                className="h-36 w-full object-contain"
               />
+              <div className="type-body-xs flex items-center gap-2 border-t border-[var(--color-hairline)] p-2">
+                <span className="min-w-0 flex-1 truncate" title={photo.filename}>{photo.filename}</span>
+                {photo.size_bytes != null && <span>{(photo.size_bytes / 1000).toFixed(1)} kB</span>}
+              </div>
             </li>
           ))}
         </ul>
@@ -81,7 +85,7 @@ export function ResolutionEvidenceSection({
           style={{
             backgroundColor: 'var(--color-canvas)',
             border: '1px solid var(--color-hairline)',
-            borderRadius: 'var(--radius-xs)',
+            borderRadius: '0.875rem',
           }}
         >
           <PhotoThumbnailList
@@ -103,7 +107,7 @@ export function ResolutionEvidenceSection({
           style={{
             backgroundColor: 'var(--color-canvas)',
             border: '1px solid var(--color-hairline)',
-            borderRadius: 'var(--radius-xs)',
+            borderRadius: '0.875rem',
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,7 +119,7 @@ export function ResolutionEvidenceSection({
               style={{
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-hairline)',
-                borderRadius: 'var(--radius-xs)',
+                borderRadius: '0.875rem',
                 color: 'var(--color-muted)',
                 fontWeight: 600,
               }}
@@ -125,7 +129,7 @@ export function ResolutionEvidenceSection({
           </div>
 
           {imageCheck?.status === 'completed' ? (
-            <div className="flex flex-col gap-1.5 type-body-xs">
+            <div className="gg-advisory flex flex-col gap-3 type-body-xs">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <span>
                   <strong style={{ color: 'var(--color-muted)' }}>

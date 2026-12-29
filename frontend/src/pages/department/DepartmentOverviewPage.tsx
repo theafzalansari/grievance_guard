@@ -1,3 +1,4 @@
+import { PortalHeader } from '../../components/PortalHeader'
 import { AlertTriangle, CheckCircle2, Clock, FileText, Inbox } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -39,29 +40,20 @@ export function DepartmentOverviewPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Card>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-              {data ? `${data.department_id} · ${data.department_name ?? ''}` : 'Department Queue'}
-            </p>
-            <h2 className="type-heading-lg m-0 mt-1">{t('deptPortal.title')}</h2>
-            <p className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-              {t('deptPortal.subtitle')}
-            </p>
-          </div>
-          <Button variant="primary" onClick={() => navigate('/department/grievances')}>
-            {t('deptPortal.manageQueue')}
-          </Button>
-        </div>
-      </Card>
+      <PortalHeader
+        eyebrow={data ? `${data.department_id} · ${data.department_name ?? ''}` : t('sidebar.roleDepartment')}
+        title={t('deptPortal.title')}
+        subtitle={t('deptPortal.subtitle')}
+      >
+        <Button variant="primary" onClick={() => navigate('/department/grievances')}>
+          {t('deptPortal.manageQueue')}
+        </Button>
+      </PortalHeader>
 
       {error && (
         <Card surface="canvas">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-              {error}
-            </p>
+            <p className="gg-state" data-state="error" role="alert">{error}</p>
             <Button variant="secondary" onClick={() => load()}>
               {t('common.retry')}
             </Button>
@@ -69,7 +61,7 @@ export function DepartmentOverviewPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard
           label={t('deptPortal.totalAssigned')}
           value={loading ? <span className="inline-block h-7 w-12 animate-pulse rounded bg-[var(--color-hairline)]" /> : data ? <NumberTicker value={data.total_assigned} /> : '—'}
@@ -83,12 +75,14 @@ export function DepartmentOverviewPage() {
           icon={Inbox}
         />
         <KpiCard
+          tone="amber"
           label={t('deptPortal.pendingInProgress')}
           value={loading ? <span className="inline-block h-7 w-12 animate-pulse rounded bg-[var(--color-hairline)]" /> : data ? <NumberTicker value={data.in_progress} /> : '—'}
           caption={`${data?.pending_review ?? 0} in review`}
           icon={Clock}
         />
         <KpiCard
+          tone="green"
           label={t('deptPortal.resolved')}
           value={loading ? <span className="inline-block h-7 w-12 animate-pulse rounded bg-[var(--color-hairline)]" /> : data ? <NumberTicker value={data.resolved} /> : '—'}
           caption="Completed by department"

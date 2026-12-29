@@ -43,6 +43,7 @@ def _build_notif_db() -> InMemoryDatabase:
 def _test_settings() -> Settings:
     return Settings(
         emailjs_enabled=True,
+        emailjs_notifications_enabled=True,
         emailjs_service_id="svc_test",
         emailjs_template_id="tpl_pwd_reset_phase11",
         emailjs_template_grievance_notifications=UNIFIED_TEMPLATE_ID,

@@ -61,8 +61,8 @@ export function ChainOfThought({
 
         const markerClasses =
           status === 'active' || status === 'complete'
-            ? 'bg-[#f0e2c8] border-[#d9c39b] text-[#09090b]'
-            : 'bg-transparent border-[#e6e0d4] dark:border-[#262626] text-[#6b6860] dark:text-[#a1a1aa]'
+            ? 'bg-[var(--color-primary-soft)] border-[var(--color-primary-border)] text-[var(--color-primary)]'
+            : 'bg-transparent border-[var(--color-hairline)] text-[var(--color-muted)]'
 
         return (
           <li key={step.id} className="relative pl-7">
@@ -70,7 +70,7 @@ export function ChainOfThought({
             {!isLast && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-[9px] top-5 bottom-[-14px] w-px bg-[#e6e0d4] dark:bg-[#262626]"
+                className="pointer-events-none absolute left-[9px] top-5 bottom-[-14px] w-px bg-[var(--color-hairline)]"
               />
             )}
 
@@ -174,7 +174,7 @@ export function ChainOfThought({
           <span className="inline-flex items-center gap-2 min-w-0">
             <span
               aria-hidden="true"
-              className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#f0e2c8] border border-[#d9c39b]"
+              className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--color-primary)] border border-[var(--color-primary-border)]"
             />
             <span className="type-body-xs font-semibold truncate" style={{ color: 'var(--color-ink)' }}>
               {title}

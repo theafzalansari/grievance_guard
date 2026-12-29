@@ -313,21 +313,15 @@ export function DepartmentGrievancesPage() {
 
       {error && (
         <Card surface="canvas">
-          <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            {error}
-          </p>
+          <p className="gg-state" data-state="error" role="alert">{error}</p>
         </Card>
       )}
 
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <p className="type-body-sm px-6 py-8 m-0 text-center" style={{ color: 'var(--color-muted)' }}>
-            Loading department queue…
-          </p>
+          <p className="gg-state" data-state="loading" role="status">Loading department queue…</p>
         ) : data && data.items.length === 0 ? (
-          <p className="type-body-sm px-6 py-8 m-0 text-center" style={{ color: 'var(--color-muted)' }}>
-            No grievances assigned to this department.
-          </p>
+          <p className="gg-state" data-state="empty">No grievances assigned to this department.</p>
         ) : (
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[740px] border-collapse text-left">

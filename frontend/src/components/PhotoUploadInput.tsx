@@ -1,4 +1,5 @@
-import { Camera, Plus, X } from 'lucide-react'
+import { useLanguage } from '../contexts/LanguageContext'
+import { Camera, Plus, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, RefObject } from 'react'
 import { INTAKE_COPY } from '../data/intakeCopy'
@@ -7,6 +8,7 @@ import {
   createImageAttachment,
   ImageAttachmentError,
   MAX_IMAGE_ATTACHMENTS,
+  MAX_IMAGE_BYTES,
   type GrievanceAttachment,
 } from '../services/imageAttachment'
 
@@ -33,6 +35,7 @@ export function PhotoUploadInput({
   buttonLabel,
   disabled = false,
 }: PhotoUploadInputProps) {
+  const { t } = useLanguage()
   const copy = INTAKE_COPY[language]
   const rootRef = useRef<HTMLDivElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
@@ -62,6 +65,7 @@ export function PhotoUploadInput({
   }, [menuOpen])
 
   const handleFiles = async (files: File[]) => {
+    if (disabled || processing) return
     setError(null)
     const slots = Math.max(0, MAX_IMAGE_ATTACHMENTS - attachments.length)
     const tooMany = files.length > slots
@@ -104,19 +108,39 @@ export function PhotoUploadInput({
 
   return (
     <div ref={rootRef} className="relative flex flex-col gap-2 px-3 py-2">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           aria-label={buttonLabel ?? copy.addPhotoLabel}
+          title={buttonLabel}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
           disabled={processing || disabled}
           onClick={() => setMenuOpen((open) => !open)}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded px-2.5 type-body-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-surface)] disabled:opacity-60"
+          onDragOver={event => event.preventDefault()}
+          onDrop={event => {
+            event.preventDefault()
+            setMenuOpen(false)
+            void handleFiles(Array.from(event.dataTransfer.files))
+          }}
+          className={buttonLabel
+            ? 'flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-[var(--color-hairline-strong)] py-6 text-sm font-semibold hover:bg-[var(--color-surface)] disabled:opacity-60'
+            : "inline-flex min-h-9 items-center gap-1.5 rounded px-2.5 type-body-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-surface)] disabled:opacity-60"}
         >
-          <Camera size={15} strokeWidth={1.75} aria-hidden="true" />
-          <Plus size={11} strokeWidth={2} aria-hidden="true" />
-          {buttonLabel ?? copy.addPhotoLabel}
+          {buttonLabel ? (
+            <>
+              <span className="grid size-10 place-items-center rounded-full bg-[var(--color-surface-soft)]"><Upload size={18} /></span>
+              {t('portal.upload')}
+              <span className="type-body-xs">{buttonLabel}</span>
+              <span className="type-body-xs text-[var(--color-muted)]">JPEG · PNG · WebP / {MAX_IMAGE_BYTES / 1_000_000} MB × {MAX_IMAGE_ATTACHMENTS}</span>
+            </>
+          ) : (
+            <>
+              <Camera size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Plus size={11} strokeWidth={2} aria-hidden="true" />
+              {copy.addPhotoLabel}
+            </>
+          )}
         </button>
         {processing && (
           <span className="type-body-xs text-[var(--color-muted)]" role="status">
@@ -128,6 +152,7 @@ export function PhotoUploadInput({
       <input
         ref={cameraInputRef}
         type="file"
+        disabled={disabled || processing}
         accept="image/jpeg,image/png,image/webp"
         capture="environment"
         aria-label={copy.cameraLabel}
@@ -137,6 +162,7 @@ export function PhotoUploadInput({
       <input
         ref={photosInputRef}
         type="file"
+        disabled={disabled || processing}
         accept="image/jpeg,image/png,image/webp"
         multiple
         aria-label={copy.photosLabel}
@@ -148,7 +174,7 @@ export function PhotoUploadInput({
         <div
           role="menu"
           aria-label={copy.addPhotoLabel}
-          className="absolute bottom-full left-2 z-20 mb-1 flex min-w-36 flex-col rounded border border-[var(--color-hairline)] bg-[var(--color-canvas)] p-1 shadow-lg"
+          className="absolute bottom-full left-2 z-20 mb-1 flex min-w-36 flex-col rounded-xl border border-[var(--color-hairline)] bg-[var(--color-surface)] p-1"
         >
           <button
             type="button"
@@ -172,26 +198,32 @@ export function PhotoUploadInput({
       {attachments.length > 0 && (
         <ul
           aria-label={copy.attachedPhotosLabel}
-          className="m-0 flex list-none flex-wrap gap-2 p-0"
+          className="m-0 flex list-none flex-col gap-2 p-0"
         >
           {attachments.slice(0, MAX_IMAGE_ATTACHMENTS).map((attachment) => (
             <li
               key={attachment.id}
-              className="relative h-16 w-16 overflow-hidden rounded border border-[var(--color-hairline)]"
+              className="flex min-w-0 items-center gap-3 rounded-xl p-2 border border-[var(--color-hairline)]"
             >
               <img
                 src={`data:${attachment.mime_type};base64,${attachment.data_base64}`}
                 alt={attachment.filename}
-                className="h-full w-full object-cover"
+                className="size-11 shrink-0 rounded-lg object-cover"
               />
+              <div className="min-w-0 flex-1">
+                <p className="m-0 truncate text-xs font-medium" title={attachment.filename}>{attachment.filename}</p>
+                <span className="type-body-xs tabular-nums text-[var(--color-muted)]">{(attachment.size_bytes / 1000).toFixed(1)} kB</span>
+                <div aria-hidden="true" className="mt-1 h-0.5 rounded-full bg-[var(--status-green-text)]" />
+              </div>
               <button
+                disabled={processing || disabled}
                 type="button"
                 aria-label={`${copy.removePhotoLabel} ${attachment.filename}`}
                 onClick={() => {
                   setError(null)
                   onChange(attachments.filter((item) => item.id !== attachment.id))
                 }}
-                className="absolute right-0.5 top-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-canvas)] text-[var(--color-ink)] shadow"
+                className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--color-canvas)] text-[var(--color-ink)]"
               >
                 <X size={13} strokeWidth={2} aria-hidden="true" />
               </button>

@@ -1,3 +1,5 @@
+import { RecordIdentity } from '../../components/RecordIdentity'
+import { StatusBadge } from '../../components/StatusBadge'
 import { Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Card } from '../../components'
@@ -34,30 +36,17 @@ export function DepartmentTeamPage() {
       </div>
 
       {loading ? (
-        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>Loading team…</p>
+        <p className="gg-state" data-state="loading" role="status">Loading team…</p>
       ) : error ? (
-        <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{error}</p>
+        <p className="gg-state" data-state="error" role="alert">{error}</p>
       ) : members.length === 0 ? (
-        <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>No team members provisioned yet.</p>
+        <p className="gg-state" data-state="empty">No team members provisioned yet.</p>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        <ul className="m-0 list-none divide-y divide-[var(--color-hairline)] p-0">
           {members.map((m) => (
-            <li
-              key={m.user_id}
-              className="flex items-center justify-between gap-3 p-3"
-              style={{
-                backgroundColor: 'var(--color-surface)',
-                border: '1px solid var(--color-hairline)',
-                borderRadius: 'var(--radius-xs)',
-              }}
-            >
-              <div>
-                <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>{m.full_name}</p>
-                <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{m.email}</p>
-              </div>
-              <span className="type-body-xs" style={{ color: m.is_active ? 'var(--color-primary)' : 'var(--color-muted)', fontWeight: 600 }}>
-                {m.is_active ? 'Active' : 'Inactive'}
-              </span>
+            <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <RecordIdentity kind="person" title={m.full_name} meta={m.email} />
+              <StatusBadge status={m.is_active ? 'active' : 'inactive'} showIcon={false} />
             </li>
           ))}
         </ul>

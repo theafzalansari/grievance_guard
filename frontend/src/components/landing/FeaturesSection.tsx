@@ -184,7 +184,7 @@ function ResolutionPreviewVisual() {
             size={15}
             strokeWidth={2}
             aria-hidden="true"
-            style={{ color: '#059669' }}
+            style={{ color: 'var(--civic-trust)' }}
           />
           <span className="text-[12px] font-semibold" style={{ color: 'var(--color-ink)' }}>
             Officer update posted
@@ -325,7 +325,7 @@ export function FeaturesSection() {
         <div
           className="mt-10 md:mt-12 rounded-2xl overflow-hidden"
           style={{
-            backgroundColor: 'var(--color-canvas)',
+            backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-hairline)',
           }}
         >

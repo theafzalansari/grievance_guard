@@ -50,9 +50,7 @@ export function DepartmentsPage() {
 
       {referenceData.state === 'loading' && (
         <Card surface="canvas">
-          <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-            Loading department directory…
-          </p>
+          <p className="gg-state" data-state="loading" role="status">Loading department directory…</p>
         </Card>
       )}
 
@@ -82,10 +80,10 @@ export function DepartmentsPage() {
                 <div className="flex items-start justify-between gap-3 mb-2">
                   <div className="flex items-center gap-2">
                     <Building2 size={18} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-primary)' }} />
-                    <h3 className="type-heading-sm">{dept.department_name}</h3>
+                    <h3 className="text-base sm:text-lg font-semibold leading-snug">{dept.department_name}</h3>
                   </div>
                   <span
-                    className="type-body-xs px-2.5 py-0.5 shrink-0"
+                    className="text-xs font-medium tabular-nums px-2.5 py-1 shrink-0"
                     style={{
                       backgroundColor: 'var(--color-surface)',
                       border: '1px solid var(--color-hairline)',
@@ -98,7 +96,7 @@ export function DepartmentsPage() {
                   </span>
                 </div>
 
-                <p className="type-body-sm m-0" style={{ color: 'var(--color-body)' }}>
+                <p className="text-sm leading-relaxed m-0" style={{ color: 'var(--color-body)' }}>
                   {dept.service_scope}
                 </p>
 
@@ -107,26 +105,26 @@ export function DepartmentsPage() {
                   style={{ borderTop: '1px solid var(--color-hairline)' }}
                 >
                   <div>
-                    <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                    <dt className="text-xs font-medium uppercase tracking-wide" style={{ color: 'var(--color-muted)' }}>
                       Jurisdiction
                     </dt>
-                    <dd className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                    <dd className="text-base font-semibold m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                       {dept.jurisdiction_type}
                     </dd>
                   </div>
                   <div>
-                    <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                    <dt className="text-xs font-medium uppercase tracking-wide" style={{ color: 'var(--color-muted)' }}>
                       Assigned Grievances
                     </dt>
-                    <dd className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                    <dd className="text-xl font-semibold tabular-nums m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                       {grievanceCount}
                     </dd>
                   </div>
                   <div className="sm:col-span-2">
-                    <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
+                    <dt className="text-xs font-medium uppercase tracking-wide" style={{ color: 'var(--color-muted)' }}>
                       Responsible Categories
                     </dt>
-                    <dd className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-body)' }}>
+                    <dd className="text-sm leading-relaxed m-0 mt-1" style={{ color: 'var(--color-body)' }}>
                       {responsibleCategories.length > 0
                         ? responsibleCategories.join(', ')
                         : 'No mapped categories'}

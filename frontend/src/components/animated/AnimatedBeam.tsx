@@ -19,17 +19,10 @@ export interface AnimatedBeamProps {
 
 const BEAM_CSS = `
 .gg-beam-svg {
-  --gg-beam-rail: #d6d0c4;
-  --gg-beam-start: #52525b;
-  --gg-beam-end: #09090b;
+  --gg-beam-rail: var(--color-hairline-strong);
+  --gg-beam-start: var(--color-primary-border);
+  --gg-beam-end: var(--color-primary);
   --gg-beam-filter: none;
-}
-.dark .gg-beam-svg,
-[data-theme="dark"] .gg-beam-svg {
-  --gg-beam-rail: #262626;
-  --gg-beam-start: #d9c39b;
-  --gg-beam-end: #f0e2c8;
-  --gg-beam-filter: drop-shadow(0 0 4px rgba(240, 226, 200, 0.55));
 }
 @keyframes gg-beam-travel {
   0% { stroke-dashoffset: 100; }

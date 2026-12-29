@@ -170,8 +170,8 @@ export function Soundwave({
         const resting = getRestingHeight(idx, safeCount)
         const isAccent = idx % 2 === 1
         const colorClass = isAccent
-          ? 'bg-[#d9c39b] dark:bg-[#f0e2c8]'
-          : 'bg-[#09090b] dark:bg-[#f0e2c8]'
+          ? 'bg-[var(--color-primary)]'
+          : 'bg-[var(--color-ink)]'
 
         return (
           <span

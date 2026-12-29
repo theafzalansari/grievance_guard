@@ -8,6 +8,7 @@ interface ModalProps {
   title: string
   subtitle?: string
   ariaLabel?: string
+  drawer?: boolean
   maxWidth?: string
   children: ReactNode
 }
@@ -18,6 +19,7 @@ export function Modal({
   title,
   subtitle,
   ariaLabel,
+  drawer = false,
   maxWidth = '720px',
   children,
 }: ModalProps) {
@@ -50,9 +52,9 @@ export function Modal({
           onClose()
         }
       }}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
+      className={`gg-portal fixed inset-0 z-[100] flex items-center p-3 tabular-nums sm:p-5 ${drawer ? 'justify-end' : 'justify-center'}`}
       style={{
-        backgroundColor: 'rgba(16, 57, 46, 0.58)',
+        backgroundColor: 'var(--color-overlay)',
         backdropFilter: 'blur(4px)',
       }}
     >
@@ -60,23 +62,24 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel ?? title}
-        className="w-full overflow-hidden flex flex-col rounded-xl shadow-2xl"
+        className="gg-animate-enter min-w-0 w-full overflow-hidden flex flex-col rounded-2xl border border-[var(--color-hairline)]"
         style={{
-          maxWidth,
-          maxHeight: 'calc(100vh - 2rem)',
+          maxWidth: drawer ? '800px' : maxWidth,
+          height: drawer ? '100%' : undefined,
+          maxHeight: 'calc(100dvh - 2.5rem)',
           backgroundColor: 'var(--color-canvas)',
           border: '1px solid var(--color-hairline-strong)',
         }}
       >
         <div
-          className="flex shrink-0 items-start justify-between gap-4 px-5 py-4 sm:px-6"
+          className="flex max-h-[30dvh] shrink-0 overflow-y-auto items-start justify-between gap-4 px-5 py-4 sm:px-6"
           style={{
             backgroundColor: 'var(--color-surface)',
             borderBottom: '1px solid var(--color-hairline)',
           }}
         >
           <div className="min-w-0">
-            <h3 className="type-heading-sm m-0 truncate" style={{ color: 'var(--color-ink)' }}>
+            <h3 className="type-heading-sm m-0" style={{ color: 'var(--color-ink)' }}>
               {title}
             </h3>
             {subtitle && (
@@ -102,7 +105,7 @@ export function Modal({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">{children}</div>
       </div>
     </div>
   )

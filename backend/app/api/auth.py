@@ -157,9 +157,10 @@ async def initiate_citizen_registration(
     request: Request,
     payload: RegisterRequest,
     service: AuthService = Depends(get_auth_service),
+    email_service: EmailJSService = Depends(get_emailjs_service),
 ) -> RegisterInitiateResponse:
     try:
-        return await service.initiate_citizen_registration(payload)
+        return await service.initiate_citizen_registration(payload, email_service=email_service)
     except DuplicateUserEmailError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except RegistrationOtpError as exc:
@@ -204,9 +205,10 @@ async def resend_citizen_registration_otp(
     request: Request,
     payload: RegisterResendOtpRequest,
     service: AuthService = Depends(get_auth_service),
+    email_service: EmailJSService = Depends(get_emailjs_service),
 ) -> RegisterResendOtpResponse:
     try:
-        return await service.resend_registration_otp(payload)
+        return await service.resend_registration_otp(payload, email_service=email_service)
     except RegistrationOtpError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
@@ -267,9 +269,10 @@ async def initiate_citizen_registration(
     request: Request,
     payload: RegisterRequest,
     service: AuthService = Depends(get_auth_service),
+    email_service: EmailJSService = Depends(get_emailjs_service),
 ) -> RegisterInitiateResponse:
     try:
-        return await service.initiate_citizen_registration(payload)
+        return await service.initiate_citizen_registration(payload, email_service=email_service)
     except DuplicateUserEmailError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except RegistrationOtpError as exc:
@@ -314,9 +317,10 @@ async def resend_citizen_registration_otp(
     request: Request,
     payload: RegisterResendOtpRequest,
     service: AuthService = Depends(get_auth_service),
+    email_service: EmailJSService = Depends(get_emailjs_service),
 ) -> RegisterResendOtpResponse:
     try:
-        return await service.resend_registration_otp(payload)
+        return await service.resend_registration_otp(payload, email_service=email_service)
     except RegistrationOtpError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
