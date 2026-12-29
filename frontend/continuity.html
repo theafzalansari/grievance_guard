@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrievanceGuard · Continuity lab</title>
+<style>
+*{box-sizing:border-box}body{margin:5vh auto;padding:0 4%;max-width:1230px;font:16px/1.55 system-ui;background:#f1f5f5;color:#163039}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}
+section{background:white;border:1px solid #d1dedd;border-radius:18px;padding:26px}
+h1,h2{letter-spacing:-.04em;margin:6px 0 14px;line-height:1.2}h1{font-size:clamp(32px,5vw,56px)}
+b{color:#007761;font-size:13px;letter-spacing:.08em}p,small{color:#476069}
+button{border:none;border-radius:8px;padding:12px;background:#006951;color:white;font:600 14px system-ui;cursor:pointer;margin:4px 3px 4px 0}
+button:hover{background:#13423b}button:disabled{opacity:.4;cursor:default}
+textarea,output,article{display:block;width:100%;border:1px solid #dae5e4;border-radius:10px;padding:14px;font:inherit;margin:12px 0}
+output,article{background:#eff9f5}output{white-space:pre-line}article{font-size:14px}header{display:flex;justify-content:space-between;align-items:center}
+</style>
+<header><b>GRIEVANCEGUARD / LOCAL LAB</b><button id="reset">Reset demo</button></header>
+<h1>One report, one reference</h1>
+<p>Synthetic C001 · Nanded · V4 &nbsp; / &nbsp; Simulated network and clock · No external delivery</p>
+<main>
+<section><b>05 &nbsp; / &nbsp; CONNECTIVITY</b><h2>Recover a submission</h2>
+<label>Demo complaint<textarea id="report">A pothole near the public square blocks access.</textarea></label>
+<small>Edit the draft and reload to check recovery. Use sample text only.</small>
+<p><button id="queue">Queue offline</button><button id="lost">Lose response after save</button></p>
+<button id="connect">Reconnect & retry</button> <button id="reload">Reload page</button>
+<output id="result"></output>
+<small>IndexedDB stores the draft and key. A local mock ledger counts saved cases. Reset to try the other scenario.</small></section>
+<section><b>05 + 07 &nbsp; / &nbsp; ACCOUNTABILITY</b><h2>Follow the deadline</h2>
+<p>GG-DEMO-001 · Submitted 29 Dec 2026, 00:00 UTC<br>High priority · Evidence retained in the test fixture</p>
+<button id="silent">No reply +24h</button><button id="next">Dispute +1h</button><button id="restart">Restart clock</button>
+<div id="timeline"></div><small>Independent Python scenario replay · Each trigger is checked twice at startup.</small></section>
+</main>
+<script type="module" src="/continuity-demo.js"></script></html>
