@@ -60,9 +60,10 @@ def _build_phase11_db() -> RichInMemoryDatabase:
 
 def _test_settings() -> Settings:
     return Settings(
-        email_delivery_mode="live",
         emailjs_enabled=True,
+        emailjs_auth_enabled=True,
         emailjs_service_id="service_test",
+        emailjs_template_auth="template_test",
         emailjs_template_id="template_test",
         emailjs_public_key="pub_test_key",
         emailjs_private_key="priv_secret_key_never_log",

@@ -1,4 +1,4 @@
-"""Dedicated EmailJS REST API client for password-reset, grievance notifications, and registration OTP."""
+"""Dedicated EmailJS REST API client for authentication (OTP + password reset) and citizen grievance notifications."""
 
 from __future__ import annotations
 
@@ -25,16 +25,20 @@ class EmailJSService:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
-    def validate_configured(self) -> None:
-        if self._settings.email_delivery_mode != "live":
-            raise EmailJSConfigError("Email delivery is disabled (EMAIL_DELIVERY_MODE=disabled).")
-        if not self._settings.emailjs_enabled:
-            raise EmailJSConfigError("EmailJS delivery is disabled.")
+    def validate_configured(self) -> tuple[str, str]:
+        """Validate EmailJS settings for authentication emails (registration OTP + password reset)."""
+        if not self._settings.emailjs_enabled or not self._settings.emailjs_auth_enabled:
+            raise EmailJSConfigError("EmailJS authentication email delivery is disabled.")
+        template_id = (
+            self._settings.emailjs_template_auth
+            or self._settings.emailjs_template_id
+            or ""
+        ).strip()
         missing = [
             name
             for name, val in (
                 ("EMAILJS_SERVICE_ID", self._settings.emailjs_service_id),
-                ("EMAILJS_TEMPLATE_ID", self._settings.emailjs_template_id),
+                ("EMAILJS_TEMPLATE_AUTH", template_id),
                 ("EMAILJS_PUBLIC_KEY", self._settings.emailjs_public_key),
                 ("EMAILJS_PRIVATE_KEY", self._settings.emailjs_private_key),
                 ("EMAILJS_API_URL", self._settings.emailjs_api_url),
@@ -43,8 +47,9 @@ class EmailJSService:
         ]
         if missing:
             raise EmailJSConfigError(
-                f"EmailJS is enabled but missing configuration: {', '.join(missing)}"
+                f"EmailJS auth delivery is enabled but missing configuration: {', '.join(missing)}"
             )
+        return str(self._settings.emailjs_service_id).strip(), template_id
 
     async def send_password_reset_email(
         self,
@@ -54,19 +59,41 @@ class EmailJSService:
         reset_link: str,
         expiry_minutes: int,
     ) -> None:
-        """Send a password-reset email via the official EmailJS REST API."""
-        self.validate_configured()
+        """Send a password-reset email via the shared authentication EmailJS template."""
+        service_id, template_id = self.validate_configured()
 
         payload = {
-            "service_id": self._settings.emailjs_service_id,
-            "template_id": self._settings.emailjs_template_id,
+            "service_id": service_id,
+            "template_id": template_id,
             "user_id": self._settings.emailjs_public_key,
             "accessToken": self._settings.emailjs_private_key,
             "template_params": {
-                "to_email": to_email,
-                "user_name": user_name,
-                "reset_link": reset_link,
+                "email_subject": "GrievanceGuard — Reset Your Password",
+                "email_heading": "Reset Your GrievanceGuard Password",
+                "to_email": str(to_email or ""),
+                "to_name": str(user_name or "User"),
+                "user_name": str(user_name or "User"),
+                "message": (
+                    f"We received a request to reset your password. Use the link below "
+                    f"to choose a new password. This link expires in {expiry_minutes} minutes."
+                ),
+                "auth_title": "Reset Your GrievanceGuard Password",
+                "auth_message": (
+                    f"We received a request to reset your password. Use the button or link below "
+                    f"to choose a new password. This link expires in {expiry_minutes} minutes."
+                ),
+                "otp": "",
+                "otp_expiry": "",
+                "otp_label": "",
+                "otp_code": "",
                 "expiry_minutes": expiry_minutes,
+                "action_url": reset_link,
+                "action_label": "Reset Password",
+                "reset_link": reset_link,
+                "security_note": (
+                    "If you did not request a password reset, please ignore this email. "
+                    "Your password will remain unchanged."
+                ),
             },
         }
 
@@ -89,11 +116,9 @@ class EmailJSService:
             raise EmailJSDeliveryError("Email service rejected the delivery request.")
 
     def validate_grievance_notifications_configured(self) -> str:
-        """Validate EmailJS settings for the single unified grievance notification template."""
-        if self._settings.email_delivery_mode != "live":
-            raise EmailJSConfigError("Email delivery is disabled (EMAIL_DELIVERY_MODE=disabled).")
-        if not self._settings.emailjs_enabled:
-            raise EmailJSConfigError("EmailJS delivery is disabled.")
+        """Validate EmailJS settings for citizen grievance notification emails."""
+        if not self._settings.emailjs_enabled or not self._settings.emailjs_notifications_enabled:
+            raise EmailJSConfigError("EmailJS grievance notification delivery is disabled.")
         missing = [
             name
             for name, val in (
@@ -185,38 +210,8 @@ class EmailJSService:
         return template_id
 
     def validate_otp_configured(self) -> tuple[str, str]:
-        """Validate EmailJS settings for citizen registration OTP delivery.
-
-        Uses the dedicated registration OTP service (`EMAILJS_OTP_SERVICE_ID`) and
-        dedicated registration OTP template (`EMAILJS_TEMPLATE_REGISTRATION_OTP`),
-        never reusing the grievance notification template.
-        """
-        if not (
-            self._settings.emailjs_otp_enabled
-            or self._settings.registration_otp_mode == "emailjs"
-        ):
-            raise EmailJSConfigError("EmailJS OTP delivery is disabled.")
-        template_id = (
-            self._settings.emailjs_template_registration_otp
-            or self._settings.emailjs_otp_template_id
-            or ""
-        ).strip()
-        missing = [
-            name
-            for name, val in (
-                ("EMAILJS_OTP_SERVICE_ID", self._settings.emailjs_otp_service_id),
-                ("EMAILJS_TEMPLATE_REGISTRATION_OTP", template_id),
-                ("EMAILJS_PUBLIC_KEY", self._settings.emailjs_public_key),
-                ("EMAILJS_PRIVATE_KEY", self._settings.emailjs_private_key),
-                ("EMAILJS_API_URL", self._settings.emailjs_api_url),
-            )
-            if not (val and str(val).strip())
-        ]
-        if missing:
-            raise EmailJSConfigError(
-                f"EmailJS OTP delivery missing configuration: {', '.join(missing)}"
-            )
-        return str(self._settings.emailjs_otp_service_id).strip(), template_id
+        """Validate EmailJS settings for citizen registration OTP delivery using EMAILJS_TEMPLATE_AUTH."""
+        return self.validate_configured()
 
     async def send_registration_otp_email(
         self,
@@ -226,7 +221,7 @@ class EmailJSService:
         otp_code: str,
         expiry_minutes: int,
     ) -> tuple[str, str]:
-        """Send a citizen registration OTP email using the dedicated OTP service and shared template.
+        """Send a citizen registration OTP email using the shared authentication EmailJS template.
 
         Returns `(service_id, template_id)`. Never logs OTP codes or private keys.
         """
@@ -238,21 +233,31 @@ class EmailJSService:
             "user_id": self._settings.emailjs_public_key,
             "accessToken": self._settings.emailjs_private_key,
             "template_params": {
-                "email_subject": "GrievanceGuard — Your Registration Verification OTP",
+                "email_subject": "GrievanceGuard — Verify Your Citizen Registration",
+                "email_heading": "Verify Your Citizen Registration",
                 "to_email": str(to_email or ""),
                 "to_name": str(to_name or "Citizen"),
                 "user_name": str(to_name or "Citizen"),
-                "notification_title": "Citizen Registration Verification",
-                "notification_message": (
+                "message": (
+                    f"Use the 6-digit verification code below to activate your GrievanceGuard "
+                    f"citizen account. Never share this code with anyone."
+                ),
+                "auth_title": "Verify Your Citizen Registration",
+                "auth_message": (
                     f"Use the 6-digit verification code below to activate your GrievanceGuard "
                     f"citizen account. This code expires in {expiry_minutes} minutes."
                 ),
-                "otp_label": "Your Verification Code",
+                "otp": str(otp_code),
+                "otp_expiry": f"This verification code expires in {expiry_minutes} minutes.",
+                "otp_label": "Your 6-Digit Verification Code",
                 "otp_code": str(otp_code),
                 "expiry_minutes": expiry_minutes,
-                "additional_message": (
-                    "If you did not request this registration, please ignore this email. "
-                    "Never share this code with anyone."
+                "action_url": "",
+                "action_label": "",
+                "reset_link": "",
+                "security_note": (
+                    "Never share this verification code with anyone. "
+                    "If you did not request registration, you can safely ignore this email."
                 ),
             },
         }
@@ -272,7 +277,11 @@ class EmailJSService:
             raise EmailJSDeliveryError("Email service is unavailable.") from exc
 
         if response.status_code < 200 or response.status_code >= 300:
-            logger.warning("EmailJS returned HTTP %s for registration OTP.", response.status_code)
+            logger.warning(
+                "EmailJS returned HTTP %s for registration OTP: %s",
+                response.status_code,
+                response.text[:200],
+            )
             raise EmailJSDeliveryError("Email service rejected the delivery request.")
 
         return service_id, template_id

@@ -252,10 +252,7 @@ class AuthService:
         }
         await self._repo.create_registration_otp(otp_doc)
 
-        use_emailjs_otp = (
-            self._settings.registration_otp_mode == "emailjs"
-            or self._settings.emailjs_otp_enabled
-        )
+        use_emailjs_otp = self._settings.registration_otp_mode == "emailjs"
         if use_emailjs_otp:
             sender = email_service or EmailJSService(self._settings)
             try:
@@ -427,10 +424,7 @@ class AuthService:
             }
         )
 
-        use_emailjs_otp = (
-            self._settings.registration_otp_mode == "emailjs"
-            or self._settings.emailjs_otp_enabled
-        )
+        use_emailjs_otp = self._settings.registration_otp_mode == "emailjs"
         if use_emailjs_otp:
             sender = email_service or EmailJSService(self._settings)
             try:
