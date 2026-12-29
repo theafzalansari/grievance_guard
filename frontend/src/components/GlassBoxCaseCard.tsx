@@ -1,3 +1,4 @@
+import { TaskBoard } from './TaskBoard'
 import { DecisionTimeline } from './DecisionTimeline'
 import { StatusBadge } from './StatusBadge'
 import { ExternalLink, ShieldCheck } from 'lucide-react'
@@ -246,6 +247,7 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
         )}
       </div>
 
+      <TaskBoard key={grievanceId} id={grievanceId} officer={scope === 'officer'} />
       <DecisionTimeline
         key={data.grievance_id}
         events={data.observability.audit_timeline}

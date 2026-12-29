@@ -68,6 +68,10 @@ class GrievanceRepository:
         doc = await self.get_by_grievance_id(grievance_id)
         if doc is None:
             raise ReviewRequiredError("Missing grievance.")
+        if doc.get("workflow"):
+            from app.case_workflow.engine import Workflow
+            if not Workflow.model_validate(doc["workflow"]).required_complete():
+                raise ReviewRequiredError("Complete all required department tasks first.")
         if actor and actor.is_active:
             department = doc.get("department_id")
             if actor.role == "admin" or (
@@ -108,6 +112,8 @@ class GrievanceRepository:
     ) -> dict[str, Any] | None:
         """Apply partial field updates and return the updated document, or None if missing."""
         guard = await self._guard_status(grievance_id, updates, actor)
+        if updates.get("status") in {"closed", "resolved", "pending_citizen_confirmation"}:
+            guard["workflow_pending"] = {"$ne": True}
         return await self._collection.find_one_and_update(
             {**guard, "grievance_id": grievance_id},
             {"$set": updates},
@@ -124,6 +130,8 @@ class GrievanceRepository:
     ) -> dict[str, Any] | None:
         """Atomically update a grievance only if its current status matches expected_statuses."""
         guard = await self._guard_status(grievance_id, updates, actor)
+        if updates.get("status") in {"closed", "resolved", "pending_citizen_confirmation"}:
+            guard["workflow_pending"] = {"$ne": True}
         return await self._collection.find_one_and_update(
             {**guard, "grievance_id": grievance_id, "status": {"$in": list(expected_statuses)}},
             {"$set": updates},

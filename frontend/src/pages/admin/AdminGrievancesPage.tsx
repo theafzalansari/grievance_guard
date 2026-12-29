@@ -1,3 +1,4 @@
+import { SeniorAlerts } from '../../components/TaskBoard'
 import { CaseQueue } from '../../components/CaseQueue'
 import { CaseEvidence } from '../../components/CaseEvidence'
 import { ThemedSelect } from '../../components/ThemedSelect'
@@ -149,6 +150,7 @@ export function AdminGrievancesPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SeniorAlerts select={id => { setPage(1); setSearch(id) }} />
       <Card>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <input
