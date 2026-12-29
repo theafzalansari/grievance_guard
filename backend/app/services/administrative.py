@@ -24,8 +24,11 @@ def receipt_for(doc, policy, no_remaining_work):
             or doc.get("resolution_attachments")
             or (doc.get("workflow") and not Workflow.model_validate(doc["workflow"]).required_complete())):
         raise ValueError("Further review required")
-    decision = enforce_resolution(policy, doc, automatic=True, original_checks_passed=True).policy
     last = assignments[-1]
+    # The mandatory admin reassignment reason documents this routing action only.
+    # Never use a citizen narrative, an AI summary or a previous repair note.
+    proof = {**doc, "resolution_note": last.get("reason")}
+    decision = enforce_resolution(policy, proof, automatic=True, original_checks_passed=True).policy
     if (last.get("assigned_by_role") != "admin" or not last.get("assigned_by_user_id")
             or not last.get("previous_department_id") or last["previous_department_id"] == decision.department_id
             or not last.get("timestamp") or not last.get("new_staff_user_id")

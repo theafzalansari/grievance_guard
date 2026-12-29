@@ -52,6 +52,17 @@ def test_routing_proof():
                     previous_department_id="D001", new_department_id="D020",
                     new_staff_user_id="officer", timestamp="2026-12-30")])
     assert receipt_for(case, policy, True)["grievance_id"] == "G"
+    if os.getenv("POLICY_DATASET_DIR"):
+        folder = Path(os.environ["POLICY_DATASET_DIR"]) / "V4"
+        v4 = parse_snapshot("V4", {name:(folder/name).read_bytes() for name in FILES})
+        current = {**case, "answers_json":{"impact":"single","landmark":"Square"}}
+        with pytest.raises(ValueError):
+            receipt_for(current, v4, True)
+        current["assignment_history"] = [{**case["assignment_history"][0],
+            "reason":"Corrected the routing to the district coordination cell."}]
+        assert receipt_for(current, v4, True)["version"] == "V4"
+        with pytest.raises(ValueError):
+            receipt_for({**current, "location":{"taluka":"Kinwat"}}, v4, True)
     for change in (dict(trusted_intake_confidence=None), dict(workflow_pending=True), dict(is_sensitive=True), dict(assignment_history=[]),
                    dict(reopened_count=1),dict(assigned_staff_user_id="other"),dict(identity_hiding_required=True)):
         with pytest.raises(ValueError):
