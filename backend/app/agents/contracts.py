@@ -107,6 +107,9 @@ def sanitize_untrusted_precedent_text(text: str | None, max_len: int = 160) -> s
     """Strip delimiters, IDs, contacts/PII, and injection markers from historical text."""
     if not text:
         return ""
+    from app.services.input_safety import directive
+    if directive(text):
+        return "[redacted-id] [filtered]" if _GRIEVANCE_ID_RE.search(text) else "[filtered]"
     cleaned = text.replace("<", " ").replace(">", " ")
     cleaned = _GRIEVANCE_ID_RE.sub("[redacted-id]", cleaned)
     cleaned = _EMAIL_RE.sub("[redacted-email]", cleaned)

@@ -50,6 +50,10 @@ class InMemoryCursor:
     def __init__(self, items: list[dict[str, Any]]) -> None:
         self._items = list(items)
 
+    async def __aiter__(self):
+        for item in self._items:
+            yield item
+
     def sort(self, field: str, direction: int) -> "InMemoryCursor":
         reverse = direction < 0
         self._items.sort(key=lambda doc: doc[field], reverse=reverse)

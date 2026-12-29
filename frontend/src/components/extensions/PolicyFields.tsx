@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { AnswersJson, EffectivePolicy } from './types'
 
 interface Props {
-  policy: EffectivePolicy
+  policy: Pick<EffectivePolicy, 'field_definitions' | 'invalid_fields' | 'missing_fields'>
   answers_json: AnswersJson
   onChange: (answers_json: AnswersJson) => void
 }

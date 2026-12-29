@@ -1,3 +1,6 @@
+import { PolicyActivation } from '../../components/PolicyActivation'
+import { FieldReview } from '../../components/FieldReview'
+import { apiPost } from '../../services/apiClient'
 import { SeniorAlerts } from '../../components/TaskBoard'
 import { CaseQueue } from '../../components/CaseQueue'
 import { CaseEvidence } from '../../components/CaseEvidence'
@@ -150,6 +153,7 @@ export function AdminGrievancesPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <PolicyActivation />
       <SeniorAlerts select={id => { setPage(1); setSearch(id) }} />
       <Card>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -346,7 +350,16 @@ export function AdminGrievancesPage() {
               </div>
             )}
 
-            <CaseEvidence record={selected} />
+            {selected.category_id === 'C028' && <button onClick={async () => {
+              if (!window.confirm('Verify that only the routing error was reported and no underlying work remains?')) return
+              try {
+                const result = await apiPost<{status:string}, object>(
+                  '/api/v1/admin/grievances/'+encodeURIComponent(selected.grievance_id)+'/verify-routing?no_remaining_work=true', {})
+                window.alert('Routing review · '+result.status)
+              } catch { window.alert('Routing verification unavailable. Check assignment, policy and tasks.') }
+            }}>Verify administrative reassignment</button>}
+            <FieldReview key={selected.grievance_id} record={selected} />
+                  <CaseEvidence record={selected} />
             <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="officer" />
           </div>
         )}

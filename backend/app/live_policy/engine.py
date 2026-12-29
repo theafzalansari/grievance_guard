@@ -22,6 +22,7 @@ class Decision(BaseModel):
     sla_days: int
     due_date: date
     require_review: bool
+    sensitive: bool
     identity_hiding: bool
     automatic_resolution_eligible: bool
     questions: list[Question]
@@ -59,6 +60,7 @@ def evaluate(snapshot: Snapshot, case: Case) -> Decision:
         sla_days=route.sla_days,
         due_date=due_date,
         require_review=review,
+        sensitive=category.sensitive,
         identity_hiding=category.identity_hiding or category.sensitive,
         automatic_resolution_eligible=category.auto_resolution_allowed and not (review or missing or invalid),
         questions=questions,

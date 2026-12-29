@@ -72,6 +72,22 @@ class GrievanceRepository:
             from app.case_workflow.engine import Workflow
             if not Workflow.model_validate(doc["workflow"]).required_complete():
                 raise ReviewRequiredError("Complete all required department tasks first.")
+        policy_guard = {}
+        if doc.get("live_policy_decision"):
+            from app.live_policy.store import PolicyStore
+            from app.live_policy.gates import enforce_resolution, PolicyError
+            policy = await PolicyStore(self._database).active()
+            if policy.version != doc["live_policy_decision"]["policy_version"]:
+                raise ReviewRequiredError("Policy changed. Refresh the case.")
+            policy_guard = {"live_policy_decision": doc["live_policy_decision"], "updated_at": doc["updated_at"]}
+            try:
+                enforce_resolution(policy, {**doc, **updates, "status": "in_review"},
+                    automatic=False, original_checks_passed=bool(actor and actor.is_active),
+                    human_review_completed=bool(actor and actor.is_active and
+                        (actor.role in {"admin","officer"} or
+                         (actor.role == "citizen" and doc.get("resolution_proposed_by_user_id")))))
+            except PolicyError as exc:
+                raise ReviewRequiredError(str(exc)) from exc
         if actor and actor.is_active:
             department = doc.get("department_id")
             if actor.role == "admin" or (
@@ -80,12 +96,12 @@ class GrievanceRepository:
                 actor.role in {"department_user", "officer"}
                 and department and department == actor.department_id
             ):
-                return {"department_id": department} if actor.department_id and actor.role != "admin" else {}
+                return {**policy_guard, "department_id": department} if actor.department_id and actor.role != "admin" else policy_guard
             if (actor.role == "citizen" and actor.user_id == doc.get("submitted_by_user_id")
                     and doc.get("status") == "pending_citizen_confirmation"
                     and updates["status"] == "closed"
                     and updates.get("citizen_confirmation_status") == "confirmed"):
-                return {"submitted_by_user_id": actor.user_id}
+                return {**policy_guard, "submitted_by_user_id": actor.user_id}
             raise ReviewRequiredError("Actor outside grievance scope.")
         category = await self._database["grievance_categories"].find_one(
             {"category_id": doc.get("category_id")}
@@ -103,6 +119,12 @@ class GrievanceRepository:
             "category_id", "is_sensitive", "identity_hiding_required",
             "requires_human_review", "auto_resolution_allowed",
         )}
+
+    async def update_policy_fields(self, existing, updates):
+        return await self._collection.find_one_and_update(
+            {key: existing.get(key) for key in ("grievance_id", "status", "updated_at", "live_policy_decision")},
+            {"$set": updates}, return_document=ReturnDocument.AFTER,
+        )
 
     async def update_fields(
         self,

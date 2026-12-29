@@ -366,7 +366,7 @@ class SlaService:
         )
 
     async def _maybe_record_escalation(self, detail: SlaGrievanceDetail) -> None:
-        if self._continuity or detail.sla_status not in {"AT_RISK", "BREACHED"}:
+        if detail.sla_status not in {"AT_RISK", "BREACHED"}:
             return
 
         now = self._clock()

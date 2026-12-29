@@ -163,6 +163,7 @@ async def analyze_citizen_intake(
 
     token = create_analysis_token(
         analysis_id=analysis_id,
+        high_confidence=result.confidence == "high" and not result.requires_clarification,
         original_text=result.original_text,
         category_id=result.extracted_fields.category_id,
         department_id=result.extracted_fields.department_id,

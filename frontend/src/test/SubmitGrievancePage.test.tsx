@@ -1,3 +1,4 @@
+vi.mock('../services/healthService', () => ({ fetchHealthStatus: async () => ({ evidence_storage_enabled: false }) }))
 import { selectThemedOption } from './themedSelectHelpers'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

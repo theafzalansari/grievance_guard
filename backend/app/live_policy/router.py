@@ -36,7 +36,13 @@ async def categories(database=Depends(get_database)):
     return {
         "version": policy.version,
         "categories": [
-            {"category_id": key, "category": item.category, "subcategory": item.subcategory}
+            {"category_id": key, "category": item.category, "subcategory": item.subcategory,
+             "responsible_department_id": item.department_id,
+             "responsible_department": policy.departments[item.department_id],
+             "default_assignee": item.default_assignee, "sla_days": item.sla_days,
+             "sensitive": item.sensitive, "identity_hiding": item.identity_hiding,
+             "default_priority": item.default_priority, "policy_note": None,
+             "auto_resolution_allowed": item.auto_resolution_allowed}
             for key, item in policy.categories.items()
         ],
     }

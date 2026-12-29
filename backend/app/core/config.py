@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     sla_high_risk_ratio: float = Field(default=0.85, ge=0.1, le=0.99)
     sla_prediction_model_version: str = Field(default="hist-median-v1")
     priority_scoring_version: str = Field(default="holistic-v1")
+    field_demo_enabled: bool = False
     sla_scheduler_enabled: bool = Field(default=True)
     sla_scheduler_interval_seconds: int = Field(default=300, ge=30, le=86400)
     cluster_similarity_threshold: float = Field(default=0.78, ge=0.3, le=0.99)

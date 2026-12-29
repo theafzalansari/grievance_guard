@@ -1,3 +1,4 @@
+import { FieldReview } from '../components/FieldReview'
 import { CaseQueue } from '../components/CaseQueue'
 import { LinkedIncidentCard } from '../components/LinkedIncidentCard'
 import { ThemedSelect } from '../components/ThemedSelect'
@@ -784,6 +785,7 @@ export function GrievancesPage() {
                 Boolean(selectedDetail.resolution_image_check) ||
                 selectedDetail.status === 'pending_citizen_confirmation') && (
                 <div className="sm:col-span-2 lg:col-span-3">
+                  <FieldReview key={selectedDetail.grievance_id} record={selectedDetail} />
                   <ResolutionEvidenceSection
                     beforeAttachments={selectedDetail.attachments}
                     afterAttachments={selectedDetail.resolution_attachments}

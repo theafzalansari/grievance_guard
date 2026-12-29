@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import math
+import hashlib
+import json
+from uuid import UUID
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import Response, APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from pymongo.asynchronous.database import AsyncDatabase
 
@@ -180,6 +183,10 @@ async def get_my_grievance_detail(
     try:
         sla = await sla_service.get_grievance_sla(grievance_id)
         data["sla"] = {
+            "risk_classification": sla.risk_classification,
+            "stage": doc.get("sla_stage", "duty"),
+            "humanAttention": bool(doc.get("human_attention_required")),
+            "notification": (doc.get("sla_notifications") or [{}])[-1].get("status"),
             "sla_status": sla.sla_status,
             "sla_days": sla.sla_days,
             "due_date": sla.due_date,
@@ -294,3 +301,15 @@ async def get_my_grievance_evidence_urls(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
+
+
+@router.get("/submissions/{key}")
+async def submission_receipt(key: UUID, response: Response,
+                             citizen=Depends(require_citizen), database=Depends(get_database)):
+    from app.services.grievance_service import _to_grievance_response
+    response.headers["Cache-Control"] = "private, no-store"
+    scope = json.dumps([citizen.user_id, key.hex])
+    doc = await database["grievances"].find_one({
+        "_id": "submission:" + hashlib.sha256(scope.encode()).hexdigest(),
+        "submitted_by_user_id": citizen.user_id})
+    return _to_grievance_response(doc) if doc else "absent"

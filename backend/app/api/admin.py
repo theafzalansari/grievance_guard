@@ -544,3 +544,13 @@ async def list_admin_activity(
         "page_size": page_size,
         "total_pages": math.ceil(total / page_size) if total > 0 else 0,
     }
+
+
+@router.post("/grievances/{gid}/verify-routing")
+async def verify_routing(gid: str, no_remaining_work: bool = False,
+                         admin=Depends(require_admin), database=Depends(get_database)):
+    from app.services.administrative import resolve
+    try:
+        return await resolve(database, gid, admin, no_remaining_work)
+    except ValueError as exc:
+        raise HTTPException(409, "Routing evidence or policy requires review") from exc

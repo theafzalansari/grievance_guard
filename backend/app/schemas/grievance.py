@@ -42,6 +42,10 @@ class LocationSchema(BaseModel):
 class GrievanceCreateRequest(BaseModel):
     """Validated payload for creating a grievance."""
 
+    answers_json: dict[str, bool | int | str] = Field(default_factory=dict, max_length=50, strict=True)
+    policy_version: str | None = None
+    expected_owner: str | None = None
+
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(..., min_length=3, max_length=240)
@@ -102,6 +106,8 @@ class GrievanceCreateRequest(BaseModel):
 
 class GrievanceUpdateRequest(BaseModel):
     """Validated partial update payload (excludes protected/policy-derived fields)."""
+
+    answers_json: dict[str, bool | int | str] = Field(default_factory=dict, max_length=50)
 
     model_config = ConfigDict(extra="forbid")
 

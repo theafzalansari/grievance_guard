@@ -1,5 +1,5 @@
 """Publish policy, version log and open-case decisions in one MongoDB transaction."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
 from pymongo.errors import DuplicateKeyError
@@ -29,7 +29,7 @@ class PolicyStore:
         self.collection = database["live_policy"]
 
     async def state(self, session=None):
-        return await self.collection.find_one({"_id": "active"}, session=session) or {
+        return await self.collection.find_one({"_id": "active"}, **({"session": session} if session is not None else {})) or {
             "version": "V1", "history": [], "revision": 0,
         }
 
@@ -90,6 +90,9 @@ class PolicyStore:
             event = {"activated_at": now, "previous": prior, "decision": payload}
             update = {
                 "live_policy_decision": payload,
+                "policy_version": policy.version, "sla_days": decision.sla_days,
+                "due_at": (record["submission_date"] + timedelta(days=decision.sla_days)
+                           if isinstance(record.get("submission_date"), datetime) else decision.due_date.isoformat()),
                 "department_id": decision.department_id,
                 "assigned_department": decision.department_name,
                 "identity_hiding_required": decision.identity_hiding,

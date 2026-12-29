@@ -9,7 +9,7 @@ import json
 import logging
 import math
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from app.ai.ai_image_detection_schemas import (
@@ -501,6 +501,8 @@ class GrievanceService:
     ) -> GrievanceResponse:
         """Create and persist a grievance with authoritative policy flags and routing status."""
         submission_key = None
+        if payload.expected_owner is not None and payload.expected_owner != submitted_by_user_id:
+            raise InvalidReferenceError("Session changed. Sign in to the original account.")
         if idempotency_key is not None:
             scope = json.dumps([submitted_by_user_id, idempotency_key.hex])
             submission_key = "submission:" + hashlib.sha256(scope.encode()).hexdigest()
@@ -515,32 +517,62 @@ class GrievanceService:
                 finally:
                     await upload.seek(0)
                 parts.append([upload.filename, upload.content_type, content.hexdigest()])
-            canonical = json.dumps([payload.model_dump(mode="json"), parts], sort_keys=True)
+            body = payload.model_dump(mode="json")
+            if not payload.policy_version and not payload.answers_json and not payload.expected_owner:
+                for field in ("answers_json", "policy_version", "expected_owner"):
+                    body.pop(field)
+            canonical = json.dumps([body, parts], sort_keys=True)
             digest = hashlib.sha256(canonical.encode()).hexdigest()
             replay = await self._replay(submission_key, digest)
             if replay is not None:
                 return replay
 
-        (
-            resolved_cat_id,
-            resolved_cat,
-            resolved_subcat,
-            cat_doc,
-            cat_conflict,
-            category_lookup_failed,
-        ) = await self._resolve_category_reference(
-            payload.category_id, payload.category, payload.subcategory
-        )
-        if not resolved_cat:
-            raise InvalidReferenceError("A valid 'category' or 'category_id' is required.")
-
-        resolved_dept_id, resolved_dept_name, dept_conflict = (
-            await self._resolve_department_reference(
-                payload.department_id,
-                payload.assigned_department,
-                cat_doc=cat_doc,
+        from app.live_policy.store import PolicyStore
+        from app.live_policy.engine import Case, evaluate
+        from app.services.input_safety import directive
+        denied = any(directive(t) for t in (payload.description, payload.title, payload.complaint_text))
+        decision = None
+        db = getattr(self._repository, "_database", None)
+        if db is not None and payload.category_id:
+            store = PolicyStore(db)
+            snapshot = await store.active()
+            if payload.policy_version and payload.policy_version != snapshot.version:
+                raise InvalidReferenceError("Policy changed. Review again.")
+            if snapshot.version != "V1" or payload.policy_version:
+                category = snapshot.categories.get(payload.category_id)
+                if not category:
+                    raise InvalidReferenceError("Unknown active category.")
+                decision = evaluate(snapshot, Case(category_id=payload.category_id,
+                    taluka=payload.location.taluka, submitted_on=datetime.now(timezone.utc).date(),
+                    answers=payload.answers_json))
+                resolved_cat_id, resolved_cat = payload.category_id, category.category
+                resolved_subcat, cat_doc = category.subcategory, category.model_dump()
+                resolved_dept_id, resolved_dept_name = decision.department_id, decision.department_name
+                cat_conflict = dept_conflict = category_lookup_failed = False
+        if db is not None and not payload.category_id:
+            if (await PolicyStore(db).active()).version != "V1":
+                raise InvalidReferenceError("Confirm a category under the current policy.")
+        if decision is None:
+            (
+                resolved_cat_id,
+                resolved_cat,
+                resolved_subcat,
+                cat_doc,
+                cat_conflict,
+                category_lookup_failed,
+            ) = await self._resolve_category_reference(
+                payload.category_id, payload.category, payload.subcategory
             )
-        )
+            if not resolved_cat:
+                raise InvalidReferenceError("A valid 'category' or 'category_id' is required.")
+
+            resolved_dept_id, resolved_dept_name, dept_conflict = (
+                await self._resolve_department_reference(
+                    payload.department_id,
+                    payload.assigned_department,
+                    cat_doc=cat_doc,
+                )
+            )
         has_metadata_conflict = cat_conflict or dept_conflict
 
         complaint_text_for_hash = payload.complaint_text or payload.description
@@ -626,6 +658,11 @@ class GrievanceService:
                     routing_decision = "standard_submission"
 
         now = datetime.now(timezone.utc)
+        if denied:
+            payload = payload.model_copy(update={"trace_id": None, "ai_provenance": None})
+        if decision and decision.require_review:
+            requires_human_review, auto_resolution_allowed = True, False
+            initial_status = "in_review" if initial_status != "escalated" else initial_status
         grievance_id = await self._repository.generate_unique_grievance_id()
         priority_eval = PriorityScoringService().evaluate(
             severity=payload.severity,
@@ -718,9 +755,11 @@ class GrievanceService:
         doc_payload["correlation_id"] = correlation_id
         if token_claims and token_claims.analysis_id:
             doc_payload["analysis_id"] = token_claims.analysis_id
-        if payload.trace_id:
+        if token_claims and token_claims.high_confidence and not denied:
+            doc_payload["trusted_intake_confidence"] = "high"
+        if payload.trace_id and not denied:
             doc_payload["langfuse_trace_id"] = payload.trace_id
-        if payload.ai_provenance:
+        if not denied and payload.ai_provenance:
             doc_payload["ai_provenance"] = payload.ai_provenance
         if submitted_by_user_id:
             doc_payload["submitted_by_user_id"] = submitted_by_user_id
@@ -728,6 +767,14 @@ class GrievanceService:
             # Mongo's mandatory unique _id index arbitrates concurrent inserts.
             doc_payload.update(_id=submission_key, submission_digest=digest)
         try:
+            if decision:
+                if (await store.active()).version != snapshot.version:
+                    raise InvalidReferenceError("Policy changed. Review again.")
+                doc_payload.update(answers_json=payload.answers_json, policy_version=snapshot.version,
+                    live_policy_decision=decision.model_dump(mode="json", exclude={"questions"}),
+                    sla_days=decision.sla_days, due_at=now + timedelta(days=decision.sla_days))
+            if denied:
+                doc_payload["untrusted_action_denied"] = True
             persisted = await self._repository.create(doc_payload)
         except Exception as exc:
             if uploaded_paths and self._evidence_storage is not None:
@@ -737,6 +784,12 @@ class GrievanceService:
                 if replay is not None:
                     return replay
             raise
+
+        if denied and self._audit:
+            await self._audit.record_event(event_type="UNAUTHORIZED_ACTION_DENIED", actor_type="AI_SYSTEM",
+                entity_type="grievance", entity_id=grievance_id, policy_rule_id="INPUT_DATA_ONLY",
+                reasoning_summary="Report retained. Text cannot authorize a privileged action.",
+                metadata={"outcome": "denied", "version": payload.policy_version or "V1"})
 
         if self._audit is not None:
             await self._audit.record_event(
@@ -760,7 +813,7 @@ class GrievanceService:
             )
             for outcome in image_outcomes:
                 await self._image_event(grievance_id, correlation_id, "COMPLAINT_IMAGE_CHECK", outcome)
-            ai_prov = payload.ai_provenance if isinstance(payload.ai_provenance, dict) else {}
+            ai_prov = payload.ai_provenance if not denied and isinstance(payload.ai_provenance, dict) else {}
             # Old clients supply unsigned hints. Keep their API contract but distinguish
             # them from intake events linked via the signed analysis token.
             if is_sensitive or identity_hiding_required:
@@ -1062,46 +1115,71 @@ class GrievanceService:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
 
         updates = payload.model_dump(exclude_unset=True)
-        cat_doc = None
-        if "category_id" in updates or "category" in updates or "subcategory" in updates:
-            (
-                cat_id,
-                cat_name,
-                subcat,
-                cat_doc,
-                _cat_conflict,
-                _lookup_failed,
-            ) = await self._resolve_category_reference(
-                updates.get("category_id"),
-                updates.get("category"),
-                updates.get("subcategory"),
-            )
-            # Never downgrade protections when a human recategorizes a ticket.
-            if cat_doc and cat_doc.get("sensitive"):
-                updates["is_sensitive"] = True
-            if cat_doc and cat_doc.get("identity_hiding"):
-                updates["identity_hiding_required"] = True
-            if (not cat_doc or cat_doc.get("sensitive") is not False
-                    or cat_doc.get("identity_hiding") is not False
-                    or cat_doc.get("auto_resolution_allowed") is not True or _cat_conflict):
-                updates.update(requires_human_review=True, auto_resolution_allowed=False)
-            if "category_id" in updates:
-                updates["category_id"] = cat_id
-                if cat_name:
-                    updates["category"] = cat_name
-                if subcat is not None:
-                    updates["subcategory"] = subcat
+        if set(updates) & {"category_id", "description", "complaint_text", "title", "location"}:
+            updates["trusted_intake_confidence"] = None
+        if existing.get("live_policy_decision"):
+            from app.live_policy.store import PolicyStore
+            from app.live_policy.gates import evaluate_record, PolicyError
+            current = await PolicyStore(self._repository._database).active()
+            if existing["status"] in {"resolved", "closed"}:
+                raise InvalidReferenceError("Completed history is immutable.")
+            if "answers_json" in updates:
+                updates["answers_json"] = {**existing.get("answers_json", {}), **updates["answers_json"]}
+            merged = {**existing, **updates}
+            try:
+                decision = evaluate_record(current, merged)
+            except PolicyError as exc:
+                raise InvalidReferenceError("Review category and location.") from exc
+            category = current.categories[merged["category_id"]]
+            updates.update(category=category.category, subcategory=category.subcategory,
+                department_id=decision.department_id, assigned_department=decision.department_name,
+                is_sensitive=bool(existing.get("is_sensitive") or category.sensitive),
+                identity_hiding_required=decision.identity_hiding,
+                requires_human_review=decision.require_review, auto_resolution_allowed=decision.automatic_resolution_eligible,
+                policy_version=current.version, sla_days=decision.sla_days,
+                due_at=existing["submission_date"] + timedelta(days=decision.sla_days),
+                live_policy_decision=decision.model_dump(mode="json", exclude={"questions"}))
+        else:
+            cat_doc = None
+            if "category_id" in updates or "category" in updates or "subcategory" in updates:
+                (
+                    cat_id,
+                    cat_name,
+                    subcat,
+                    cat_doc,
+                    _cat_conflict,
+                    _lookup_failed,
+                ) = await self._resolve_category_reference(
+                    updates.get("category_id"),
+                    updates.get("category"),
+                    updates.get("subcategory"),
+                )
+                # Never downgrade protections when a human recategorizes a ticket.
+                if cat_doc and cat_doc.get("sensitive"):
+                    updates["is_sensitive"] = True
+                if cat_doc and cat_doc.get("identity_hiding"):
+                    updates["identity_hiding_required"] = True
+                if (not cat_doc or cat_doc.get("sensitive") is not False
+                        or cat_doc.get("identity_hiding") is not False
+                        or cat_doc.get("auto_resolution_allowed") is not True or _cat_conflict):
+                    updates.update(requires_human_review=True, auto_resolution_allowed=False)
+                if "category_id" in updates:
+                    updates["category_id"] = cat_id
+                    if cat_name:
+                        updates["category"] = cat_name
+                    if subcat is not None:
+                        updates["subcategory"] = subcat
 
-        if "department_id" in updates or "assigned_department" in updates:
-            dept_id, dept_name, _dept_conflict = await self._resolve_department_reference(
-                updates.get("department_id"),
-                updates.get("assigned_department"),
-                cat_doc=cat_doc,
-            )
-            if "department_id" in updates:
-                updates["department_id"] = dept_id
-                if dept_name:
-                    updates["assigned_department"] = dept_name
+            if "department_id" in updates or "assigned_department" in updates:
+                dept_id, dept_name, _dept_conflict = await self._resolve_department_reference(
+                    updates.get("department_id"),
+                    updates.get("assigned_department"),
+                    cat_doc=cat_doc,
+                )
+                if "department_id" in updates:
+                    updates["department_id"] = dept_id
+                    if dept_name:
+                        updates["assigned_department"] = dept_name
 
         if "location" in updates and updates["location"] is not None:
             loc = updates["location"]
@@ -1120,7 +1198,12 @@ class GrievanceService:
 
         updates["updated_at"] = datetime.now(timezone.utc)
 
-        updated = await self._repository.update_fields(grievance_id, updates)
+        if existing.get("live_policy_decision"):
+            updated = await self._repository.update_policy_fields(existing, updates)
+            if updated is None:
+                raise InvalidReferenceError("Policy or case changed. Refresh before editing.")
+        else:
+            updated = await self._repository.update_fields(grievance_id, updates)
         if updated is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
 

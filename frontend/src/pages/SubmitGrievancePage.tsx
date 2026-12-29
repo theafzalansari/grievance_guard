@@ -525,7 +525,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
           setSubmitError('Complete the current policy questions first.')
           return
         }
-        const multipart = selectedVideo !== null || evidenceImageFiles.length > 0
+        const multipart = useMultipart
         const token = await enqueue(owner, draft, {
           ...basePayload, department_id: policy.department_id, assigned_department: policy.assigned_department,
           ...(!multipart && attachments.length ? { attachments } : {}),

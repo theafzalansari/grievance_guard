@@ -1,3 +1,4 @@
+import { signOutContinuity } from '../continuity/store'
 import {
   createContext,
   useCallback,
@@ -102,8 +103,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setStatus('unauthenticated')
       setSessionExpired(false)
+      if (user) await signOutContinuity(user.user_id)
     }
-  }, [])
+  }, [user])
 
   const refreshUser = useCallback(async () => {
     await restoreSession()

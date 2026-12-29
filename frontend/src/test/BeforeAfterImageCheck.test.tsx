@@ -1,3 +1,4 @@
+vi.mock('../services/healthService', () => ({ fetchHealthStatus: async () => ({ evidence_storage_enabled: false }) }))
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'

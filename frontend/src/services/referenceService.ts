@@ -41,7 +41,8 @@ export interface DepartmentDirectoryListResponse {
 }
 
 export async function fetchCategories(signal?: AbortSignal): Promise<CategoryListResponse> {
-  return apiGet<CategoryListResponse>('/api/v1/categories?page=1&page_size=100', signal)
+  const { categories } = await apiGet<{ categories: CategoryReference[] }>('/api/v1/live-policy/categories', signal)
+  return { items: categories, total: categories.length, page: 1, page_size: 100, total_pages: 1 }
 }
 
 export async function fetchDepartments(

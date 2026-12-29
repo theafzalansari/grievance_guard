@@ -650,3 +650,41 @@ async def list_grievance_actions(
         page_size=page_size,
         total_pages=total_pages,
     )
+
+
+@router.get("/{grievance_id}/field-review")
+async def field_review(grievance_id: str, actor=Depends(get_current_user),
+                       service=Depends(get_grievance_service), database=Depends(get_database),
+                       settings=Depends(get_settings)):
+    """Read-only comparison of synthetic evidence, explicitly enabled for the local demo."""
+    import base64
+    from app.field_verification.adapter import Evidence, compare
+    from app.live_policy.store import PolicyStore
+    from app.live_policy.gates import evaluate_record
+    if actor.role not in {"officer", "admin"}:
+        raise HTTPException(403, "Staff review required")
+    doc = await database["grievances"].find_one({"grievance_id": grievance_id})
+    if not doc or (actor.role != "admin" and actor.department_id and actor.department_id != doc.get("department_id")):
+        raise HTTPException(404, "Case unavailable")
+    policy = await PolicyStore(database).active()
+    decision = evaluate_record(policy, doc)
+    permitted = (settings.field_demo_enabled and not decision.identity_hiding and
+                 not doc.get("is_sensitive") and decision.evidence_mode != "officer_note")
+    result = None
+    if permitted:
+        before = await service._resolve_before_image_attachments(doc)
+        after = await service._resolve_before_image_attachments({
+            "attachments": doc.get("resolution_attachments"), "complaint_evidence": doc.get("resolution_evidence")})
+        def first(items):
+            if not items:
+                return Evidence(b"", "image/jpeg")
+            item = items[0]
+            data = item if isinstance(item, dict) else item.model_dump()
+            return Evidence(base64.b64decode(data["data_base64"], validate=True), data["mime_type"])
+        result = compare(first(before), first(after), evidence_mode="demo", sensitive=False, identity_hiding=False)
+    return {"policy": {"department_id": decision.department_id, "assignee": decision.assignee,
+            "sla_days": decision.sla_days, "due_at": decision.due_date, "escalation_hours": decision.escalation_hours[0],
+            "requires_human_review": decision.require_review, "identity_hiding": decision.identity_hiding,
+            "sensitive": bool(doc.get("is_sensitive")), "field_definitions": [],
+            "missing_fields": decision.missing_fields, "invalid_fields": decision.invalid_fields,
+            "evidence_mode": "demo" if permitted else "disabled"}, "result": result}

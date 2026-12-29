@@ -40,7 +40,22 @@ def get_sla_service(
     settings: Settings = Depends(get_settings),
 ) -> SlaService:
     """Provide an SlaService wired to operational, reference, SLA, and audit repositories."""
+    async def lookup(case):
+        from app.live_policy.store import PolicyStore
+        from app.live_policy.gates import evaluate_record
+        decision = evaluate_record(await PolicyStore(database).active(), case)
+        owners = {}
+        for stage, role in (("supervisor", "officer"), ("senior", "admin")):
+            query = {"role": role, "is_active": True, "user_id": {"$ne": case.get("assigned_staff_user_id")}}
+            if stage == "supervisor":
+                query["department_id"] = decision.department_id
+            user = await database["users"].find_one(query, {"user_id": 1}, sort=[("user_id", 1)])
+            owners[stage] = user["user_id"] if user else None
+        return dict(version=decision.policy_version, sla_days=decision.sla_days,
+                    escalation_hours=decision.escalation_hours, assignee=decision.assignee, owners=owners)
+
     return SlaService(
+        policy_lookup=lookup,
         grievance_repository=GrievanceRepository(database),
         reference_repository=ReferenceRepository(database),
         sla_repository=SlaRepository(database),

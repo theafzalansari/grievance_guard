@@ -23,8 +23,13 @@ from app.api.voice_companion import router as voice_companion_router
 
 from app.case_workflow.api import router as workflow_router
 
+from app.recurrence.router import router as recurrence_router
+from app.live_policy.router import router as policy_router
+
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(workflow_router)
+api_router.include_router(recurrence_router)
+api_router.include_router(policy_router)
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(admin_router)

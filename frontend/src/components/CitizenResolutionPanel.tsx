@@ -5,9 +5,12 @@ import { formatLocaleDateTime, formatStatusLabel } from '../i18n/formatters'
 import type { Grievance } from '../services/grievanceService'
 import {
   confirmCitizenResolution,
-  disputeCitizenResolution,
+
   type CitizenGrievanceSummary,
 } from '../services/roleWorkspaceService'
+import { disputeAndRefresh as disputeCitizenResolution } from '../continuity/store'
+import { SlaStatus } from '../continuity/status'
+import { useContinuity } from '../continuity/store'
 import { Button } from './Button'
 import { EvidenceViewerSection } from './EvidenceViewerSection'
 import { ResolutionEvidenceSection } from './ResolutionEvidenceSection'
@@ -18,6 +21,7 @@ interface CitizenResolutionPanelProps {
 }
 
 export function CitizenResolutionPanel({ grievance, onUpdated }: CitizenResolutionPanelProps) {
+  const sla = useContinuity().cases[grievance.grievance_id]?.sla ?? ('sla' in grievance ? grievance.sla : null)
   const { language, t } = useLanguage()
   const [confirmStep, setConfirmStep] = useState(false)
   const [disputeOpen, setDisputeOpen] = useState(false)
@@ -74,6 +78,7 @@ export function CitizenResolutionPanel({ grievance, onUpdated }: CitizenResoluti
 
   return (
     <div className="flex flex-col gap-3">
+      {sla && <SlaStatus {...sla} />}
       {successMessage && (
         <div
           role="status"

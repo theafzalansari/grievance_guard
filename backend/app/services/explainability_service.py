@@ -83,7 +83,7 @@ class ExplainabilityService:
             executed=intake_executed,
             original_language=doc.get("language"),
             detected_language=ai_prov.get("detected_language") or (intake_audit.get("metadata", {}).get("detected_language") if intake_audit else None),
-            ai_summary=ai_prov.get("ai_summary") if not doc.get("identity_hiding_required") else None,
+            ai_summary=ai_prov.get("ai_summary") if not protected else None,
             predicted_category=ai_prov.get("predicted_category") or (intake_audit.get("metadata", {}).get("category") if intake_audit else None),
             predicted_category_id=ai_prov.get("predicted_category_id") or doc.get("category_id"),
             confidence=(intake_audit.get("confidence") if intake_audit else None) or ai_prov.get("confidence"),
@@ -104,7 +104,7 @@ class ExplainabilityService:
                 grievance_id=str(p.get("grievance_id", "")),
                 category=p.get("category"),
                 similarity_score=p.get("similarity_score"),
-                summary=None if doc.get("identity_hiding_required") else p.get("summary"),
+                summary=None if protected else p.get("summary"),
             )
             for p in raw_precedents
             if isinstance(p, dict) and p.get("grievance_id")
