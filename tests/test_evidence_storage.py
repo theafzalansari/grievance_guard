@@ -40,6 +40,7 @@ from app.services.emailjs_service import EmailJSService  # noqa: E402
 from app.services.evidence_storage_service import (  # noqa: E402
     MAX_VIDEO_EVIDENCE_BYTES,
     EvidenceStorageService,
+    EvidenceStorageUnavailableError,
 )
 from app.services.grievance_service import GrievanceService  # noqa: E402
 from app.services.notification_service import NotificationService  # noqa: E402
@@ -93,8 +94,7 @@ class FakeSupabaseBackend:
     def make_client(self) -> httpx.AsyncClient:
         async def _handler(request: httpx.Request) -> httpx.Response:
             path = request.url.path
-            # Auth header must carry Bearer token
-            if "authorization" not in {k.lower() for k in request.headers.keys()}:
+            if request.headers.get("apikey") != "sb_secret_mock_only" or "authorization" in request.headers:
                 return httpx.Response(401, json={"error": "unauthorized"})
 
             sign_prefix = "/storage/v1/object/sign/grievance-evidence/"
@@ -132,6 +132,26 @@ class FakeSupabaseBackend:
             return httpx.Response(404, json={"error": f"unhandled {request.method} {path}"})
 
         return httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+
+
+def test_legacy_storage_jwt_headers() -> None:
+    key = "mock.service.signature"
+    assert EvidenceStorageService()._auth_headers(key) == {
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+    }
+
+
+@pytest.mark.anyio
+async def test_publishable_key_rejected_before_request(caplog: pytest.LogCaptureFixture) -> None:
+    key = "sb_publishable_mock_only"
+    service = EvidenceStorageService(
+        enabled=True, supabase_url="https://mock.supabase.co", secret_key=key
+    )
+    with pytest.raises(EvidenceStorageUnavailableError, match="misconfigured"):
+        await service.create_signed_url("complaints/test/photo.jpg")
+    assert "SUPABASE_SECRET_KEY" in caplog.text
+    assert key not in caplog.text
 
 
 def _make_user(

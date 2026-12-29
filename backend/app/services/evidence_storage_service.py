@@ -480,13 +480,17 @@ class EvidenceStorageService:
             raise EvidenceStorageUnavailableError(
                 "Private evidence storage is disabled or not configured."
             )
+        if self._secret_key.startswith("sb_publishable_"):
+            logger.error("SUPABASE_SECRET_KEY requires a backend secret or service_role JWT.")
+            raise EvidenceStorageUnavailableError("Private evidence storage is misconfigured.")
         return self._url, self._secret_key, self._bucket
 
     def _auth_headers(self, secret_key: str) -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {secret_key}",
-            "apikey": secret_key,
-        }
+        headers = {"apikey": secret_key}
+        # Only legacy service_role keys are JWTs.
+        if secret_key.count(".") == 2 and not secret_key.startswith("sb_secret_"):
+            headers["Authorization"] = f"Bearer {secret_key}"
+        return headers
 
     async def prepare_upload(
         self,
