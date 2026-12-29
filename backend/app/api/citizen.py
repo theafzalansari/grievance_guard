@@ -20,8 +20,10 @@ from app.schemas.auth import UserPublicResponse
 from app.schemas.grievance import (
     CitizenConfirmResolutionRequest,
     CitizenDisputeResolutionRequest,
+    EvidenceSignedUrlsResponse,
     GrievanceResponse,
 )
+from app.services.evidence_storage_service import EvidenceStorageUnavailableError
 from app.services.cluster_service import ClusterService
 from app.services.grievance_service import (
     ConflictStateError,
@@ -71,11 +73,13 @@ def _to_citizen_safe_grievance(doc: dict[str, Any]) -> dict[str, Any]:
         "updated_at": resp.updated_at,
         "progress_notes": resp.progress_notes,
         "attachments": [a.model_dump() for a in resp.attachments],
+        "complaint_evidence": [e.model_dump(mode="json") for e in resp.complaint_evidence],
         "followed_cluster_id": resp.followed_cluster_id,
         "resolution_note": resp.resolution_note,
         "resolution_proposed_by_name": resp.resolution_proposed_by_name,
         "resolution_proposed_at": resp.resolution_proposed_at,
         "resolution_attachments": [a.model_dump() for a in resp.resolution_attachments],
+        "resolution_evidence": [e.model_dump(mode="json") for e in resp.resolution_evidence],
         "resolution_image_check": (
             resp.resolution_image_check.model_dump(mode="json")
             if resp.resolution_image_check is not None
@@ -231,6 +235,26 @@ async def confirm_grievance_resolution(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
+@router.get("/grievances/{grievance_id}/evidence-urls", response_model=EvidenceSignedUrlsResponse)
+async def get_my_grievance_evidence_urls(
+    grievance_id: str,
+    citizen: UserPublicResponse = Depends(require_citizen),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> EvidenceSignedUrlsResponse:
+    """Return short-lived signed evidence URLs strictly for grievances owned by this citizen."""
+    try:
+        return await service.get_evidence_signed_urls(grievance_id, actor=citizen)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except OwnershipError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EvidenceStorageUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
 @router.post("/grievances/{grievance_id}/dispute-resolution", response_model=GrievanceResponse)
 async def dispute_grievance_resolution(
     grievance_id: str,
@@ -250,3 +274,23 @@ async def dispute_grievance_resolution(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ConflictStateError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.get("/grievances/{grievance_id}/evidence-urls", response_model=EvidenceSignedUrlsResponse)
+async def get_my_grievance_evidence_urls(
+    grievance_id: str,
+    citizen: UserPublicResponse = Depends(require_citizen),
+    service: GrievanceService = Depends(get_grievance_service),
+) -> EvidenceSignedUrlsResponse:
+    """Return short-lived signed evidence URLs strictly for grievances owned by this citizen."""
+    try:
+        return await service.get_evidence_signed_urls(grievance_id, actor=citizen)
+    except GrievanceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except OwnershipError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EvidenceStorageUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc

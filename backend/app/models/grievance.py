@@ -25,6 +25,17 @@ GrievanceUrgency = Literal["low", "medium", "high", "critical"]
 GrievanceSeverity = Literal["low", "medium", "high", "critical"]
 GrievancePriority = Literal["low", "medium", "high", "critical"]
 MAX_ATTACHMENT_BYTES = 1_000_000
+MAX_VIDEO_EVIDENCE_BYTES = 20 * 1024 * 1024
+MAX_VIDEO_DURATION_SECONDS = 30.0
+EvidenceMimeType = Literal[
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+]
+EvidenceMediaType = Literal["image", "video"]
 
 
 class GrievanceAttachment(BaseModel):
@@ -61,6 +72,31 @@ class GrievanceAttachment(BaseModel):
             raise ValueError("Attachment size_bytes must match the decoded image size.")
         return self
 
+
+class EvidenceMediaItem(BaseModel):
+    """Metadata and private Supabase object reference for uploaded image or video evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: str = Field(..., min_length=1, max_length=128)
+    storage_path: str = Field(..., min_length=1, max_length=512)
+    storage_backend: Literal["supabase"] = "supabase"
+    original_filename: str = Field(..., min_length=1, max_length=120)
+    mime_type: EvidenceMimeType
+    size_bytes: int = Field(..., ge=1, le=MAX_VIDEO_EVIDENCE_BYTES)
+    evidence_type: EvidenceMediaType
+    duration_seconds: float | None = Field(default=None, gt=0.0, le=MAX_VIDEO_DURATION_SECONDS)
+    sha256: str | None = Field(default=None, max_length=64)
+    uploaded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("storage_path")
+    @classmethod
+    def validate_relative_storage_path(cls, value: str) -> str:
+        cleaned = value.strip().lstrip("/")
+        if not cleaned or ".." in cleaned or "://" in cleaned or "?" in cleaned:
+            raise ValueError("storage_path must be a clean relative object path without tokens.")
+        return cleaned
+
 ALLOWED_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
     "submitted": frozenset({"triaged", "in_review", "escalated"}),
     "triaged": frozenset({"in_review", "escalated", "pending_citizen_confirmation", "resolved"}),
@@ -94,6 +130,7 @@ class GrievanceDocument(BaseModel):
     description: str
     complaint_text: str | None = None
     attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    complaint_evidence: list[EvidenceMediaItem] = Field(default_factory=list, max_length=4)
     complaint_image_detection: dict[str, AIImageDetectionResult] = Field(
         default_factory=dict
     )
@@ -126,6 +163,7 @@ class GrievanceDocument(BaseModel):
     resolution_proposed_by_name: str | None = None
     resolution_proposed_at: datetime | None = None
     resolution_attachments: list[GrievanceAttachment] = Field(default_factory=list, max_length=3)
+    resolution_evidence: list[EvidenceMediaItem] = Field(default_factory=list, max_length=4)
     resolution_image_check: BeforeAfterImageCheckResult | None = None
     resolution_image_detection: dict[str, AIImageDetectionResult] = Field(
         default_factory=dict

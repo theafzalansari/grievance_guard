@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from './apiClient'
+import { apiGet, apiPatch, apiPost, apiPostFormData } from './apiClient'
 import type { GrievanceAttachment } from './imageAttachment'
 
 export type { GrievanceAttachment } from './imageAttachment'
@@ -19,6 +19,39 @@ export type ImageCheckLikelihood = 'high' | 'medium' | 'low' | 'uncertain'
 export type ImageCheckStatus = 'completed' | 'skipped' | 'unavailable'
 export type AIImageDetectionStatus = 'completed' | 'skipped' | 'unavailable'
 export type AIImageDetectionVerdict = 'suspicious' | 'no_strong_signals' | 'uncertain'
+
+export type EvidenceMediaType = 'image' | 'video'
+
+export interface EvidenceMediaItem {
+  evidence_id: string
+  storage_path: string
+  storage_backend: 'supabase'
+  original_filename: string
+  mime_type: string
+  size_bytes: number
+  evidence_type: EvidenceMediaType
+  duration_seconds?: number | null
+  sha256?: string | null
+  uploaded_at: string
+}
+
+export interface EvidenceSignedUrlItem {
+  evidence_id: string
+  source: 'complaint' | 'resolution'
+  evidence_type: EvidenceMediaType
+  mime_type: string
+  original_filename: string
+  size_bytes: number
+  duration_seconds?: number | null
+  signed_url: string
+  expires_in_seconds: number
+}
+
+export interface EvidenceSignedUrlsResponse {
+  grievance_id: string
+  items: EvidenceSignedUrlItem[]
+  generated_at: string
+}
 
 export interface AIImageDetectionItem {
   attachment_id: string
@@ -89,6 +122,7 @@ export interface Grievance {
   description: string
   complaint_text?: string | null
   attachments?: GrievanceAttachment[]
+  complaint_evidence?: EvidenceMediaItem[]
   language: GrievanceLanguage
   category_id?: string | null
   category: string
@@ -118,6 +152,7 @@ export interface Grievance {
   resolution_proposed_by_name?: string | null
   resolution_proposed_at?: string | null
   resolution_attachments?: GrievanceAttachment[]
+  resolution_evidence?: EvidenceMediaItem[]
   resolution_image_check?: ResolutionImageCheck | null
   resolution_history?: Array<{
     attempt_number: number
@@ -192,6 +227,7 @@ export interface GrievanceCreatePayload {
   description: string
   complaint_text?: string | null
   attachments?: GrievanceAttachment[]
+  complaint_evidence?: EvidenceMediaItem[]
   language: GrievanceLanguage
   category_id?: string | null
   category?: string | null
@@ -303,6 +339,25 @@ export async function assignOfficerGrievance(
   )
 }
 
+export async function createGrievanceWithEvidence(
+  payload: GrievanceCreatePayload,
+  files: { images?: File[]; video?: File | null },
+  options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {},
+): Promise<Grievance> {
+  const formData = new FormData()
+  formData.append('payload_json', JSON.stringify(payload))
+  for (const img of files.images ?? []) {
+    formData.append('images', img)
+  }
+  if (files.video) {
+    formData.append('video', files.video)
+  }
+  return apiPostFormData<Grievance>('/api/v1/grievances/with-evidence', formData, {
+    signal: options.signal,
+    onProgress: options.onProgress,
+  })
+}
+
 export async function proposeGrievanceResolution(
   grievanceId: string,
   payload: { resolution_remarks: string; attachments?: GrievanceAttachment[] },
@@ -313,6 +368,43 @@ export async function proposeGrievanceResolution(
     payload,
     signal,
   )
+}
+
+export async function proposeGrievanceResolutionWithEvidence(
+  grievanceId: string,
+  payload: { resolution_remarks: string; images?: File[]; video?: File | null },
+  options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {},
+): Promise<Grievance> {
+  const formData = new FormData()
+  formData.append('resolution_remarks', payload.resolution_remarks)
+  for (const img of payload.images ?? []) {
+    formData.append('images', img)
+  }
+  if (payload.video) {
+    formData.append('video', payload.video)
+  }
+  return apiPostFormData<Grievance>(
+    `/api/v1/grievances/${encodeURIComponent(grievanceId)}/propose-resolution/with-evidence`,
+    formData,
+    {
+      signal: options.signal,
+      onProgress: options.onProgress,
+    },
+  )
+}
+
+export async function fetchGrievanceEvidenceUrls(
+  grievanceId: string,
+  scope: 'grievances' | 'citizen' | 'department' = 'grievances',
+  signal?: AbortSignal,
+): Promise<EvidenceSignedUrlsResponse> {
+  const basePath =
+    scope === 'citizen'
+      ? `/api/v1/citizen/grievances/${encodeURIComponent(grievanceId)}/evidence-urls`
+      : scope === 'department'
+        ? `/api/v1/department/grievances/${encodeURIComponent(grievanceId)}/evidence-urls`
+        : `/api/v1/grievances/${encodeURIComponent(grievanceId)}/evidence-urls`
+  return apiGet<EvidenceSignedUrlsResponse>(basePath, signal)
 }
 
 export async function fetchGrievanceImageDetection(
