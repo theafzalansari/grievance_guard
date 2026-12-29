@@ -1,20 +1,38 @@
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   DepartmentStrip,
-  FaqSection,
   FeaturesSection,
   HeroSection,
-  HomepageFaqAssistant,
   LandingFooter,
   LandingNavbar,
   RoutingFlowSection,
 } from '../components/landing'
-import { CivicComparisonShowcase } from '../components/landing/CivicComparisonShowcase'
 import { ScrollProgressBar } from '../components/landing/ScrollProgressBar'
 import { SectionTransitionDivider } from '../components/landing/SectionTransitionDivider'
+
+const CivicComparisonShowcase = lazy(() =>
+  import('../components/landing/CivicComparisonShowcase').then((m) => ({
+    default: m.CivicComparisonShowcase,
+  })),
+)
+const FaqSection = lazy(() =>
+  import('../components/landing/FaqSection').then((m) => ({ default: m.FaqSection })),
+)
+const HomepageFaqAssistant = lazy(() =>
+  import('../components/landing/HomepageFaqAssistant').then((m) => ({
+    default: m.HomepageFaqAssistant,
+  })),
+)
+
+function ScrollTriggerRefresh() {
+  useEffect(() => {
+    ScrollTrigger.refresh()
+  }, [])
+  return null
+}
 
 export function LandingPage() {
   const location = useLocation()
@@ -38,43 +56,65 @@ export function LandingPage() {
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
-    gsap.registerPlugin(ScrollTrigger)
-    const ctx = gsap.context(() => {
-      gsap.utils.toArray<HTMLElement>('.gg-scroll-reveal').forEach((sectionEl) => {
-        gsap.from(sectionEl, {
-          y: 26,
-          opacity: 0,
-          duration: 0.65,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: sectionEl,
-            start: 'top 86%',
-            once: true,
-          },
-        })
-      })
-
-      gsap.utils.toArray<HTMLElement>('.gg-footer-wordmark-parallax').forEach((el) => {
-        gsap.fromTo(
-          el,
-          { y: 18, opacity: 0.72 },
-          {
-            y: 0,
-            opacity: 1,
-            ease: 'none',
+    let cancelled = false
+    let ctx: gsap.Context | undefined
+    const setup = () => {
+      if (cancelled) return
+      gsap.registerPlugin(ScrollTrigger)
+      ctx = gsap.context(() => {
+        gsap.utils.toArray<HTMLElement>('.gg-scroll-reveal').forEach((sectionEl) => {
+          gsap.from(sectionEl, {
+            y: 26,
+            opacity: 0,
+            duration: 0.65,
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
             scrollTrigger: {
-              trigger: el,
-              start: 'top 95%',
-              end: 'bottom 90%',
-              scrub: true,
+              trigger: sectionEl,
+              start: 'top 86%',
+              once: true,
             },
-          },
-        )
-      })
-    }, rootRef)
+          })
+        })
 
-    return () => ctx.revert()
+        gsap.utils.toArray<HTMLElement>('.gg-footer-wordmark-parallax').forEach((el) => {
+          gsap.fromTo(
+            el,
+            { y: 18, opacity: 0.72 },
+            {
+              y: 0,
+              opacity: 1,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: el,
+                start: 'top 95%',
+                end: 'bottom 90%',
+                scrub: true,
+              },
+            },
+          )
+        })
+      }, rootRef)
+    }
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    let idleId: number | undefined
+    let timeoutId: number | undefined
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(setup, { timeout: 1500 })
+    } else {
+      timeoutId = window.setTimeout(setup, 200)
+    }
+
+    return () => {
+      cancelled = true
+      if (idleId !== undefined) w.cancelIdleCallback?.(idleId)
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+      ctx?.revert()
+    }
   }, [])
 
   return (
@@ -113,14 +153,20 @@ export function LandingPage() {
 
         {/* 5. Vision-by-Dandy-Inspired Interactive Glassmorphism Comparison */}
         <div data-surface="dark">
-          <CivicComparisonShowcase />
+          <Suspense fallback={null}>
+            <CivicComparisonShowcase />
+            <ScrollTriggerRefresh />
+          </Suspense>
         </div>
 
         <SectionTransitionDivider from="dark" to="light" variant="notch" accent="green" />
 
         {/* 6. Light: Public FAQ & Accountability */}
         <div data-surface="light" className="gg-scroll-reveal">
-          <FaqSection />
+          <Suspense fallback={null}>
+            <FaqSection />
+            <ScrollTriggerRefresh />
+          </Suspense>
         </div>
       </main>
 
@@ -131,7 +177,9 @@ export function LandingPage() {
         <LandingFooter />
       </div>
 
-      <HomepageFaqAssistant />
+      <Suspense fallback={null}>
+        <HomepageFaqAssistant />
+      </Suspense>
     </div>
   )
 }

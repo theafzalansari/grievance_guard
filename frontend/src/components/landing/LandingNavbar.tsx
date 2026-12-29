@@ -29,9 +29,12 @@ export function LandingNavbar() {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return
 
+    const sections = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-surface]'),
+    )
+
     const detectActiveSurface = () => {
       const probeY = 44
-      const sections = document.querySelectorAll<HTMLElement>('[data-surface]')
       for (const sec of sections) {
         const rect = sec.getBoundingClientRect()
         if (rect.top <= probeY && rect.bottom >= probeY) {
@@ -44,22 +47,32 @@ export function LandingNavbar() {
       }
     }
 
-    let observer: IntersectionObserver | null = null
-    if (typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver(
-        () => detectActiveSurface(),
-        { rootMargin: '-32px 0px -88% 0px', threshold: [0, 0.1] },
-      )
-      document.querySelectorAll<HTMLElement>('[data-surface]').forEach((el) => {
-        observer?.observe(el)
+    // Coalesce scroll/observer bursts into a single layout read per frame
+    // to avoid forced synchronous reflows.
+    let rafId = 0
+    const scheduleDetect = () => {
+      if (rafId !== 0) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        detectActiveSurface()
       })
     }
 
+    let observer: IntersectionObserver | null = null
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(scheduleDetect, {
+        rootMargin: '-32px 0px -88% 0px',
+        threshold: [0, 0.1],
+      })
+      sections.forEach((el) => observer?.observe(el))
+    }
+
     detectActiveSurface()
-    window.addEventListener('scroll', detectActiveSurface, { passive: true })
+    window.addEventListener('scroll', scheduleDetect, { passive: true })
     return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId)
       observer?.disconnect()
-      window.removeEventListener('scroll', detectActiveSurface)
+      window.removeEventListener('scroll', scheduleDetect)
     }
   }, [location.pathname])
 
@@ -144,7 +157,7 @@ export function LandingNavbar() {
           </div>
 
           {/* Right: Language Switcher + CTAs (No Public Theme Toggle) */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
             <div className="hidden sm:flex items-center gap-1.5">
               <LanguageSwitcher surface={surfaceMode} />
             </div>

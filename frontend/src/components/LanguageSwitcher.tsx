@@ -44,6 +44,7 @@ export function LanguageSwitcher({ surface }: LanguageSwitcherProps) {
         className="type-body-xs"
         style={{
           minHeight: '28px',
+          minWidth: '6.5rem',
           color: ink,
           fontWeight: 500,
           ...(surface

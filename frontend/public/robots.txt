@@ -1,0 +1,18 @@
+User-agent: *
+Allow: /
+
+Disallow: /api/
+Disallow: /citizen/
+Disallow: /department/
+Disallow: /app/
+Disallow: /admin/
+Disallow: /staff/
+Disallow: /login
+Disallow: /portals
+Disallow: /citizen/login
+Disallow: /staff/login
+Disallow: /admin/login
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /register
+Disallow: /unauthorized

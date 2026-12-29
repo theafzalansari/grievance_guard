@@ -11,10 +11,38 @@ export default function ShieldLogo3D() {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const targetTiltRef = useRef({ x: 0, y: 0 })
   const [webglFailed, setWebglFailed] = useState(false)
+  const [initAllowed, setInitAllowed] = useState(false)
+
+  // Defer WebGL scene initialization until after first paint so it does not
+  // compete with initial render/paint work. The static shield fallback stays
+  // visible until then, so there is no layout shift.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    let cancelled = false
+    let idleId: number | undefined
+    let timeoutId: number | undefined
+    const activate = () => {
+      if (!cancelled) setInitAllowed(true)
+    }
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(activate, { timeout: 1200 })
+    } else {
+      timeoutId = window.setTimeout(activate, 200)
+    }
+    return () => {
+      cancelled = true
+      if (idleId !== undefined) w.cancelIdleCallback?.(idleId)
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+    }
+  }, [])
 
   useEffect(() => {
     const container = containerRef.current
-    if (!container || typeof window === 'undefined') return
+    if (!container || !initAllowed || typeof window === 'undefined') return
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
@@ -144,10 +172,12 @@ export default function ShieldLogo3D() {
     window.addEventListener('pointermove', handlePointerMove, { passive: true })
 
     let frameId = 0
-    const clock = new THREE.Clock()
+    const timer = new THREE.Timer()
+    timer.connect(document)
 
     const renderFrame = () => {
-      const t = clock.getElapsedTime()
+      timer.update()
+      const t = timer.getElapsed()
       if (!reducedMotion) {
         const idleY = Math.sin(t * 0.65) * 0.08
         const idleX = Math.cos(t * 0.55) * 0.04
@@ -168,6 +198,7 @@ export default function ShieldLogo3D() {
       window.removeEventListener('pointermove', handlePointerMove)
       window.removeEventListener('resize', handleResize)
       if (frameId) window.cancelAnimationFrame(frameId)
+      timer.disconnect()
       shieldGeo.dispose()
       shieldMat.dispose()
       checkGeo.dispose()
@@ -176,7 +207,7 @@ export default function ShieldLogo3D() {
       ringMat.dispose()
       renderer.dispose()
     }
-  }, [])
+  }, [initAllowed])
 
   return (
     <div
@@ -189,9 +220,20 @@ export default function ShieldLogo3D() {
         className="pointer-events-none absolute inset-6 rounded-full blur-3xl opacity-45"
         style={{ background: 'radial-gradient(circle, rgba(53,168,91,0.7) 0%, transparent 70%)' }}
       />
-      {webglFailed ? (
+      {/* WebGL canvas layer — always mounted (once init is allowed) as an
+          absolute layer so mounting the canvas never affects layout flow. */}
+      <div className="absolute inset-0">
+        <div ref={containerRef} className="h-full w-full" />
+      </div>
+      {/* Static fallback medallion — stays mounted and cross-fades via opacity
+          so there is zero layout shift when Three.js initializes or fails. */}
+      <div
+        className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-500 ${
+          webglFailed || !initAllowed ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
         <div
-          className="relative flex h-44 w-44 sm:h-60 sm:w-60 items-center justify-center rounded-3xl"
+          className="flex h-44 w-44 sm:h-60 sm:w-60 items-center justify-center rounded-3xl"
           style={{
             background: 'linear-gradient(145deg, #165238 0%, #080D0A 100%)',
             border: '1px solid rgba(53, 168, 91, 0.45)',
@@ -199,9 +241,7 @@ export default function ShieldLogo3D() {
         >
           <BrandLogo size={110} />
         </div>
-      ) : (
-        <div ref={containerRef} className="relative h-full w-full" />
-      )}
+      </div>
     </div>
   )
 }
