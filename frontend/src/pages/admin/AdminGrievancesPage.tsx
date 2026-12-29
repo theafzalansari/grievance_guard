@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Card, Modal } from '../../components'
+import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../../components'
+import { EvidenceViewerSection } from '../../components/EvidenceViewerSection'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
 import { useLanguage } from '../../contexts/LanguageContext'
 import {
@@ -264,6 +266,16 @@ export function AdminGrievancesPage() {
         {selected && (
           <div className="flex flex-col gap-4">
             <p className="type-body-sm m-0" style={{ color: 'var(--color-body)' }}>{selected.description}</p>
+
+            {(Boolean(selected.complaint_evidence?.length) ||
+              Boolean(selected.resolution_evidence?.length)) && (
+              <EvidenceViewerSection
+                grievanceId={selected.grievance_id}
+                scope="grievances"
+                complaintEvidence={selected.complaint_evidence}
+                resolutionEvidence={selected.resolution_evidence}
+              />
+            )}
 
             {/* Assignment & Reassignment Form */}
             <form onSubmit={(e) => void handleAssignSubmit(e)} className="p-4 flex flex-col gap-3" style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}>

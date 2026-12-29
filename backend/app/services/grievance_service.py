@@ -22,7 +22,13 @@ from app.ai.ai_image_detection_schemas import (
 
 from app.database.grievance_repository import GrievanceRepository
 from app.database.reference_repository import ReferenceRepository
-from app.models.grievance import ALLOWED_STATUS_TRANSITIONS, GrievanceDocument, GrievanceStatus
+from app.models.grievance import (
+    ALLOWED_STATUS_TRANSITIONS,
+    EvidenceMediaItem,
+    GrievanceAttachment,
+    GrievanceDocument,
+    GrievanceStatus,
+)
 from app.policies.analysis_token import (
     AnalysisTokenClaims,
     InvalidAnalysisTokenError,
@@ -32,6 +38,8 @@ from app.schemas.auth import UserPublicResponse
 from app.schemas.grievance import (
     CitizenConfirmResolutionRequest,
     CitizenDisputeResolutionRequest,
+    EvidenceSignedUrlItem,
+    EvidenceSignedUrlsResponse,
     GrievanceCreateRequest,
     GrievanceListResponse,
     GrievanceResponse,
@@ -39,6 +47,14 @@ from app.schemas.grievance import (
     GrievanceUpdateRequest,
     LocationSchema,
     ProposeResolutionRequest,
+)
+from app.services.evidence_storage_service import (
+    MAX_IMAGES_PER_SUBMISSION,
+    MAX_VIDEOS_PER_SUBMISSION,
+    EvidenceStorageService,
+    EvidenceStorageUnavailableError,
+    EvidenceValidationError,
+    PreparedEvidenceFile,
 )
 
 from app.services.priority_service import PriorityScoringService
@@ -86,6 +102,7 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         description=doc["description"],
         complaint_text=doc.get("complaint_text") or doc["description"],
         attachments=doc.get("attachments", []),
+        complaint_evidence=doc.get("complaint_evidence", []),
         language=doc["language"],
         category_id=doc.get("category_id"),
         category=doc["category"],
@@ -125,6 +142,7 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         resolution_proposed_by_name=doc.get("resolution_proposed_by_name"),
         resolution_proposed_at=doc.get("resolution_proposed_at"),
         resolution_attachments=doc.get("resolution_attachments", []),
+        resolution_evidence=doc.get("resolution_evidence", []),
         resolution_image_check=doc.get("resolution_image_check"),
 
         resolution_history=[
@@ -182,6 +200,7 @@ class GrievanceService:
         action_dispatcher: ActionDispatcher | None = None,
         image_check_service: BeforeAfterImageCheckService | None = None,
         ai_image_detection_service: AIImageDetectionService | None = None,
+        evidence_storage_service: EvidenceStorageService | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
@@ -192,6 +211,7 @@ class GrievanceService:
         self._actions = action_dispatcher
         self._image_check = image_check_service
         self._ai_image_detection = ai_image_detection_service
+        self._evidence_storage = evidence_storage_service
     async def _resolve_category_reference(
         self,
         category_id: str | None,
@@ -309,11 +329,149 @@ class GrievanceService:
 
         return department_id, assigned_department, False
 
+    @staticmethod
+    def _transient_attachment_from_prepared(prepared: PreparedEvidenceFile) -> GrievanceAttachment:
+        raw_bytes = prepared.read_image_bytes()
+        return GrievanceAttachment(
+            id=prepared.evidence_id,
+            filename=prepared.original_filename,
+            mime_type=prepared.mime_type,  # type: ignore[arg-type]
+            data_base64=base64.b64encode(raw_bytes).decode("ascii"),
+            size_bytes=len(raw_bytes),
+        )
+
+    async def _prepare_and_upload_evidence(
+        self,
+        *,
+        grievance_id: str,
+        evidence_scope: str,
+        attempt_number: int = 1,
+        existing_attachments: list[GrievanceAttachment] | None = None,
+        image_uploads: list[Any] | None = None,
+        video_upload: Any | None = None,
+    ) -> tuple[list[EvidenceMediaItem], list[GrievanceAttachment], list[str]]:
+        """Validate, stream-upload images/video to Supabase, and return transient AI image attachments."""
+        images = [u for u in (image_uploads or []) if u is not None and getattr(u, "filename", None) != ""]
+        videos = [video_upload] if video_upload is not None and getattr(video_upload, "filename", None) != "" else []
+        legacy_count = len(existing_attachments or [])
+
+        if legacy_count + len(images) > MAX_IMAGES_PER_SUBMISSION:
+            raise EvidenceValidationError(
+                f"At most {MAX_IMAGES_PER_SUBMISSION} images are permitted.",
+                status_code=400,
+            )
+        if len(videos) > MAX_VIDEOS_PER_SUBMISSION:
+            raise EvidenceValidationError(
+                f"At most {MAX_VIDEOS_PER_SUBMISSION} video is permitted.",
+                status_code=400,
+            )
+        if not images and not videos:
+            return [], [], []
+        if self._evidence_storage is None or not self._evidence_storage.is_enabled:
+            raise EvidenceStorageUnavailableError(
+                "Private Supabase evidence storage is currently disabled or unconfigured."
+            )
+
+        seen_hashes: set[str] = set()
+        for legacy in existing_attachments or []:
+            try:
+                raw_legacy = base64.b64decode(legacy.data_base64, validate=True)
+                seen_hashes.add(hashlib.sha256(raw_legacy).hexdigest())
+            except Exception:
+                continue
+
+        prepared_items: list[PreparedEvidenceFile] = []
+        uploaded_paths: list[str] = []
+        stored_items: list[EvidenceMediaItem] = []
+        transient_images: list[GrievanceAttachment] = []
+
+        try:
+            for img_upload in images:
+                prep = await self._evidence_storage.prepare_upload(
+                    upload=img_upload,
+                    grievance_id=grievance_id,
+                    evidence_scope=evidence_scope,  # type: ignore[arg-type]
+                    attempt_number=attempt_number,
+                    seen_hashes=seen_hashes,
+                )
+                if prep.evidence_type != "image":
+                    prep.close()
+                    raise EvidenceValidationError("Image field received a non-image file.", status_code=415)
+                prepared_items.append(prep)
+
+            for vid_upload in videos:
+                prep = await self._evidence_storage.prepare_upload(
+                    upload=vid_upload,
+                    grievance_id=grievance_id,
+                    evidence_scope=evidence_scope,  # type: ignore[arg-type]
+                    attempt_number=attempt_number,
+                    seen_hashes=seen_hashes,
+                )
+                if prep.evidence_type != "video":
+                    prep.close()
+                    raise EvidenceValidationError("Video field received a non-video file.", status_code=415)
+                prepared_items.append(prep)
+
+            for prep in prepared_items:
+                if prep.evidence_type == "image":
+                    transient_images.append(self._transient_attachment_from_prepared(prep))
+                media_item = await self._evidence_storage.upload_prepared(prep)
+                uploaded_paths.append(media_item.storage_path)
+                stored_items.append(media_item)
+
+            return stored_items, transient_images, uploaded_paths
+        except Exception:
+            if uploaded_paths:
+                await self._evidence_storage.delete_objects(uploaded_paths)
+            raise
+        finally:
+            for prep in prepared_items:
+                prep.close()
+
+    async def _resolve_before_image_attachments(
+        self,
+        existing: dict[str, Any],
+    ) -> list[Any]:
+        """Collect before images from legacy Base64 or authorized Supabase retrieval (never videos)."""
+        before_list: list[Any] = list(existing.get("attachments") or [])
+        if len(before_list) >= 2:
+            return before_list
+        if self._evidence_storage is None or not self._evidence_storage.is_enabled:
+            return before_list
+
+        for ev in existing.get("complaint_evidence") or []:
+            if len(before_list) >= 2:
+                break
+            if not isinstance(ev, dict) or ev.get("evidence_type") != "image":
+                continue
+            storage_path = ev.get("storage_path")
+            mime_type = ev.get("mime_type")
+            if not isinstance(storage_path, str) or mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+                continue
+            try:
+                raw_bytes = await self._evidence_storage.download_image_bytes(storage_path)
+                if not raw_bytes:
+                    continue
+                before_list.append(
+                    GrievanceAttachment(
+                        id=str(ev.get("evidence_id") or "evd-before"),
+                        filename=str(ev.get("original_filename") or "before.jpg")[:120],
+                        mime_type=mime_type,
+                        data_base64=base64.b64encode(raw_bytes).decode("ascii"),
+                        size_bytes=len(raw_bytes),
+                    )
+                )
+            except Exception as exc:
+                logger.warning("Before-image retrieval skipped (%s).", type(exc).__name__)
+        return before_list
+
     async def create_grievance(
         self,
         payload: GrievanceCreateRequest,
         *,
         submitted_by_user_id: str | None = None,
+        image_uploads: list[Any] | None = None,
+        video_upload: Any | None = None,
     ) -> GrievanceResponse:
         """Create and persist a grievance with authoritative policy flags and routing status."""
         (
@@ -427,6 +585,17 @@ class GrievanceService:
             now=now,
         )
 
+        uploaded_evidence_items, transient_ai_images, uploaded_paths = (
+            await self._prepare_and_upload_evidence(
+                grievance_id=grievance_id,
+                evidence_scope="complaint",
+                existing_attachments=payload.attachments,
+                image_uploads=image_uploads,
+                video_upload=video_upload,
+            )
+        )
+
+        ai_image_inputs = [*payload.attachments, *transient_ai_images]
         complaint_image_detection: dict[str, AIImageDetectionResult] = {}
 
         if (
@@ -436,7 +605,7 @@ class GrievanceService:
             and not requires_human_review
         ):
             max_images = self._ai_image_detection.max_images_per_request
-            for attachment in payload.attachments[:max_images]:
+            for attachment in ai_image_inputs[:max_images]:
                 try:
                     raw_bytes = base64.b64decode(attachment.data_base64, validate=True)
                     image_hash = hashlib.sha256(raw_bytes).hexdigest()
@@ -463,6 +632,7 @@ class GrievanceService:
             description=payload.description,
             complaint_text=complaint_text_for_hash,
             attachments=payload.attachments,
+            complaint_evidence=uploaded_evidence_items,
             complaint_image_detection=complaint_image_detection,
             language=payload.language,
             category_id=resolved_cat_id,
@@ -500,7 +670,12 @@ class GrievanceService:
             doc_payload["ai_provenance"] = payload.ai_provenance
         if submitted_by_user_id:
             doc_payload["submitted_by_user_id"] = submitted_by_user_id
-        persisted = await self._repository.create(doc_payload)
+        try:
+            persisted = await self._repository.create(doc_payload)
+        except Exception:
+            if uploaded_paths and self._evidence_storage is not None:
+                await self._evidence_storage.delete_objects(uploaded_paths)
+            raise
 
         if self._audit is not None:
             await self._audit.record_event(
@@ -962,6 +1137,8 @@ class GrievanceService:
         payload: ProposeResolutionRequest,
         *,
         actor: UserPublicResponse,
+        image_uploads: list[Any] | None = None,
+        video_upload: Any | None = None,
     ) -> GrievanceResponse:
         """Officer/department proposes a resolution and moves grievance to pending_citizen_confirmation."""
         existing = await self._repository.get_by_grievance_id(grievance_id)
@@ -980,111 +1157,131 @@ class GrievanceService:
         attempt_number = len(history) + 1
         attachments_dump = [att.model_dump() for att in payload.attachments]
 
-        resolution_image_detection: dict[str, Any] = {}
+        uploaded_evidence_items, transient_after_images, uploaded_paths = (
+            await self._prepare_and_upload_evidence(
+                grievance_id=grievance_id,
+                evidence_scope="resolution",
+                attempt_number=attempt_number,
+                existing_attachments=payload.attachments,
+                image_uploads=image_uploads,
+                video_upload=video_upload,
+            )
+        )
+        evidence_dump = [item.model_dump() for item in uploaded_evidence_items]
+        ai_after_inputs = [*payload.attachments, *transient_after_images]
 
-        if (
-            self._ai_image_detection is not None
-            and existing.get("is_sensitive") is False
-            and existing.get("identity_hiding_required") is False
-            and existing.get("requires_human_review") is False
-        ):
-            cached_results: dict[str, Any] = {}
-            for prev_attempt in history:
-                if isinstance(prev_attempt, dict) and isinstance(
-                    prev_attempt.get("ai_image_detection"), dict
-                ):
-                    cached_results.update(prev_attempt["ai_image_detection"])
-            if isinstance(existing.get("complaint_image_detection"), dict):
-                cached_results.update(existing["complaint_image_detection"])
-            if isinstance(existing.get("resolution_image_detection"), dict):
-                cached_results.update(existing["resolution_image_detection"])
+        try:
+            resolution_image_detection: dict[str, Any] = {}
 
-            max_images = self._ai_image_detection.max_images_per_request
-            for attachment in payload.attachments[:max_images]:
-                try:
-                    image_hash = hashlib.sha256(
-                        base64.b64decode(
-                            attachment.data_base64,
-                            validate=True,
+            if (
+                self._ai_image_detection is not None
+                and existing.get("is_sensitive") is False
+                and existing.get("identity_hiding_required") is False
+                and existing.get("requires_human_review") is False
+            ):
+                cached_results: dict[str, Any] = {}
+                for prev_attempt in history:
+                    if isinstance(prev_attempt, dict) and isinstance(
+                        prev_attempt.get("ai_image_detection"), dict
+                    ):
+                        cached_results.update(prev_attempt["ai_image_detection"])
+                if isinstance(existing.get("complaint_image_detection"), dict):
+                    cached_results.update(existing["complaint_image_detection"])
+                if isinstance(existing.get("resolution_image_detection"), dict):
+                    cached_results.update(existing["resolution_image_detection"])
+
+                max_images = self._ai_image_detection.max_images_per_request
+                for attachment in ai_after_inputs[:max_images]:
+                    try:
+                        image_hash = hashlib.sha256(
+                            base64.b64decode(
+                                attachment.data_base64,
+                                validate=True,
+                            )
+                        ).hexdigest()
+
+                        result = await self._ai_image_detection.evaluate(
+                            attachment=attachment,
+                            previous_result=(
+                                resolution_image_detection.get(image_hash)
+                                or cached_results.get(image_hash)
+                            ),
                         )
-                    ).hexdigest()
 
-                    result = await self._ai_image_detection.evaluate(
-                        attachment=attachment,
-                        previous_result=(
-                            resolution_image_detection.get(image_hash)
-                            or cached_results.get(image_hash)
-                        ),
-                    )
+                        if result.image_hash:
+                            resolution_image_detection[
+                                result.image_hash
+                            ] = result.model_dump(mode="json")
 
-                    if result.image_hash:
-                        resolution_image_detection[
-                            result.image_hash
-                        ] = result.model_dump(mode="json")
+                    except Exception as exc:
+                        logger.warning(
+                            "Resolution image screening skipped (%s).",
+                            type(exc).__name__,
+                        )
 
-                except Exception as exc:
-                    logger.warning(
-                        "Resolution image screening skipped (%s).",
-                        type(exc).__name__,
-                    )
+            image_check_dump: dict[str, Any] | None = None
+            if self._image_check is not None:
+                candidate_checks: list[Any] = []
+                if existing.get("resolution_image_check") is not None:
+                    candidate_checks.append(existing.get("resolution_image_check"))
+                for prev_attempt in reversed(history):
+                    if isinstance(prev_attempt, dict) and prev_attempt.get("image_check") is not None:
+                        candidate_checks.append(prev_attempt.get("image_check"))
 
+                before_images = await self._resolve_before_image_attachments(existing)
+                image_check_result = await self._image_check.evaluate(
+                    before_attachments=before_images,
+                    after_attachments=ai_after_inputs,
+                    category=existing.get("category"),
+                    title=existing.get("title"),
+                    previous_results=candidate_checks,
+                )
+                image_check_dump = image_check_result.model_dump(mode="json")
 
-        image_check_dump: dict[str, Any] | None = None
-        if self._image_check is not None:
-            candidate_checks: list[Any] = []
-            if existing.get("resolution_image_check") is not None:
-                candidate_checks.append(existing.get("resolution_image_check"))
-            for prev_attempt in reversed(history):
-                if isinstance(prev_attempt, dict) and prev_attempt.get("image_check") is not None:
-                    candidate_checks.append(prev_attempt.get("image_check"))
-
-            image_check_result = await self._image_check.evaluate(
-                before_attachments=existing.get("attachments") or [],
-                after_attachments=payload.attachments,
-                category=existing.get("category"),
-                title=existing.get("title"),
-                previous_results=candidate_checks,
+            history.append(
+                {
+                    "attempt_number": attempt_number,
+                    "proposed_by_user_id": actor.user_id,
+                    "proposed_by_name": actor.full_name,
+                    "proposed_by_role": actor.role,
+                    "remarks": payload.resolution_remarks,
+                    "attachments": attachments_dump,
+                    "evidence": evidence_dump,
+                    "image_check": image_check_dump,
+                    "ai_image_detection": resolution_image_detection,
+                    "proposed_at": now.isoformat(),
+                    "outcome": "pending",
+                    "citizen_feedback": None,
+                    "responded_at": None,
+                }
             )
-            image_check_dump = image_check_result.model_dump(mode="json")
 
-        history.append(
-            {
-                "attempt_number": attempt_number,
-                "proposed_by_user_id": actor.user_id,
-                "proposed_by_name": actor.full_name,
-                "proposed_by_role": actor.role,
-                "remarks": payload.resolution_remarks,
-                "attachments": attachments_dump,
-                "image_check": image_check_dump,
-                "ai_image_detection": resolution_image_detection,
-                "proposed_at": now.isoformat(),
-                "outcome": "pending",
-                "citizen_feedback": None,
-                "responded_at": None,
-            }
-        )
-
-        updated = await self._repository.update_fields_conditional(
-            grievance_id,
-            expected_statuses=allowed_from,
-            updates={
-                "status": "pending_citizen_confirmation",
-                "resolution_note": payload.resolution_remarks,
-                "resolution_proposed_by_user_id": actor.user_id,
-                "resolution_proposed_by_name": actor.full_name,
-                "resolution_proposed_at": now,
-                "resolution_attachments": attachments_dump,
-                "resolution_image_check": image_check_dump,
-                "resolution_image_detection": resolution_image_detection,
-                "resolution_history": history,
-                "citizen_confirmation_status": "pending",
-                "updated_at": now,
-            },
-        )
-        if updated is None:
-            raise ConflictStateError(
-                f"Grievance '{grievance_id}' could not transition to pending citizen confirmation."
+            updated = await self._repository.update_fields_conditional(
+                grievance_id,
+                expected_statuses=allowed_from,
+                updates={
+                    "status": "pending_citizen_confirmation",
+                    "resolution_note": payload.resolution_remarks,
+                    "resolution_proposed_by_user_id": actor.user_id,
+                    "resolution_proposed_by_name": actor.full_name,
+                    "resolution_proposed_at": now,
+                    "resolution_attachments": attachments_dump,
+                    "resolution_evidence": evidence_dump,
+                    "resolution_image_check": image_check_dump,
+                    "resolution_image_detection": resolution_image_detection,
+                    "resolution_history": history,
+                    "citizen_confirmation_status": "pending",
+                    "updated_at": now,
+                },
             )
+            if updated is None:
+                raise ConflictStateError(
+                    f"Grievance '{grievance_id}' could not transition to pending citizen confirmation."
+                )
+        except Exception:
+            if uploaded_paths and self._evidence_storage is not None:
+                await self._evidence_storage.delete_objects(uploaded_paths)
+            raise
 
         if self._audit is not None:
             await self._audit.record_event(
@@ -1313,32 +1510,22 @@ class GrievanceService:
     def _build_detection_items(
         *,
         attachments: list[Any],
+        evidence_items: list[Any],
         stored_map: dict[str, Any],
         source: str,
         feature_enabled: bool,
         privacy_skipped: bool,
     ) -> list[AIImageDetectionAttachmentItem]:
-        """Build staff-only detection items matched strictly by current attachment SHA-256."""
+        """Build staff-only detection items matched strictly by current attachment/image SHA-256."""
         items: list[AIImageDetectionAttachmentItem] = []
-        for idx, raw_att in enumerate(attachments):
-            if not isinstance(raw_att, dict):
-                continue
-            att_id = str(raw_att.get("id") or f"{source}-{idx + 1}")[:128]
-            filename = str(raw_att.get("filename") or f"{source}-{idx + 1}")[:120]
-            mime_type = str(raw_att.get("mime_type") or "")
-            data_b64 = raw_att.get("data_base64")
 
-            image_hash: str | None = None
-            valid_image = False
-            if isinstance(data_b64, str) and data_b64 and mime_type in ALLOWED_DETECTION_MIME_TYPES:
-                try:
-                    raw_bytes = base64.b64decode(data_b64, validate=True)
-                    if raw_bytes:
-                        image_hash = hashlib.sha256(raw_bytes).hexdigest()
-                        valid_image = is_valid_image_bytes(raw_bytes, mime_type)
-                except (binascii.Error, ValueError):
-                    image_hash = None
-
+        def _append_item(
+            *,
+            att_id: str,
+            filename: str,
+            image_hash: str | None,
+            valid_image: bool,
+        ) -> None:
             if privacy_skipped:
                 items.append(
                     AIImageDetectionAttachmentItem(
@@ -1352,7 +1539,7 @@ class GrievanceService:
                         disclaimer=AI_IMAGE_DISCLAIMER,
                     )
                 )
-                continue
+                return
 
             if not feature_enabled:
                 items.append(
@@ -1367,7 +1554,7 @@ class GrievanceService:
                         disclaimer=AI_IMAGE_DISCLAIMER,
                     )
                 )
-                continue
+                return
 
             if not valid_image or not image_hash:
                 items.append(
@@ -1382,7 +1569,7 @@ class GrievanceService:
                         disclaimer=AI_IMAGE_DISCLAIMER,
                     )
                 )
-                continue
+                return
 
             raw_stored = stored_map.get(image_hash) if isinstance(stored_map, dict) else None
             matched: AIImageDetectionResult | None = None
@@ -1407,7 +1594,7 @@ class GrievanceService:
                         disclaimer=AI_IMAGE_DISCLAIMER,
                     )
                 )
-                continue
+                return
 
             items.append(
                 AIImageDetectionAttachmentItem(
@@ -1423,6 +1610,47 @@ class GrievanceService:
                     checked_at=matched.checked_at,
                 )
             )
+
+        for idx, raw_att in enumerate(attachments):
+            if not isinstance(raw_att, dict):
+                continue
+            att_id = str(raw_att.get("id") or f"{source}-{idx + 1}")[:128]
+            filename = str(raw_att.get("filename") or f"{source}-{idx + 1}")[:120]
+            mime_type = str(raw_att.get("mime_type") or "")
+            data_b64 = raw_att.get("data_base64")
+
+            image_hash: str | None = None
+            valid_image = False
+            if isinstance(data_b64, str) and data_b64 and mime_type in ALLOWED_DETECTION_MIME_TYPES:
+                try:
+                    raw_bytes = base64.b64decode(data_b64, validate=True)
+                    if raw_bytes:
+                        image_hash = hashlib.sha256(raw_bytes).hexdigest()
+                        valid_image = is_valid_image_bytes(raw_bytes, mime_type)
+                except (binascii.Error, ValueError):
+                    image_hash = None
+
+            _append_item(
+                att_id=att_id,
+                filename=filename,
+                image_hash=image_hash,
+                valid_image=valid_image,
+            )
+
+        for idx, raw_ev in enumerate(evidence_items):
+            if not isinstance(raw_ev, dict) or raw_ev.get("evidence_type") != "image":
+                continue
+            ev_id = str(raw_ev.get("evidence_id") or f"{source}-evd-{idx + 1}")[:128]
+            filename = str(raw_ev.get("original_filename") or f"{source}-{idx + 1}")[:120]
+            mime_type = str(raw_ev.get("mime_type") or "")
+            ev_hash = raw_ev.get("sha256") if isinstance(raw_ev.get("sha256"), str) else None
+            _append_item(
+                att_id=ev_id,
+                filename=filename,
+                image_hash=ev_hash,
+                valid_image=bool(ev_hash and mime_type in ALLOWED_DETECTION_MIME_TYPES),
+            )
+
         return items
 
     async def get_image_detection_report(
@@ -1462,6 +1690,7 @@ class GrievanceService:
 
         complaint_items = self._build_detection_items(
             attachments=list(existing.get("attachments") or []),
+            evidence_items=list(existing.get("complaint_evidence") or []),
             stored_map=complaint_map,
             source="complaint",
             feature_enabled=feature_enabled,
@@ -1469,6 +1698,7 @@ class GrievanceService:
         )
         resolution_items = self._build_detection_items(
             attachments=list(existing.get("resolution_attachments") or []),
+            evidence_items=list(existing.get("resolution_evidence") or []),
             stored_map=resolution_map,
             source="resolution",
             feature_enabled=feature_enabled,
@@ -1482,4 +1712,72 @@ class GrievanceService:
             disclaimer=AI_IMAGE_DISCLAIMER,
             complaint_images=complaint_items,
             resolution_images=resolution_items,
+        )
+
+    async def get_evidence_signed_urls(
+        self,
+        grievance_id: str,
+        *,
+        actor: UserPublicResponse,
+    ) -> EvidenceSignedUrlsResponse:
+        """Authorize caller and mint short-lived signed URLs for private Supabase evidence."""
+        existing = await self._repository.get_by_grievance_id(grievance_id)
+        if existing is None:
+            raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
+
+        if actor.role == "citizen":
+            if existing.get("submitted_by_user_id") != actor.user_id:
+                raise OwnershipError("You can only view evidence for grievances you submitted.")
+        elif actor.role == "department_user":
+            if not actor.department_id or existing.get("department_id") != actor.department_id:
+                raise OwnershipError("You can only access evidence assigned to your department.")
+        elif actor.role == "officer":
+            if actor.department_id:
+                doc_dept = existing.get("department_id")
+                if doc_dept and doc_dept != actor.department_id:
+                    raise OwnershipError("Officers cannot access another department's evidence.")
+        elif actor.role != "admin":
+            raise OwnershipError("You do not have permission to access grievance evidence.")
+
+        pairs: list[tuple[str, dict[str, Any]]] = []
+        for item in existing.get("complaint_evidence") or []:
+            if isinstance(item, dict):
+                pairs.append(("complaint", item))
+        for item in existing.get("resolution_evidence") or []:
+            if isinstance(item, dict):
+                pairs.append(("resolution", item))
+
+        now = datetime.now(timezone.utc)
+        if not pairs:
+            return EvidenceSignedUrlsResponse(grievance_id=grievance_id, items=[], generated_at=now)
+
+        if self._evidence_storage is None or not self._evidence_storage.is_enabled:
+            raise EvidenceStorageUnavailableError(
+                "Private evidence storage is disabled or unconfigured."
+            )
+
+        signed_items: list[EvidenceSignedUrlItem] = []
+        for source, item in pairs:
+            storage_path = str(item.get("storage_path") or "")
+            if not storage_path:
+                continue
+            signed_url, ttl = await self._evidence_storage.create_signed_url(storage_path)
+            signed_items.append(
+                EvidenceSignedUrlItem(
+                    evidence_id=str(item["evidence_id"]),
+                    source=source,  # type: ignore[arg-type]
+                    evidence_type=item["evidence_type"],
+                    mime_type=item["mime_type"],
+                    original_filename=str(item.get("original_filename") or "evidence"),
+                    size_bytes=int(item["size_bytes"]),
+                    duration_seconds=item.get("duration_seconds"),
+                    signed_url=signed_url,
+                    expires_in_seconds=ttl,
+                )
+            )
+
+        return EvidenceSignedUrlsResponse(
+            grievance_id=grievance_id,
+            items=signed_items,
+            generated_at=now,
         )

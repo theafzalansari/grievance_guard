@@ -86,10 +86,13 @@ class Settings(BaseSettings):
     initial_admin_password: str | None = Field(default=None)
     initial_admin_name: str = Field(default="System Administrator")
 
-    # Phase 11: Password Recovery & EmailJS Integration
+    # Phase 11 / Final EmailJS Configuration (1 Gmail service + 2 templates: Auth & Notifications)
     frontend_base_url: str = Field(default="http://localhost:5173")
     emailjs_enabled: bool = Field(default=False)
+    emailjs_auth_enabled: bool = Field(default=False)
+    emailjs_notifications_enabled: bool = Field(default=False)
     emailjs_service_id: str | None = Field(default=None)
+    emailjs_template_auth: str | None = Field(default=None)
     emailjs_template_id: str | None = Field(default=None)
     emailjs_template_grievance_notifications: str | None = Field(default=None)
     emailjs_public_key: str | None = Field(default=None)
@@ -115,6 +118,15 @@ class Settings(BaseSettings):
     ai_image_detection_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
     ai_image_detection_max_images_per_side: int = Field(default=3, ge=1, le=5)
 
+    # Hybrid Supabase Storage for Image & Video Evidence
+    supabase_url: str | None = Field(default=None)
+    supabase_secret_key: str | None = Field(default=None)
+    supabase_storage_bucket: str = Field(default="grievance-evidence")
+    supabase_storage_enabled: bool = Field(default=False)
+    supabase_storage_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
+    evidence_signed_url_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+    evidence_probe_timeout_seconds: float = Field(default=3.0, ge=0.5, le=15.0)
+
     # Rate Limiting (slowapi) — disabled automatically under pytest
     rate_limit_enabled: bool = Field(default=True)
 
@@ -128,7 +140,7 @@ class Settings(BaseSettings):
     langfuse_public_traces_enabled: bool = Field(default=False)
 
     # Citizen Registration OTP Verification
-    registration_otp_mode: Literal["database", "hashed"] = Field(default="database")
+    registration_otp_mode: Literal["database", "hashed", "emailjs"] = Field(default="database")
     registration_otp_expiry_minutes: int = Field(default=5, ge=1, le=60)
     registration_otp_max_attempts: int = Field(default=5, ge=1, le=20)
     registration_otp_resend_cooldown_seconds: int = Field(default=60, ge=5, le=600)

@@ -20,6 +20,7 @@ export interface HealthStatus {
   timestamp: string
   database: DatabaseHealthStatus
   ai?: AIHealthStatus | null
+  evidence_storage_enabled?: boolean
 }
 
 export async function fetchHealthStatus(signal?: AbortSignal): Promise<HealthStatus> {

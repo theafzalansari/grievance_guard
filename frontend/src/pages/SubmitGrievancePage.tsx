@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Button,
@@ -21,9 +21,9 @@ import {
   Container,
   Footer,
   Navbar,
-  PhotoUploadInput,
   VoiceInputButton,
 } from '../components'
+import { EvidenceUploadInput } from '../components/EvidenceUploadInput'
 import { LinkedIncidentCard } from '../components/LinkedIncidentCard'
 import { INTAKE_COPY, LANGUAGE_OPTIONS } from '../data/intakeCopy'
 import { useReferenceData } from '../hooks/useReferenceData'
@@ -32,12 +32,15 @@ import {
   analyzeComplaintWithAI,
   type IntakeAnalyzeResponse,
 } from '../services/aiIntakeService'
+import type { SelectedVideoEvidence } from '../services/evidenceMedia'
 import {
   createGrievance,
+  createGrievanceWithEvidence,
   type Grievance,
   type GrievanceAttachment,
   type GrievanceLanguage,
 } from '../services/grievanceService'
+import { fetchHealthStatus } from '../services/healthService'
 import type { CategoryReference } from '../services/referenceService'
 import { appendTranscript, type TranscribeResponse } from '../services/transcriptionService'
 
@@ -70,6 +73,10 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [attachments, setAttachments] = useState<GrievanceAttachment[]>([])
+  const [evidenceImageFiles, setEvidenceImageFiles] = useState<File[]>([])
+  const [selectedVideo, setSelectedVideo] = useState<SelectedVideoEvidence | null>(null)
+  const [evidenceStorageEnabled, setEvidenceStorageEnabled] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const [originalText, setOriginalText] = useState<string | null>(null)
   const [selectedCategoryName, setSelectedCategoryName] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
@@ -94,6 +101,18 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
 
   const [submittedGrievance, setSubmittedGrievance] = useState<Grievance | null>(null)
   const [copiedId, setCopiedId] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchHealthStatus(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setEvidenceStorageEnabled(Boolean(res?.evidence_storage_enabled))
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   const copy = INTAKE_COPY[language]
   const uiLang: UiLanguage = language === 'Hindi' ? 'hi' : language === 'Marathi' ? 'mr' : 'en'
@@ -339,6 +358,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     submittingRef.current = true
     setSubmitting(true)
     setSubmitError(null)
+    setUploadProgress(null)
     setErrors({})
 
     try {
@@ -347,11 +367,10 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
         aiAnalysis?.extracted_fields.category_id === selectedCategoryRecord.category_id
           ? analysisToken
           : undefined
-      const created = await createGrievance({
+      const basePayload = {
         title: title.trim(),
         description: description.trim(),
         complaint_text: originalText ?? description.trim(),
-        ...(attachments.length > 0 ? { attachments } : {}),
         language,
         category_id: selectedCategoryRecord.category_id,
         category: selectedCategoryRecord.category,
@@ -367,7 +386,19 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
           taluka: taluka.trim(),
           village_or_city: locality.trim(),
         },
-      })
+      }
+      const useMultipart =
+        selectedVideo !== null || (evidenceStorageEnabled && evidenceImageFiles.length > 0)
+      const created = useMultipart
+        ? await createGrievanceWithEvidence(
+            basePayload,
+            { images: evidenceImageFiles, video: selectedVideo?.file ?? null },
+            { onProgress: (pct) => setUploadProgress(pct) },
+          )
+        : await createGrievance({
+            ...basePayload,
+            ...(attachments.length > 0 ? { attachments } : {}),
+          })
       setSubmittedGrievance(created)
     } catch (err: unknown) {
       const message =
@@ -378,6 +409,7 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     } finally {
       submittingRef.current = false
       setSubmitting(false)
+      setUploadProgress(null)
     }
   }
 
@@ -397,6 +429,17 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
     setNaturalComplaint('')
     setTitle('')
     setDescription('')
+    setAttachments([])
+    setEvidenceImageFiles([])
+    if (selectedVideo?.previewUrl) {
+      try {
+        URL.revokeObjectURL(selectedVideo.previewUrl)
+      } catch {
+        // Ignore
+      }
+    }
+    setSelectedVideo(null)
+    setUploadProgress(null)
     setOriginalText(null)
     setAiAnalysis(null)
     setAnalysisToken(null)
@@ -1115,10 +1158,18 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             className="border-t"
                             style={{ borderColor: 'var(--color-hairline)' }}
                           >
-                            <PhotoUploadInput
+                            <EvidenceUploadInput
                               attachments={attachments}
+                              imageFiles={evidenceImageFiles}
+                              video={selectedVideo}
                               language={language}
-                              onChange={setAttachments}
+                              uploadProgress={uploadProgress}
+                              disabled={submitting}
+                              onChange={({ attachments: nextAtts, imageFiles: nextFiles, video: nextVid }) => {
+                                setAttachments(nextAtts)
+                                setEvidenceImageFiles(nextFiles)
+                                setSelectedVideo(nextVid)
+                              }}
                             />
                           </div>
                         </div>
@@ -1468,20 +1519,40 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                             {description.trim()}
                           </dd>
                         </div>
-                        {attachments.length > 0 && (
+                        {(attachments.length > 0 || selectedVideo !== null) && (
                           <div className="sm:col-span-2">
                             <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                              Evidence Photos
+                              Evidence Photos &amp; Video
                             </dt>
-                            <dd className="m-0 mt-2 flex flex-wrap gap-2">
-                              {attachments.map((attachment) => (
-                                <img
-                                  key={attachment.id}
-                                  src={`data:${attachment.mime_type};base64,${attachment.data_base64}`}
-                                  alt={attachment.filename}
-                                  className="h-20 w-20 rounded border border-[var(--color-hairline)] object-cover"
-                                />
-                              ))}
+                            <dd className="m-0 mt-2 flex flex-col gap-2">
+                              {attachments.length > 0 && (
+                                <div className="flex flex-wrap gap-2">
+                                  {attachments.map((attachment) => (
+                                    <img
+                                      key={attachment.id}
+                                      src={`data:${attachment.mime_type};base64,${attachment.data_base64}`}
+                                      alt={attachment.filename}
+                                      className="h-20 w-20 rounded border border-[var(--color-hairline)] object-cover"
+                                    />
+                                  ))}
+                                </div>
+                              )}
+                              {selectedVideo && (
+                                <div className="flex flex-col gap-1">
+                                  <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
+                                    {selectedVideo.filename}
+                                    {selectedVideo.duration_seconds !== null ? ` (${selectedVideo.duration_seconds}s)` : ''}
+                                  </span>
+                                  {selectedVideo.previewUrl && (
+                                    <video
+                                      controls
+                                      preload="metadata"
+                                      src={selectedVideo.previewUrl}
+                                      className="max-h-48 w-full rounded bg-black"
+                                    />
+                                  )}
+                                </div>
+                              )}
                             </dd>
                           </div>
                         )}
@@ -1628,22 +1699,27 @@ export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }
                       {submitError && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2.5 p-4"
+                          className="flex flex-wrap items-center justify-between gap-2.5 p-4"
                           style={{
                             backgroundColor: 'var(--color-surface)',
                             border: '1px solid var(--color-primary)',
                             borderRadius: 'var(--radius-xs)',
                           }}
                         >
-                          <AlertCircle
-                            size={18}
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                            style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
-                          />
-                          <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
-                            {submitError}
-                          </p>
+                          <div className="flex items-start gap-2.5">
+                            <AlertCircle
+                              size={18}
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                              style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
+                            />
+                            <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
+                              {submitError}
+                            </p>
+                          </div>
+                          <Button variant="secondary" disabled={submitting} onClick={handleFinalSubmit}>
+                            {tNearby('evidence.retryBtn')}
+                          </Button>
                         </div>
                       )}
 

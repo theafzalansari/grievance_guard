@@ -183,6 +183,8 @@ class AuthService:
     async def initiate_citizen_registration(
         self,
         payload: RegisterRequest,
+        *,
+        email_service: EmailJSService | None = None,
     ) -> RegisterInitiateResponse:
         """Create/refresh an unverified citizen account and persist a 6-digit OTP in MongoDB."""
         if self._settings.app_env == "production" and self._settings.registration_otp_mode == "database":
@@ -250,11 +252,37 @@ class AuthService:
         }
         await self._repo.create_registration_otp(otp_doc)
 
+        use_emailjs_otp = self._settings.registration_otp_mode == "emailjs"
+        if use_emailjs_otp:
+            sender = email_service or EmailJSService(self._settings)
+            try:
+                await sender.send_registration_otp_email(
+                    to_email=payload.email,
+                    to_name=payload.full_name,
+                    otp_code=otp_code,
+                    expiry_minutes=self._settings.registration_otp_expiry_minutes,
+                )
+            except (EmailJSConfigError, EmailJSDeliveryError) as exc:
+                await self._repo.invalidate_pending_registration_otps(email_norm)
+                logger.warning(
+                    "Registration OTP email delivery failed (%s); pending OTP invalidated.",
+                    type(exc).__name__,
+                )
+                raise RegistrationOtpError(
+                    "Unable to send verification OTP email. Please try again later.",
+                    code="otp_delivery_failed",
+                    status_code=503,
+                ) from exc
+
         return RegisterInitiateResponse(
             email=payload.email,
             expires_in_seconds=expiry_seconds,
             resend_cooldown_seconds=self._settings.registration_otp_resend_cooldown_seconds,
-            message="Verification OTP generated. Please enter the 6-digit code to activate your account.",
+            message=(
+                "Verification OTP sent to your email address. Please enter the 6-digit code to activate your account."
+                if use_emailjs_otp
+                else "Verification OTP generated. Please enter the 6-digit code to activate your account."
+            ),
         )
 
     async def verify_registration_otp(
@@ -339,6 +367,8 @@ class AuthService:
     async def resend_registration_otp(
         self,
         payload: RegisterResendOtpRequest,
+        *,
+        email_service: EmailJSService | None = None,
     ) -> RegisterResendOtpResponse:
         """Enforce cooldown & resend limits, invalidate old OTP, and issue a fresh 6-digit OTP."""
         now = datetime.now(timezone.utc)
@@ -394,12 +424,38 @@ class AuthService:
             }
         )
 
+        use_emailjs_otp = self._settings.registration_otp_mode == "emailjs"
+        if use_emailjs_otp:
+            sender = email_service or EmailJSService(self._settings)
+            try:
+                await sender.send_registration_otp_email(
+                    to_email=user_doc["email"],
+                    to_name=user_doc.get("full_name") or "Citizen",
+                    otp_code=otp_code,
+                    expiry_minutes=self._settings.registration_otp_expiry_minutes,
+                )
+            except (EmailJSConfigError, EmailJSDeliveryError) as exc:
+                await self._repo.invalidate_pending_registration_otps(email_norm)
+                logger.warning(
+                    "Resend registration OTP email delivery failed (%s); pending OTP invalidated.",
+                    type(exc).__name__,
+                )
+                raise RegistrationOtpError(
+                    "Unable to send verification OTP email. Please try again later.",
+                    code="otp_delivery_failed",
+                    status_code=503,
+                ) from exc
+
         return RegisterResendOtpResponse(
             email=payload.email,
             expires_in_seconds=expiry_seconds,
             resend_cooldown_seconds=self._settings.registration_otp_resend_cooldown_seconds,
             resends_remaining=max(0, self._settings.registration_otp_max_resends - new_resends),
-            message="A new verification OTP has been generated.",
+            message=(
+                "A new verification OTP has been sent to your email address."
+                if use_emailjs_otp
+                else "A new verification OTP has been generated."
+            ),
         )
 
     async def login(
