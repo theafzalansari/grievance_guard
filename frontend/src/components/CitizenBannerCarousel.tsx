@@ -161,7 +161,7 @@ export function CitizenBannerCarousel() {
         type="button"
         aria-label="Previous banner"
         onClick={showPrevious}
-        className="absolute left-3 top-1/2 z-10 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/85 text-[#09090b] shadow-sm backdrop-blur-sm transition hover:bg-white dark:border-[#262626] dark:bg-[#141414]/85 dark:text-[#fafafa] dark:hover:bg-[#141414]"
+        className="absolute left-3 top-1/2 z-10 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--color-hairline)] bg-[var(--color-navbar-bg)] text-[var(--color-ink)] shadow-sm backdrop-blur-sm transition-colors duration-150 hover:bg-[var(--color-surface)]"
       >
         <ChevronLeft size={19} aria-hidden="true" />
       </button>
@@ -169,12 +169,12 @@ export function CitizenBannerCarousel() {
         type="button"
         aria-label="Next banner"
         onClick={showNext}
-        className="absolute right-3 top-1/2 z-10 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/85 text-[#09090b] shadow-sm backdrop-blur-sm transition hover:bg-white dark:border-[#262626] dark:bg-[#141414]/85 dark:text-[#fafafa] dark:hover:bg-[#141414]"
+        className="absolute right-3 top-1/2 z-10 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--color-hairline)] bg-[var(--color-navbar-bg)] text-[var(--color-ink)] shadow-sm backdrop-blur-sm transition-colors duration-150 hover:bg-[var(--color-surface)]"
       >
         <ChevronRight size={19} aria-hidden="true" />
       </button>
 
-      <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/75 px-2.5 py-1.5 shadow-sm backdrop-blur-sm dark:bg-[#141414]/75">
+      <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[var(--color-navbar-bg)] px-2 py-1 shadow-sm backdrop-blur-sm">
         {slides.map((slide, index) => (
           <button
             key={slide.image}
@@ -182,7 +182,7 @@ export function CitizenBannerCarousel() {
             aria-label={`Go to banner ${index + 1}`}
             aria-pressed={index === activeIndex}
             onClick={() => goTo(index, index > activeIndex ? 1 : -1)}
-            className={`h-2 rounded-full transition-all ${index === activeIndex ? 'w-6 bg-[#09090b] dark:bg-[#f0e2c8]' : 'w-2 bg-[#09090b]/35 dark:bg-[#f0e2c8]/45'}`}
+            className="grid size-6 place-items-center rounded-full after:h-2 after:w-2 after:rounded-full after:bg-[var(--color-muted)] after:transition-all after:duration-150 aria-pressed:after:w-6 aria-pressed:after:bg-[var(--color-primary)]"
           />
         ))}
       </div>

@@ -128,9 +128,7 @@ export function AuditLogsPage() {
         <Card>
           <div className="flex items-center gap-2">
             <AlertCircle size={18} strokeWidth={1.75} style={{ color: 'var(--color-primary)' }} />
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
-              {error}
-            </p>
+            <p className="gg-state" data-state="error" role="alert">{error}</p>
           </div>
         </Card>
       )}
@@ -260,17 +258,13 @@ export function AuditLogsPage() {
 
         {loading && (
           <div className="px-6 py-10 text-center">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              Loading audit trail…
-            </p>
+            <p className="gg-state" data-state="loading" role="status">Loading audit trail…</p>
           </div>
         )}
 
         {!loading && logs && logs.items.length === 0 && (
           <div className="px-6 py-10 text-center">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              No audit events match the selected filters.
-            </p>
+            <p className="gg-state" data-state="empty">No audit events match the selected filters.</p>
           </div>
         )}
 

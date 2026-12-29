@@ -1,7 +1,10 @@
+import { CaseQueue } from '../../components/CaseQueue'
+import { CaseEvidence } from '../../components/CaseEvidence'
 import { ThemedSelect } from '../../components/ThemedSelect'
-import { ChevronLeft, ChevronRight, Eye, RefreshCw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Button, Card, Modal } from '../../components'
 import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../../components'
 import { EvidenceViewerSection } from '../../components/EvidenceViewerSection'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
@@ -223,56 +226,18 @@ export function AdminGrievancesPage() {
 
       {error && (
         <Card surface="canvas">
-          <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error}</p>
         </Card>
       )}
 
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <p className="type-body-sm px-6 py-10 m-0 text-center" style={{ color: 'var(--color-muted)' }}>Loading grievances…</p>
+          <p className="gg-state" data-state="loading" role="status">Loading grievances…</p>
         ) : data && data.items.length === 0 ? (
-          <p className="type-body-sm px-6 py-10 m-0 text-center" style={{ color: 'var(--color-muted)' }}>No matching grievances found.</p>
+          <p className="gg-state" data-state="empty">No matching grievances found.</p>
         ) : (
           <>
-            <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left">
-                <thead>
-                  <tr style={{ backgroundColor: 'var(--color-surface)', borderBottom: '1px solid var(--color-hairline)' }}>
-                    <th className="type-body-xs px-5 py-3 w-[150px]">ID</th>
-                    <th className="type-body-xs px-4 py-3 min-w-[220px]">Title &amp; Department</th>
-                    <th className="type-body-xs px-4 py-3 w-[150px]">Priority</th>
-                    <th className="type-body-xs px-4 py-3 w-[170px]">Status</th>
-                    <th className="type-body-xs px-5 py-3 text-right sticky right-0 z-10 w-[110px]" style={{ backgroundColor: 'var(--color-surface)' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data?.items.map((item) => (
-                    <tr key={item.grievance_id} className="transition-colors hover:bg-[var(--color-surface-soft)]" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-                      <td className="px-5 py-3 type-body-xs font-mono font-semibold whitespace-nowrap">{item.grievance_id}</td>
-                      <td className="px-4 py-3 max-w-[260px]">
-                        <p className="type-body-sm m-0 font-medium truncate" title={item.title}>{item.title}</p>
-                        <p className="type-body-xs m-0 truncate" style={{ color: 'var(--color-muted)' }} title={`${item.assigned_department || 'Unassigned'} · ${item.location.taluka}`}>
-                          {item.assigned_department || 'Unassigned'} · {item.location.taluka}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 type-body-xs whitespace-nowrap">
-                        <PriorityBadge priority={(item.priority_band || item.priority || 'medium').toUpperCase()} />
-                        {typeof item.priority_score === 'number' ? ` (${item.priority_score}/125)` : ''}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <StatusBadge status={item.status} />
-                      </td>
-                      <td className="px-5 py-3 text-right whitespace-nowrap sticky right-0" style={{ backgroundColor: 'var(--color-canvas)' }}>
-                        <Button variant="secondary" onClick={() => void openModal(item)}>
-                          <Eye size={14} aria-hidden="true" />
-                          Manage
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <CaseQueue items={data?.items ?? []} action="Manage" onOpen={openModal} />
             {data && data.total_pages > 1 && (
               <div className="flex items-center justify-between px-6 py-3" style={{ backgroundColor: 'var(--color-surface)' }}>
                 <span className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
@@ -292,7 +257,7 @@ export function AdminGrievancesPage() {
         )}
       </Card>
 
-      <Modal
+      <Modal drawer
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title={selected ? `Admin Case Control · ${selected.grievance_id}` : 'Case Control'}
@@ -380,6 +345,7 @@ export function AdminGrievancesPage() {
               </div>
             )}
 
+            <CaseEvidence record={selected} />
             <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="officer" />
           </div>
         )}

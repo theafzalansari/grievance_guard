@@ -1,3 +1,4 @@
+import { RecordIdentity } from '../../components/RecordIdentity'
 import { Building2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -52,11 +53,11 @@ export function AdminDepartmentsPage() {
         </Button>
       </div>
 
-      {error && <Card surface="canvas"><p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>{error}</p></Card>}
+      {error && <Card surface="canvas"><p className="gg-state" data-state="error" role="alert">{error}</p></Card>}
 
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <p className="type-body-sm px-6 py-10 m-0 text-center" style={{ color: 'var(--color-muted)' }}>Loading departments…</p>
+          <p className="gg-state" data-state="loading" role="status">Loading departments…</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
@@ -80,7 +81,7 @@ export function AdminDepartmentsPage() {
                     className="cursor-pointer"
                     style={{ borderBottom: '1px solid var(--color-hairline)' }}
                   >
-                    <td className="px-6 py-3 type-body-sm font-semibold" style={{ color: 'var(--color-primary)' }}>{d.department_name}</td>
+                    <td className="px-6 py-3 type-body-sm font-semibold" style={{ color: 'var(--color-primary)' }}><RecordIdentity kind="person" title={d.department_name} /></td>
                     <td className="px-4 py-3 type-body-xs">{d.staff_count}</td>
                     <td className="px-4 py-3 type-body-xs">{d.total_assigned}</td>
                     <td className="px-4 py-3 type-body-xs">{d.pending}</td>

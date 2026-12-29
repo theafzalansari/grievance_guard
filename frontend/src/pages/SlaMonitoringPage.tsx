@@ -143,9 +143,7 @@ export function SlaMonitoringPage() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <AlertCircle size={18} strokeWidth={1.75} style={{ color: 'var(--color-primary)' }} />
-              <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
-                {error}
-              </p>
+              <p className="gg-state" data-state="error" role="alert">{error}</p>
             </div>
             <Button variant="secondary" onClick={refresh}>
               Retry
@@ -211,6 +209,28 @@ export function SlaMonitoringPage() {
         />
       </div>
 
+      {/* Filters */}
+      <Card className="mb-0">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>SLA Status</span>
+            <ThemedSelect value={filters.sla_status ?? ''} onChange={(e) => updateFilter({ sla_status: e.target.value as SlaStatus | '' })} className="px-3 type-body-sm" style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)', backgroundColor: 'var(--color-canvas)', color: 'var(--color-ink)' }}>
+              {SLA_STATUSES.map((st) => <option key={st || 'all'} value={st}>{st || 'All SLA Statuses'}</option>)}
+            </ThemedSelect>
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Department ID</span>
+            <input type="text" placeholder="e.g. D002" value={filters.department_id ?? ''} onChange={(e) => updateFilter({ department_id: e.target.value })} className="px-3 type-body-sm focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-0" style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)', backgroundColor: 'var(--color-canvas)', color: 'var(--color-ink)', outline: 'none' }} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Priority</span>
+            <ThemedSelect value={filters.priority ?? ''} onChange={(e) => updateFilter({ priority: e.target.value })} className="px-3 type-body-sm" style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)', backgroundColor: 'var(--color-canvas)', color: 'var(--color-ink)' }}>
+              {PRIORITIES.map((p) => <option key={p || 'all'} value={p}>{p ? p.toUpperCase() : 'All Priorities'}</option>)}
+            </ThemedSelect>
+          </label>
+        </div>
+      </Card>
+
       {/* Predictive Evaluation & Proactive Alerts */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -259,83 +279,6 @@ export function SlaMonitoringPage() {
         )}
       </Card>
 
-      {/* Filters */}
-      <Card>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-              SLA Status
-            </span>
-            <ThemedSelect
-              value={filters.sla_status ?? ''}
-              onChange={(e) => updateFilter({ sla_status: e.target.value as SlaStatus | '' })}
-              className="px-3 type-body-sm"
-              style={{
-                minHeight: 'var(--target-min-height)',
-                borderRadius: 'var(--radius-xs)',
-                border: '1px solid var(--color-hairline)',
-                backgroundColor: 'var(--color-canvas)',
-                color: 'var(--color-ink)',
-              }}
-            >
-              {SLA_STATUSES.map((st) => (
-                <option key={st || 'all'} value={st}>
-                  {st || 'All SLA Statuses'}
-                </option>
-              ))}
-            </ThemedSelect>
-          </label>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-              Department ID
-            </span>
-            <input
-              type="text"
-              placeholder="e.g. D002"
-              value={filters.department_id ?? ''}
-              onChange={(e) => updateFilter({ department_id: e.target.value })}
-              className="px-3 type-body-sm"
-              style={{
-                minHeight: 'var(--target-min-height)',
-                borderRadius: 'var(--radius-xs)',
-                border: '1px solid var(--color-hairline)',
-                backgroundColor: 'var(--color-canvas)',
-                color: 'var(--color-ink)',
-              }}
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-              Priority
-            </span>
-            <ThemedSelect
-              value={filters.priority ?? ''}
-              onChange={(e) => updateFilter({ priority: e.target.value })}
-              className="px-3 type-body-sm"
-              style={{
-                minHeight: 'var(--target-min-height)',
-                borderRadius: 'var(--radius-xs)',
-                border: '1px solid var(--color-hairline)',
-                backgroundColor: 'var(--color-canvas)',
-                color: 'var(--color-ink)',
-              }}
-            >
-              {PRIORITIES.map((p) => (
-                <option
-                  key={p || 'all'}
-                  value={p}
-                  data-dot-color={p === 'critical' ? '#dc2626' : p === 'high' ? '#ea580c' : p === 'medium' ? '#d97706' : p === 'low' ? '#059669' : undefined}
-                >
-                  {p ? p.toUpperCase() : 'All Priorities'}
-                </option>
-              ))}
-            </ThemedSelect>
-          </label>
-        </div>
-      </Card>
-
       {/* SLA Grievances Table */}
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         <div
@@ -360,9 +303,7 @@ export function SlaMonitoringPage() {
 
         {!loading && grievances && grievances.items.length === 0 && (
           <div className="px-6 py-10 text-center">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              No grievances match the selected SLA filters.
-            </p>
+            <p className="gg-state" data-state="empty">No grievances match the selected SLA filters.</p>
           </div>
         )}
 
@@ -508,9 +449,7 @@ export function SlaMonitoringPage() {
 
         {!loading && escalations && escalations.items.length === 0 && (
           <div className="px-6 py-8 text-center">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>
-              No SLA escalations recorded yet.
-            </p>
+            <p className="gg-state" data-state="empty">No SLA escalations recorded yet.</p>
           </div>
         )}
 

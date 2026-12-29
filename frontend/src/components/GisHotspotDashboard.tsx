@@ -29,11 +29,11 @@ const NANDED_CENTER: [number, number] = [19.1383, 77.521]
 
 type PriorityLevel = 'critical' | 'high' | 'medium' | 'low'
 
-const PRIORITY_MARKER_STYLES: Record<PriorityLevel, { color: string; fillColor: string; fillOpacity: number; label: string }> = {
-  critical: { color: '#dc2626', fillColor: '#ef4444', fillOpacity: 0.42, label: 'Critical' },
-  high: { color: '#ea580c', fillColor: '#f97316', fillOpacity: 0.4, label: 'High' },
-  medium: { color: '#d97706', fillColor: '#f59e0b', fillOpacity: 0.38, label: 'Medium' },
-  low: { color: '#059669', fillColor: '#10b981', fillOpacity: 0.38, label: 'Low' },
+const PRIORITY_MARKER_STYLES: Record<PriorityLevel, { color: string; label: string }> = {
+  critical: { color: 'var(--priority-critical)', label: 'Critical' },
+  high: { color: 'var(--priority-high)', label: 'High' },
+  medium: { color: 'var(--priority-medium)', label: 'Medium' },
+  low: { color: 'var(--priority-low)', label: 'Low' },
 }
 
 function hotspotPriority(hotspot: GisHotspotItem): PriorityLevel {
@@ -136,42 +136,48 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
   const grievanceTargetBase = scope === 'department' ? '/department/grievances' : '/app/grievances'
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="gg-gis flex flex-col gap-6">
       <style>{`
+        .gg-hotspot-tooltip.leaflet-tooltip,
+        .gg-map-priority-legend,
+        .gg-gis .leaflet-control-zoom,
+        .gg-gis .leaflet-control-attribution {
+          background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+          color: var(--color-ink);
+          border: 1px solid var(--color-hairline-strong);
+          border-radius: var(--radius-sm);
+          box-shadow: var(--shadow-sm);
+          backdrop-filter: blur(10px);
+        }
+        .gg-gis .leaflet-control-zoom {
+          overflow: hidden;
+        }
+        .gg-gis .leaflet-control-zoom a {
+          display: grid;
+          place-items: center;
+          width: 36px;
+          height: 36px;
+          background: transparent;
+          border-color: var(--color-hairline);
+          color: var(--color-ink);
+        }
+        .gg-gis .leaflet-control-zoom a:hover {
+          background: var(--color-surface-soft);
+        }
+        .gg-gis .leaflet-control-attribution a {
+          display: inline-flex;
+          align-items: center;
+          min-height: 24px;
+          color: var(--color-link);
+        }
         .gg-hotspot-tooltip.leaflet-tooltip {
-          background: #ffffff !important;
-          opacity: 1 !important;
-          border: 1px solid #e6e0d4 !important;
-          border-radius: 8px;
-          box-shadow: 0 4px 14px rgba(9, 9, 11, 0.16);
-          color: #09090b !important;
+          white-space: normal;
+          width: max-content;
+          max-width: min(70vw, 260px);
+          padding: 10px 12px;
         }
         .gg-hotspot-tooltip.leaflet-tooltip::before {
-          background: #ffffff;
-          border-color: #e6e0d4;
-        }
-        .dark .gg-hotspot-tooltip.leaflet-tooltip,
-        [data-theme="dark"] .gg-hotspot-tooltip.leaflet-tooltip {
-          background: #141414 !important;
-          border-color: #262626 !important;
-          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
-          color: #fafafa !important;
-        }
-        .dark .gg-hotspot-tooltip.leaflet-tooltip::before,
-        [data-theme="dark"] .gg-hotspot-tooltip.leaflet-tooltip::before {
-          background: #141414;
-          border-color: #262626;
-        }
-        .gg-map-priority-legend {
-          background: #ffffff;
-          border-color: #e6e0d4;
-          color: #09090b;
-        }
-        .dark .gg-map-priority-legend,
-        [data-theme="dark"] .gg-map-priority-legend {
-          background: #141414;
-          border-color: #262626;
-          color: #fafafa;
+          display: none;
         }
         .gg-priority-pin-icon {
           background: transparent;
@@ -214,11 +220,13 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
           border: 1px solid var(--color-hairline);
           background: transparent;
           color: inherit;
-          transition: background-color 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+          transition: background-color 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
         }
-        .dark .gg-map-priority-button,
-        [data-theme="dark"] .gg-map-priority-button {
-          border-color: #3f3f46;
+        .gg-map-priority-button:hover {
+          background: var(--color-surface-soft);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .gg-priority-pin-active::before { animation: none; }
         }
       `}</style>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,11 +258,11 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
       </div>
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <KpiCard label={t('gis.kpiMapped')} value={loading ? '…' : <NumberTicker value={data?.summary.mapped_hotspots ?? 0} />} caption="Taluka centroids" delta="GIS" icon={MapPin} />
-        <KpiCard label={t('gis.kpiOpen')} value={loading ? '…' : <NumberTicker value={data?.summary.total_open_grievances ?? 0} />} caption="Active cases" delta="Open" icon={AlertCircle} />
-        <KpiCard label={t('gis.kpiResolved')} value={loading ? '…' : <NumberTicker value={data?.summary.total_resolved_grievances ?? 0} />} caption="Closed / resolved" delta="Done" icon={CheckCircle2} />
-        <KpiCard label={t('gis.kpiUnmapped')} value={loading ? '…' : <NumberTicker value={data?.summary.unmapped_hotspots ?? 0} />} caption="Unmatched talukas" delta="Review" icon={Layers} />
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <KpiCard label={t('gis.kpiMapped')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.mapped_hotspots ?? 0} />} caption="Taluka centroids" delta="GIS" icon={MapPin} />
+        <KpiCard label={t('gis.kpiOpen')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.total_open_grievances ?? 0} />} caption="Active cases" delta="Open" icon={AlertCircle} />
+        <KpiCard tone="green" label={t('gis.kpiResolved')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.total_resolved_grievances ?? 0} />} caption="Closed / resolved" delta="Done" icon={CheckCircle2} />
+        <KpiCard label={t('gis.kpiUnmapped')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.unmapped_hotspots ?? 0} />} caption="Unmatched talukas" delta="Review" icon={Layers} />
       </div>
 
       {/* Filters & Visualization Mode */}
@@ -304,10 +312,10 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
               style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)' }}
             >
               <option value="">All Priorities</option>
-              <option value="low" data-dot-color="#059669">LOW</option>
-              <option value="medium" data-dot-color="#d97706">MEDIUM</option>
-              <option value="high" data-dot-color="#ea580c">HIGH</option>
-              <option value="critical" data-dot-color="#dc2626">CRITICAL</option>
+              <option value="low" data-dot-color="var(--priority-low)">LOW</option>
+              <option value="medium" data-dot-color="var(--priority-medium)">MEDIUM</option>
+              <option value="high" data-dot-color="var(--priority-high)">HIGH</option>
+              <option value="critical" data-dot-color="var(--priority-critical)">CRITICAL</option>
             </ThemedSelect>
           </label>
           <label className="flex flex-col gap-1">
@@ -335,9 +343,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
       {error && (
         <Card surface="canvas">
           <div className="flex items-center justify-between gap-3">
-            <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-              {error}
-            </p>
+            <p className="gg-state" data-state="error" role="alert">{error}</p>
             <Button variant="secondary" onClick={refresh}>Retry</Button>
           </div>
         </Card>
@@ -348,14 +354,14 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
         <Card surface="canvas" className="lg:col-span-2" style={{ padding: 0, overflow: 'hidden' }}>
           {loading ? (
             <div className="py-16 text-center">
-              <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>{t('gis.loading')}</p>
+              <p className="gg-state" data-state="loading" role="status">{t('gis.loading')}</p>
             </div>
           ) : data && data.hotspots.length === 0 ? (
             <div className="py-16 px-6 text-center">
               <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>{t('gis.empty')}</p>
             </div>
           ) : (
-            <div className="relative z-0 isolate" style={{ height: '420px', width: '100%' }}>
+            <div className="relative z-0 isolate" style={{ height: 'clamp(360px, 56dvh, 580px)', width: '100%' }}>
               <div className="absolute inset-0 overflow-hidden">
                 <MapContainer
                   center={NANDED_CENTER}
@@ -406,7 +412,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
                 </MapContainer>
               </div>
               <div
-                className="gg-map-priority-legend absolute bottom-3 left-3 z-[500] flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border px-2.5 py-2 text-[11px] font-semibold shadow-md"
+                className="gg-map-priority-legend absolute bottom-10 left-3 z-[500] max-w-[calc(100%-1.5rem)] flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border px-2.5 py-2 text-[11px] font-semibold shadow-md"
                 aria-label="Priority legend: red critical, orange high, yellow medium, green low"
               >
                 {(['critical', 'high', 'medium', 'low'] as const).map((level) => {
@@ -418,10 +424,10 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => setSelectedPriority((current) => current === level ? null : level)}
-                      className="gg-map-priority-button inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold"
+                      className="gg-map-priority-button min-h-8 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold"
                       style={isSelected ? {
                         borderColor: markerStyle.color,
-                        backgroundColor: `color-mix(in srgb, ${markerStyle.color} 12%, white)`,
+                        backgroundColor: `color-mix(in srgb, ${markerStyle.color} 16%, var(--color-surface))`,
                         boxShadow: `0 0 0 2px color-mix(in srgb, ${markerStyle.color} 28%, transparent)`,
                       } : undefined}
                     >
@@ -457,7 +463,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
         <Card surface="canvas">
           <h3 className="type-heading-sm m-0 mb-3">{t('gis.detailTitle')}</h3>
           {detailLoading ? (
-            <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>Loading hotspot details…</p>
+            <p className="gg-state" data-state="loading" role="status">Loading hotspot details…</p>
           ) : !selectedDetail ? (
             <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{t('gis.selectPrompt')}</p>
           ) : (

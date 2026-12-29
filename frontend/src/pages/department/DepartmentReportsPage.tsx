@@ -32,7 +32,7 @@ export function DepartmentReportsPage() {
     <div className="flex flex-col gap-6">
       {error && (
         <Card surface="canvas">
-          <p className="type-body-sm m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error}</p>
         </Card>
       )}
 
@@ -46,7 +46,7 @@ export function DepartmentReportsPage() {
       <Card surface="canvas">
         <h2 className="type-heading-sm mb-3">Category-wise Distribution</h2>
         {data && Object.keys(data.category_distribution).length === 0 ? (
-          <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>No category records yet.</p>
+          <p className="gg-state" data-state="empty">No category records yet.</p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {Object.entries(data?.category_distribution ?? {}).map(([cat, count]) => (

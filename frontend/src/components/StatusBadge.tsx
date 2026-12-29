@@ -47,7 +47,7 @@ const STATUS_META_MAP: Record<string, SemanticStatusMeta> = {
   submitted: { tone: 'blue', label: 'Submitted' },
   assigned: { tone: 'blue', label: 'Assigned' },
   triaged: { tone: 'blue', label: 'Triaged' },
-  in_progress: { tone: 'blue', label: 'In Progress' },
+  in_progress: { tone: 'amber', label: 'In Progress' },
   active: { tone: 'blue', label: 'Active' },
   info: { tone: 'blue', label: 'Information' },
   information: { tone: 'blue', label: 'Information' },
@@ -101,7 +101,7 @@ export function StatusBadge({ status, label, showIcon = true, className = '' }: 
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold leading-tight whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold max-w-full leading-snug whitespace-normal ${className}`}
       style={{
         backgroundColor: `var(--status-${meta.tone}-bg)`,
         border: `1px solid var(--status-${meta.tone}-border)`,
@@ -110,7 +110,7 @@ export function StatusBadge({ status, label, showIcon = true, className = '' }: 
       title={meta.label}
     >
       {showIcon && <StatusToneIcon tone={meta.tone} />}
-      <span>{meta.label}</span>
+      <span className="min-w-0">{meta.label}</span>
     </span>
   )
 }

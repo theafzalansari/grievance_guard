@@ -1,3 +1,4 @@
+import { PortalHeader } from '../components/PortalHeader'
 import {
   AlertCircle,
   ArrowRight,
@@ -73,31 +74,7 @@ export function HomePage() {
 
   return (
     <div className="flex flex-col" style={{ gap: 'var(--space-xxl)' }}>
-      {/* Welcome Section */}
-      <section
-        aria-labelledby="welcome-heading"
-        className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between"
-        style={{
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-hairline)',
-          borderRadius: 'var(--radius-sm)',
-          padding: 'var(--space-xl)',
-        }}
-      >
-        <div style={{ maxWidth: '680px' }}>
-          <p className="type-body-xs m-0 mb-2" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            {t('overview.badge')}
-          </p>
-
-          <h2 id="welcome-heading" className="type-heading-xl">
-            {t('overview.title')}
-          </h2>
-          <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
-            {t('overview.subtitle')}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+      <PortalHeader eyebrow={t('sidebar.roleOfficer')} title={t('overview.title')} subtitle={t('overview.subtitle')}>
           <Button variant="primary" onClick={() => navigate('/app/intake')}>
             <MessageSquarePlus size={16} strokeWidth={1.75} aria-hidden="true" />
             {t('overview.citizenIntake')}
@@ -106,8 +83,7 @@ export function HomePage() {
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
             {t('overview.systemSettings')}
           </Button>
-        </div>
-      </section>
+      </PortalHeader>
 
       {/* Real-time KPI Summary */}
       <section aria-labelledby="kpi-heading">
@@ -157,43 +133,39 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <KpiCard
             label={t('dashboard.totalGrievances')}
             value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.total_grievances} /> : '—'}
-            caption="Operational MongoDB records"
-            delta="Live count"
+            tone="neutral"
             icon={FileText}
           />
           <KpiCard
             label={t('dashboard.pendingReview')}
             value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.pending_review} /> : '—'}
-            caption="Submitted, triaged, in review, escalated"
-            delta="Active queue"
+            tone="amber"
             icon={Inbox}
           />
           <KpiCard
             label={t('dashboard.slaAtRisk')}
             value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.sla_at_risk} /> : '—'}
-            caption="Elapsed category SLA days"
-            delta="Basic SLA check"
+            tone="amber"
             icon={AlertCircle}
           />
           <KpiCard
             label={t('dashboard.resolved')}
             value={isLoading ? <span className="inline-block h-7 w-14 animate-pulse rounded bg-[var(--color-hairline)]" /> : summaryData ? <NumberTicker value={summaryData.resolved} /> : '—'}
-            caption="Resolved or closed grievances"
-            delta="Completed"
+            tone="green"
             icon={CheckCircle2}
           />
         </div>
       </section>
 
       {/* Main Content Split: Recent Grievances + Operational Activity */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <div className="flex flex-col gap-6">
         <section
           aria-labelledby="recent-grievances-heading"
-          className="xl:col-span-8 flex flex-col"
+          className="flex w-full flex-col"
         >
           <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
             <div
@@ -348,7 +320,7 @@ export function HomePage() {
 
         <section
           aria-labelledby="sla-alerts-heading"
-          className="xl:col-span-4 flex flex-col gap-6"
+          className="grid grid-cols-1 gap-5 lg:grid-cols-2"
         >
           <Card surface="canvas">
             <div className="flex items-center justify-between mb-2">

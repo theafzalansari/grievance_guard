@@ -73,7 +73,7 @@ export function FaqSection() {
           {/* Right column: grouped hairline accordion */}
           <div className="lg:col-span-7 flex flex-col gap-8">
             {FAQ_GROUPS.map((group) => (
-              <div key={group.titleKey}>
+              <div key={group.titleKey} className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-surface)] px-5 pt-5">
                 <h3
                   className="text-[13px] font-medium pb-3"
                   style={{

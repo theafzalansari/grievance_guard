@@ -1,3 +1,5 @@
+import { StatusBadge } from '../../components/StatusBadge'
+import { RecordIdentity } from '../../components/RecordIdentity'
 import { RefreshCw, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -49,11 +51,11 @@ export function AdminOfficersPage() {
         </Button>
       </div>
 
-      {error && <Card surface="canvas"><p className="type-body-sm m-0" style={{ color: 'var(--color-primary)' }}>{error}</p></Card>}
+      {error && <Card surface="canvas"><p className="gg-state" data-state="error" role="alert">{error}</p></Card>}
 
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
         {loading ? (
-          <p className="type-body-sm px-6 py-10 m-0 text-center" style={{ color: 'var(--color-muted)' }}>Loading officers…</p>
+          <p className="gg-state" data-state="loading" role="status">Loading officers…</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
@@ -66,6 +68,7 @@ export function AdminOfficersPage() {
                   <th className="type-body-xs px-4 py-3">Resolved</th>
                   <th className="type-body-xs px-4 py-3">Overdue</th>
                   <th className="type-body-xs px-6 py-3 text-right">Last Activity</th>
+                  <th className="type-body-xs px-5 py-3 text-right">Role</th>
                 </tr>
               </thead>
               <tbody>
@@ -77,8 +80,7 @@ export function AdminOfficersPage() {
                     style={{ borderBottom: '1px solid var(--color-hairline)' }}
                   >
                     <td className="px-6 py-3">
-                      <p className="type-body-sm m-0 font-semibold" style={{ color: 'var(--color-primary)' }}>{o.full_name}</p>
-                      <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{o.email}</p>
+                      <RecordIdentity kind="person" title={o.full_name} meta={o.email} />
                     </td>
                     <td className="px-4 py-3 type-body-xs">{o.department_name || 'Global / Officer'}</td>
                     <td className="px-4 py-3 type-body-xs">{o.assigned_grievances}</td>
@@ -88,6 +90,7 @@ export function AdminOfficersPage() {
                     <td className="px-6 py-3 text-right type-body-xs" style={{ color: 'var(--color-muted)' }}>
                       {o.last_activity_at ? new Date(o.last_activity_at).toLocaleDateString() : 'Unavailable'}
                     </td>
+                    <td className="px-5 text-right"><StatusBadge status={o.role} showIcon={false} /></td>
                   </tr>
                 ))}
               </tbody>

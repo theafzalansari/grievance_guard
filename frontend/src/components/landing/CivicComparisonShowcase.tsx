@@ -350,9 +350,9 @@ export function CivicComparisonShowcase() {
           <span
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.08em]"
             style={{
-              backgroundColor: 'rgba(53, 168, 91, 0.12)',
-              border: '1px solid rgba(53, 168, 91, 0.28)',
-              color: '#35A85B',
+              backgroundColor: 'var(--color-primary-soft)',
+              border: '1px solid var(--color-hairline)',
+              color: 'var(--color-primary)',
             }}
           >
             <Globe size={12} aria-hidden="true" />
@@ -389,14 +389,14 @@ export function CivicComparisonShowcase() {
                 style={
                   selected
                     ? {
-                        backgroundColor: '#35A85B',
-                        border: '1px solid #35A85B',
-                        color: '#080D0A',
+                        backgroundColor: 'var(--color-primary)',
+                        border: '1px solid var(--color-primary)',
+                        color: 'white',
                       }
                     : {
-                        backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                        border: '1px solid rgba(255, 255, 255, 0.14)',
-                        color: '#DCE7E0',
+                        backgroundColor: 'var(--color-surface)',
+                        border: '1px solid var(--color-hairline)',
+                        color: 'var(--color-body)',
                       }
                 }
               >
@@ -410,17 +410,17 @@ export function CivicComparisonShowcase() {
         <div className="mx-auto mt-10 grid max-w-[1060px] gap-6 md:grid-cols-2">
           {/* Traditional Portals */}
           <div
-            className="flex flex-col justify-between rounded-3xl p-6 sm:p-8 backdrop-blur-xl"
+            className="flex flex-col justify-between rounded-2xl p-6 sm:p-8"
             style={{
-              backgroundColor: 'rgba(255, 255, 255, 0.03)',
-              border: '1px solid rgba(255, 255, 255, 0.10)',
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-hairline)',
             }}
           >
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span
                   className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em]"
-                  style={{ color: '#9BB0A3' }}
+                  style={{ color: 'var(--color-muted)' }}
                 >
                   <Clock size={13} aria-hidden="true" />
                   {copy.legacyBadge}
@@ -428,39 +428,39 @@ export function CivicComparisonShowcase() {
                 <span
                   className="rounded-full px-2.5 py-0.5 font-mono text-[11px]"
                   style={{
-                    backgroundColor: 'rgba(242, 140, 40, 0.14)',
-                    color: '#FCD34D',
+                    backgroundColor: 'var(--color-primary-soft)',
+                    color: '#92400e',
                   }}
                 >
                   {activeMetric.legacyStat}
                 </span>
               </div>
 
-              <h3 className="mt-4 text-[22px] font-bold tracking-[-0.02em] text-white/85">
+              <h3 className="mt-4 text-[22px] font-bold tracking-[-0.02em] text-[var(--color-ink)]">
                 {activeMetric.legacyTitle}
               </h3>
 
               <ul className="mt-5 space-y-3 list-none p-0 m-0">
                 {activeMetric.legacyPoints.map((pt) => (
-                  <li key={pt} className="flex items-start gap-2.5 text-[14px]" style={{ color: '#9BB0A3' }}>
-                    <XCircle size={16} className="mt-0.5 shrink-0 text-[#F28C28]" aria-hidden="true" />
+                  <li key={pt} className="flex items-start gap-2.5 text-[14px]" style={{ color: 'var(--color-muted)' }}>
+                    <XCircle size={16} className="mt-0.5 shrink-0 text-[#ae5418]" aria-hidden="true" />
                     <span>{pt}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="mt-7 pt-5" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-              <div className="flex items-center justify-between text-[12px] font-mono" style={{ color: '#9BB0A3' }}>
+            <div className="mt-7 pt-5" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+              <div className="flex items-center justify-between text-[12px] font-mono" style={{ color: 'var(--color-muted)' }}>
                 <span>Capability Coverage</span>
                 <span>{activeMetric.legacyScore}%</span>
               </div>
-              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-soft)]">
                 <div
                   className="h-full rounded-full transition-all duration-700 ease-out"
                   style={{
                     width: inView ? `${activeMetric.legacyScore}%` : '0%',
-                    backgroundColor: '#F28C28',
+                    backgroundColor: '#ae5418',
                   }}
                 />
               </div>
@@ -469,19 +469,18 @@ export function CivicComparisonShowcase() {
 
           {/* GrievanceGuard */}
           <div
-            className="flex flex-col justify-between rounded-3xl p-6 sm:p-8 backdrop-blur-xl"
+            className="flex flex-col justify-between rounded-2xl p-6 sm:p-8"
             style={{
-              background:
-                'linear-gradient(145deg, rgba(18, 61, 43, 0.58) 0%, rgba(8, 13, 10, 0.92) 100%)',
-              border: '1.5px solid rgba(53, 168, 91, 0.48)',
-              boxShadow: '0 24px 64px -18px rgba(53, 168, 91, 0.24)',
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-hairline)',
+              boxShadow: 'var(--shadow-md)',
             }}
           >
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span
                   className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em]"
-                  style={{ color: '#6EE7B7' }}
+                  style={{ color: 'var(--color-primary)' }}
                 >
                   <ShieldCheck size={14} aria-hidden="true" />
                   {copy.ggBadge}
@@ -489,39 +488,39 @@ export function CivicComparisonShowcase() {
                 <span
                   className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
                   style={{
-                    backgroundColor: 'rgba(53, 168, 91, 0.22)',
-                    color: '#6EE7B7',
+                    backgroundColor: 'var(--color-primary-soft)',
+                    color: 'var(--color-primary)',
                   }}
                 >
                   {activeMetric.ggStat}
                 </span>
               </div>
 
-              <h3 className="mt-4 text-[22px] font-bold tracking-[-0.02em] text-white">
+              <h3 className="mt-4 text-[22px] font-bold tracking-[-0.02em] text-[var(--color-ink)]">
                 {activeMetric.ggTitle}
               </h3>
 
               <ul className="mt-5 space-y-3 list-none p-0 m-0">
                 {activeMetric.ggPoints.map((pt) => (
-                  <li key={pt} className="flex items-start gap-2.5 text-[14px] text-white/90">
-                    <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#35A85B]" aria-hidden="true" />
+                  <li key={pt} className="flex items-start gap-2.5 text-[14px] text-[var(--color-body)]">
+                    <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--civic-trust)]" aria-hidden="true" />
                     <span>{pt}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="mt-7 pt-5" style={{ borderTop: '1px solid rgba(53,168,91,0.22)' }}>
-              <div className="flex items-center justify-between text-[12px] font-mono text-[#6EE7B7]">
+            <div className="mt-7 pt-5" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+              <div className="flex items-center justify-between text-[12px] font-mono text-[var(--color-primary)]">
                 <span>Capability Coverage</span>
                 <span>{activeMetric.ggScore}%</span>
               </div>
-              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-soft)]">
                 <div
                   className="h-full rounded-full transition-all duration-700 ease-out"
                   style={{
                     width: inView ? `${activeMetric.ggScore}%` : '0%',
-                    background: 'linear-gradient(90deg, #35A85B 0%, #6EE7B7 100%)',
+                    background: 'var(--color-primary)',
                   }}
                 />
               </div>

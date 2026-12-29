@@ -87,7 +87,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
           </Link>
 
           {/* Center: Product Navigation Links */}
-          <div className="hidden md:flex items-center gap-6 lg:gap-8">
+          <div className="hidden xl:flex items-center gap-6 lg:gap-8">
             {LANDING_LINKS.map((link) => (
               <a
                 key={link.href}
@@ -113,7 +113,7 @@ export function Navbar({ fixed = false }: NavbarProps) {
             </div>
             <Link
               to="/track-grievance"
-              className="hidden sm:inline-flex items-center type-body-sm px-3 no-underline hover:no-underline transition-opacity hover:opacity-70"
+              className="hidden lg:inline-flex items-center type-body-sm px-3 no-underline hover:no-underline transition-opacity hover:opacity-70"
               style={{
                 minHeight: 'var(--target-min-height)',
                 color: 'var(--color-ink)',
@@ -122,23 +122,24 @@ export function Navbar({ fixed = false }: NavbarProps) {
             >
               {t('nav.trackGrievance')}
             </Link>
-            <Button
-              variant="primary"
-              onClick={() =>
-                navigate(auth?.user ? getDefaultRouteForRole(auth.user.role) : '/login')
-              }
-              className="hidden sm:inline-flex"
-            >
-              <span>{auth?.user ? t('nav.myWorkspace') : t('nav.signIn')}</span>
-              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-            </Button>
+            <div className="hidden lg:block">
+              <Button
+                variant="primary"
+                onClick={() =>
+                  navigate(auth?.user ? getDefaultRouteForRole(auth.user.role) : '/login')
+                }
+              >
+                <span>{auth?.user ? t('nav.myWorkspace') : t('nav.signIn')}</span>
+                <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+              </Button>
+            </div>
 
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
               aria-expanded={mobileMenuOpen}
-              className="inline-flex md:hidden items-center justify-center cursor-pointer transition-colors rounded-lg"
+              className="inline-flex xl:hidden items-center justify-center cursor-pointer transition-colors rounded-lg"
               style={{
                 minWidth: 'var(--target-min-height)',
                 minHeight: 'var(--target-min-height)',
@@ -159,10 +160,10 @@ export function Navbar({ fixed = false }: NavbarProps) {
         {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
           <div
-            className="md:hidden px-4 pb-4 pt-2 flex flex-col gap-1"
+            className="xl:hidden max-h-[75dvh] overflow-y-auto px-4 pb-4 pt-2 flex flex-col gap-1"
             style={{ borderTop: '1px solid var(--color-hairline)' }}
           >
-            <div className="px-3 py-2 flex items-center justify-between gap-2">
+            <div className="px-2 py-2 flex flex-wrap items-center justify-between gap-2 sm:hidden">
               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
                 Language
               </span>

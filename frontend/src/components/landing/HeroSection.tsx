@@ -1,45 +1,27 @@
 import gsap from 'gsap'
 import {
   ArrowRight,
-  Eye,
-  Languages,
-  Scale,
+  FilePenLine,
+  Route,
+  CircleCheck,
   Search,
   ShieldCheck,
-  UserCheck,
+  ClipboardList,
 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useOptionalAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { getDefaultRouteForRole } from '../../services/authService'
 import { HeroShowcaseCarousel } from './HeroShowcaseCarousel'
 import { TypewriterHeadline } from './TypewriterHeadline'
+import { CivicSkyline } from './CivicSkyline'
 
-const CivicNetworkCanvas = lazy(() => import('./CivicNetworkCanvas'))
-const ShieldLogo3D = lazy(() => import('./ShieldLogo3D'))
-
-const TRUST_HIGHLIGHTS = [
-  {
-    icon: Languages,
-    titleKey: 'landing.trust1Label',
-    descKey: 'landing.trust1Detail',
-  },
-  {
-    icon: UserCheck,
-    titleKey: 'landing.trust2Label',
-    descKey: 'landing.trust2Detail',
-  },
-  {
-    icon: Eye,
-    titleKey: 'landing.trust3Label',
-    descKey: 'landing.trust3Detail',
-  },
-  {
-    icon: Scale,
-    titleKey: 'landing.trust4Label',
-    descKey: 'landing.trust4Detail',
-  },
+const STEPS = [
+  { icon: FilePenLine, title: 'landing.ml.bento1Title', detail: 'landing.ml.flow1Desc' },
+  { icon: Route, title: 'landing.ml.flow3Heading', detail: 'landing.ml.flow3Desc' },
+  { icon: ClipboardList, title: 'landing.ml.heroTrackCta', detail: 'landing.ml.flow4Desc' },
+  { icon: CircleCheck, title: 'landing.ml.flow5Heading', detail: 'landing.ml.flow5Desc' },
 ] as const
 
 export function HeroSection() {
@@ -71,32 +53,16 @@ export function HeroSection() {
     <section
       ref={heroRef}
       id="overview"
-      className="relative overflow-hidden landing-hero-gradient pt-28 pb-14 sm:pt-32 sm:pb-16 lg:pt-36 lg:pb-24"
-      style={{ scrollMarginTop: '72px' }}
+      className="civic-hero relative pb-12"
     >
-      <Suspense fallback={null}>
-        <CivicNetworkCanvas />
-      </Suspense>
-
-      <div className="landing-container relative z-10">
-        {/* Centered DESIGN.md First-Screen Hero Composition with Big Centered 3D Shield Backdrop */}
-        <div className="relative mx-auto max-w-[980px] min-h-[70svh] text-center flex flex-col items-center justify-center">
+      <div className="relative">
+        <CivicSkyline />
+        <div className="landing-container relative flex flex-col items-center text-center">
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center overflow-visible"
-          >
-            <div className="h-[360px] w-[360px] sm:h-[480px] sm:w-[480px] lg:h-[580px] lg:w-[580px] opacity-45">
-              <Suspense fallback={null}>
-                <ShieldLogo3D />
-              </Suspense>
-            </div>
-          </div>
-
-          <div
-            className="gg-hero-stagger inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-[12px] font-medium mb-6"
+            className="gg-hero-stagger inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-semibold mb-6"
             style={{
               backgroundColor: 'var(--color-surface)',
-              border: '1px solid var(--color-hairline-strong)',
+              border: '1px solid var(--color-hairline)',
               color: 'var(--color-link)',
             }}
           >
@@ -105,18 +71,18 @@ export function HeroSection() {
           </div>
 
           <TypewriterHeadline
-            className="text-[38px] leading-[1.04] font-bold tracking-[-0.04em] sm:text-[60px] lg:text-[72px] xl:text-[82px]"
+            className="civic-title"
             style={{ color: 'var(--color-ink)' }}
           />
 
           <p
-            className="gg-hero-stagger mt-6 text-[16px] leading-[1.6] sm:text-[20px] max-w-[700px] m-0"
+            className="gg-hero-stagger m-0 mt-5 max-w-[640px] text-base leading-[1.65] sm:text-[17px] text-pretty"
             style={{ color: 'var(--color-body)' }}
           >
             {t('landing.heroSubtitle')}
           </p>
 
-          <div className="gg-hero-stagger mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
+          <div className="gg-hero-stagger mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
             {isCitizen ? (
               <>
                 <Link
@@ -147,7 +113,7 @@ export function HeroSection() {
                   className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold no-underline hover:no-underline btn-mainline-secondary"
                 >
                   <Search size={16} strokeWidth={2} aria-hidden="true" />
-                  <span>{t('landing.ml.heroTrackCta')}</span>
+                  <span>{t('nav.trackGrievance')}</span>
                 </Link>
               </>
             ) : (
@@ -156,77 +122,44 @@ export function HeroSection() {
                   to="/citizen/login?next=/citizen/submit"
                   className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] no-underline hover:no-underline btn-mainline-primary"
                 >
-                  <span>{t('landing.citizenSignInCta')}</span>
+                  <span>{t('landing.ctaSubmit')}</span>
                   <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
                 </Link>
                 <Link
-                  to="/register"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold no-underline hover:no-underline btn-mainline-secondary"
-                >
-                  <span>{t('landing.registerCitizenCta')}</span>
-                </Link>
-                <Link
                   to="/track-grievance"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold no-underline hover:no-underline transition-colors hover:text-[var(--color-link)]"
-                  style={{ color: 'var(--color-ink)' }}
+                  className="btn-mainline-secondary inline-flex min-h-12 items-center justify-center gap-2 px-6 text-[15px] font-semibold"
                 >
                   <Search size={15} strokeWidth={2} aria-hidden="true" />
-                  <span>{t('landing.ml.heroTrackCta')}</span>
+                  <span>{t('nav.trackGrievance')}</span>
                 </Link>
               </>
             )}
           </div>
 
           {!user && (
-            <p className="mt-4 text-[13px] leading-[1.5] m-0" style={{ color: 'var(--color-muted)' }}>
-              {t('landing.authRequiredNote')}
-            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-4 text-[13px] font-medium underline-offset-4">
+              <Link to="/citizen/login?next=/citizen/submit">{t('landing.citizenSignInCta')}</Link>
+              <Link to="/register">{t('landing.registerCitizenCta')}</Link>
+            </div>
           )}
         </div>
+      </div>
 
-        {/* 4-Column Architectural Trust Strip */}
-        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {TRUST_HIGHLIGHTS.map((item) => {
-            const Icon = item.icon
-            return (
-              <div
-                key={item.titleKey}
-                className="gg-hero-stagger flex items-start gap-3 rounded-xl p-4"
-                style={{
-                  backgroundColor: 'var(--color-surface)',
-                  border: '1px solid var(--color-hairline)',
-                }}
-              >
-                <div
-                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                  style={{
-                    backgroundColor: 'var(--color-surface-soft)',
-                    border: '1px solid var(--color-hairline)',
-                    color: 'var(--color-link)',
-                  }}
-                >
-                  <Icon size={16} strokeWidth={1.85} aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <h2
-                    className="text-[14px] font-semibold leading-[1.3] m-0"
-                    style={{ color: 'var(--color-ink)' }}
-                  >
-                    {t(item.titleKey)}
-                  </h2>
-                  <p
-                    className="mt-1 text-[12.5px] leading-[1.45] m-0"
-                    style={{ color: 'var(--color-body)' }}
-                  >
-                    {t(item.descKey)}
-                  </p>
-                </div>
+      <div className="landing-container relative">
+        <ol className="civic-steps m-0 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
+          {STEPS.map(({ icon: Icon, title, detail }, index) => (
+            <li key={title} className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:p-6">
+              <div className="mb-5 flex items-center justify-between">
+                <span className="grid size-10 place-items-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
+                  <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
+                </span>
+                <span className="font-mono text-xs text-[var(--color-muted)]">0{index + 1}</span>
               </div>
-            )
-          })}
-        </div>
-
-        {/* 4-Slide Automatic Visual Feature Showcase */}
+              <h2 className="text-base font-bold leading-snug tracking-tight">{t(title)}</h2>
+              <p className="m-0 mt-1 text-[13px]">{t(detail)}</p>
+            </li>
+          ))}
+        </ol>
         <HeroShowcaseCarousel />
       </div>
     </section>

@@ -1,3 +1,5 @@
+import { RecordIdentity } from './RecordIdentity'
+import { StatusBadge } from './StatusBadge'
 import { MapPin, Users } from 'lucide-react'
 import { useLanguage } from '../contexts/LanguageContext'
 import type { LinkedIncidentSummary } from '../services/grievanceService'
@@ -20,21 +22,8 @@ export function LinkedIncidentCard({ incident }: LinkedIncidentCardProps) {
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="type-body-xs" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-          {t('nearby.linkedCardTitle')} · {incident.cluster_id}
-        </span>
-        <span
-          className="type-body-xs px-2.5 py-0.5"
-          style={{
-            backgroundColor: 'var(--color-canvas)',
-            border: '1px solid var(--color-hairline)',
-            borderRadius: 'var(--radius-full)',
-            color: 'var(--color-ink)',
-            fontWeight: 600,
-          }}
-        >
-          {incident.status}
-        </span>
+        <RecordIdentity kind="incident" title={`${t('nearby.linkedCardTitle')} · ${incident.cluster_id}`} />
+        <StatusBadge status={incident.status} label={incident.status} />
       </div>
       <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
         {incident.progress_summary}

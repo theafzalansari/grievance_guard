@@ -14,7 +14,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
   return (
     <div
-      className="flex min-h-screen"
+      className="gg-portal flex min-h-screen tabular-nums"
       style={{ backgroundColor: 'var(--color-canvas)' }}
     >
       <Sidebar

@@ -271,9 +271,7 @@ export function AdminUsersPage() {
         </div>
 
         {loading ? (
-          <p className="type-body-sm px-6 py-8 m-0 text-center" style={{ color: 'var(--color-muted)' }}>
-            Loading accounts…
-          </p>
+          <p className="gg-state" data-state="loading" role="status">Loading accounts…</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">

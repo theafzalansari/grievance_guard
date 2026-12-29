@@ -90,7 +90,7 @@ function SidebarLink({
               flexShrink: 0,
             }}
           />
-          {!collapsed && <span className="truncate">{item.label}</span>}
+          {!collapsed && <span className="min-w-0 py-2 leading-snug">{item.label}</span>}
         </>
       )}
     </NavLink>
@@ -339,9 +339,11 @@ export function Sidebar({
               </div>
             )}
           </div>
-          {auth?.user && !isCompact && (
+          {auth?.user && (
             <button
               type="button"
+              aria-label={t('nav.signOut')}
+              title={isCompact ? t('nav.signOut') : undefined}
               onClick={handleLogout}
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 type-body-xs cursor-pointer rounded-lg hover:bg-[var(--color-surface)]"
               style={{
@@ -352,8 +354,8 @@ export function Sidebar({
                 fontWeight: 500,
               }}
             >
-              <LogOut size={13} strokeWidth={1.75} aria-hidden="true" />
-              {t('nav.signOut')}
+              <LogOut className="shrink-0" size={15} strokeWidth={1.75} aria-hidden="true" />
+              {!isCompact && t('nav.signOut')}
             </button>
           )}
         </div>
@@ -365,7 +367,7 @@ export function Sidebar({
     <>
       {/* Desktop Fixed Sidebar */}
       <aside
-        className="hidden lg:block shrink-0"
+        className="hidden lg:block lg:h-screen shrink-0"
         style={{
           width: desktopWidth,
           transition: 'width 180ms ease',
@@ -384,10 +386,10 @@ export function Sidebar({
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-30 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0"
-            style={{ backgroundColor: 'rgba(0, 0, 0, 0.24)' }}
+            style={{ backgroundColor: 'var(--color-overlay)' }}
             onClick={onCloseMobile}
             aria-hidden="true"
           />

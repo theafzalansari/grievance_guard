@@ -28,8 +28,8 @@ function ShowcaseImageFrame({
     <div
       className="relative h-full w-full overflow-hidden rounded-xl"
       style={{
-        backgroundColor: '#080D0A',
-        border: '1px solid rgba(53, 168, 91, 0.28)',
+        backgroundColor: 'var(--color-canvas)',
+        border: '1px solid var(--color-hairline)',
       }}
     >
       <img
@@ -38,7 +38,7 @@ function ShowcaseImageFrame({
         width={width}
         height={height}
         loading="lazy"
-        className="h-full w-full object-cover transition-transform duration-500"
+        className="h-full w-full object-cover saturate-50 sepia-25 transition-transform duration-500"
       />
     </div>
   )
@@ -159,23 +159,23 @@ export function HeroShowcaseCarousel() {
         }
         touchStartXRef.current = null
       }}
-      className="mt-12 rounded-2xl p-3 sm:p-4"
+      className="mt-6 rounded-2xl p-2 sm:p-4"
       style={{
         backgroundColor: 'var(--color-surface)',
-        border: '1px solid var(--color-hairline-strong)',
+        border: '1px solid var(--color-hairline)',
         boxShadow: 'var(--shadow-md)',
       }}
     >
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center p-3 sm:p-6 rounded-xl" style={{ backgroundColor: 'var(--color-canvas)' }}>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center p-3 sm:p-6 rounded-xl" style={{ backgroundColor: 'var(--color-surface)' }}>
         {/* Left: Visual Illustration (Consistent 16:10 frame) */}
         <div className="lg:col-span-6 aspect-[16/10] w-full overflow-hidden rounded-xl border" style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-surface)' }}>
           {activeSlide.visual}
         </div>
 
         {/* Right: Narrative & Controls */}
-        <div className="lg:col-span-6 flex flex-col justify-between gap-4 min-h-[210px]">
+        <div className="lg:col-span-6 flex flex-col justify-between gap-4 min-h-[285px]">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-semibold mb-3" style={{ backgroundColor: 'var(--status-green-bg)', color: 'var(--status-green-text)', border: '1px solid var(--status-green-border)' }}>
+            <div className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-semibold mb-3" style={{ backgroundColor: 'var(--color-primary-soft)', color: 'var(--color-primary)', border: '1px solid var(--color-primary-border)' }}>
               <Icon size={14} strokeWidth={2} aria-hidden="true" />
               <span>{activeSlide.badge}</span>
             </div>
@@ -196,7 +196,7 @@ export function HeroShowcaseCarousel() {
 
           {/* Progress Dots & Manual Prev/Next */}
           <div className="flex items-center justify-between pt-3 border-t" style={{ borderColor: 'var(--color-hairline)' }}>
-            <div className="flex items-center gap-2" role="tablist" aria-label="Showcase slides">
+            <div className="flex items-center sm:gap-2" role="tablist" aria-label="Showcase slides">
               {slides.map((s, idx) => {
                 const isActive = idx === activeIndex
                 return (
@@ -207,13 +207,13 @@ export function HeroShowcaseCarousel() {
                     aria-selected={isActive}
                     aria-label={s.title}
                     onClick={() => setActiveIndex(idx)}
-                    className="min-w-[24px] min-h-[24px] p-2 bg-transparent flex items-center justify-center rounded-full cursor-pointer border-0"
+                    className="min-w-[24px] min-h-[24px] p-1 sm:p-2 bg-transparent flex items-center justify-center rounded-full cursor-pointer border-0"
                   >
                     <span
                       className="block h-2.5 rounded-full transition-all duration-200"
                       style={{
                         width: isActive ? '28px' : '10px',
-                        backgroundColor: isActive ? 'var(--color-link)' : 'var(--color-hairline-strong)',
+                        backgroundColor: isActive ? 'var(--color-link)' : 'var(--color-hairline)',
                       }}
                     />
                   </button>
