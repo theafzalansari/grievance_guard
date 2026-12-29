@@ -1,7 +1,11 @@
 """Mount under the shared API prefix during central integration."""
+import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 
 from app.api.auth_deps import require_admin
 from app.database.client import get_database
@@ -11,7 +15,36 @@ from .gates import GateResult, resolution_gate
 from .snapshot import FILES, PolicyError
 from .store import PolicyConflict, PolicyStore
 
-router = APIRouter(prefix="/live-policy", tags=["Live policy"])
+logger = logging.getLogger(__name__)
+
+
+class PrivatePolicyRoute(APIRoute):
+    """Keep rejected answers and raw validation inputs out of error responses."""
+
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def safe_handler(request):
+            try:
+                return await handle(request)
+            except RequestValidationError:
+                raise HTTPException(422, "Invalid policy request") from None
+
+        return safe_handler
+
+
+router = APIRouter(prefix="/live-policy", tags=["Live policy"], route_class=PrivatePolicyRoute)
+GATE_PROJECTION = {
+    "_id": 0,
+    **{key: 1 for key in (
+        "category_id", "location.taluka", "broad_location_taluka", "submission_date",
+        "created_at", "answers", "answers_json", "requires_human_review", "is_sensitive",
+        "identity_hiding_required", "auto_resolution_allowed", "live_policy_safeguards",
+        "live_policy_decision.require_review", "live_policy_decision.automatic_resolution_eligible",
+        "status", "attachments.id", "resolution_attachments.id", "resolution_note",
+        "complaint_evidence.evidence_type", "resolution_evidence.evidence_type",
+    )},
+}
 MAX_FILE_BYTES = 256 * 1024
 
 
@@ -74,11 +107,16 @@ async def activate(version: Literal["V2", "V3", "V4"], files: list[UploadFile], 
 @router.get("/cases/{reference}/gates", response_model=GateResult, dependencies=[Depends(require_admin)])
 async def inspect_gates(reference: str, database=Depends(get_database)):
     """Read-only diagnostic. Only the integrating workflow can supply verified approvals."""
-    record = await database["grievances"].find_one({"grievance_id": reference})
+    record = await database["grievances"].find_one({"grievance_id": reference}, projection=GATE_PROJECTION)
     if record is None:
         raise HTTPException(404, "Unknown grievance")
     policy = await PolicyStore(database).active()
     try:
-        return resolution_gate(policy, record)
+        result = resolution_gate(policy, record)
+        logger.info(
+            "policy_gate_check version=%s review=%s protected=%s blocker_count=%d",
+            policy.version, result.policy.require_review, result.policy.identity_hiding, len(result.blockers),
+        )
+        return result
     except PolicyError as exc:
         raise HTTPException(422, str(exc)) from exc
