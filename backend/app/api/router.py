@@ -21,7 +21,10 @@ from app.api.notifications import router as notifications_router
 from app.api.sla import router as sla_router
 from app.api.voice_companion import router as voice_companion_router
 
+from app.case_workflow.api import router as workflow_router
+
 api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(workflow_router)
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(admin_router)
