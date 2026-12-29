@@ -88,10 +88,15 @@ class Settings(BaseSettings):
 
     # Phase 11: Password Recovery & EmailJS Integration
     frontend_base_url: str = Field(default="http://localhost:5173")
+    email_delivery_mode: Literal["live", "disabled"] = Field(default="disabled")
     emailjs_enabled: bool = Field(default=False)
     emailjs_service_id: str | None = Field(default=None)
     emailjs_template_id: str | None = Field(default=None)
     emailjs_template_grievance_notifications: str | None = Field(default=None)
+    emailjs_otp_enabled: bool = Field(default=False)
+    emailjs_otp_service_id: str | None = Field(default=None)
+    emailjs_template_registration_otp: str | None = Field(default=None)
+    emailjs_otp_template_id: str | None = Field(default=None)
     emailjs_public_key: str | None = Field(default=None)
     emailjs_private_key: str | None = Field(default=None)
     emailjs_api_url: str = Field(default="https://api.emailjs.com/api/v1.0/email/send")
@@ -128,7 +133,7 @@ class Settings(BaseSettings):
     langfuse_public_traces_enabled: bool = Field(default=False)
 
     # Citizen Registration OTP Verification
-    registration_otp_mode: Literal["database", "hashed"] = Field(default="database")
+    registration_otp_mode: Literal["database", "hashed", "emailjs"] = Field(default="database")
     registration_otp_expiry_minutes: int = Field(default=5, ge=1, le=60)
     registration_otp_max_attempts: int = Field(default=5, ge=1, le=20)
     registration_otp_resend_cooldown_seconds: int = Field(default=60, ge=5, le=600)
