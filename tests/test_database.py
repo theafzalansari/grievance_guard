@@ -50,7 +50,8 @@ def test_database_connect_verify_and_close() -> None:
     assert manager.is_connected is True
     assert manager.database_name == "grievance_guard"
     assert mock_admin.command.await_count == 1
-    assert mock_collection.create_index.await_count == 51  # 46 existing + 5 Phase 13 notification indexes
+    assert mock_collection.create_index.await_count == 52  # Includes bounded duplicate lookup
+    mock_collection.create_index.assert_any_await([("category_id", 1), ("submission_date", -1)])
 
     asyncio.run(manager.close())
     assert manager.is_connected is False

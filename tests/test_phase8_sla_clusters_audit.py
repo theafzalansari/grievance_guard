@@ -180,6 +180,12 @@ def test_sla_deadlines_status_and_idempotent_escalations() -> None:
         assert client.get("/api/v1/sla/grievances/GG-2026-999999").status_code == 404
 
         # Resolving GG-2026-000003 transitions its SLA status to RESOLVED
+        # Resolution requires a human when legacy or conflicting policy data blocks automation.
+        from app.api.auth_deps import require_officer_route_access
+        from app.schemas.auth import UserPublicResponse
+        app.dependency_overrides[require_officer_route_access] = lambda: UserPublicResponse.model_construct(
+            user_id="sla-reviewer", role="officer", is_active=True, department_id=None
+        )
         r_resolve = client.patch(
             "/api/v1/grievances/GG-2026-000003/status",
             json={"status": "resolved"},

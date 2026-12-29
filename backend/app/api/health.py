@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.ai.gemini_client import GeminiClient
 from app.core.config import Settings, get_settings
 from app.database.client import db_manager
+from app.services.evidence_storage_service import EvidenceStorageService
 from app.schemas.health import AIHealthStatus, DatabaseHealthStatus, HealthResponse
 
 router = APIRouter(tags=["health"])
@@ -33,11 +34,7 @@ def _build_health_payload(settings: Settings) -> HealthResponse:
             gemini_configured=gemini_configured,
             gemini_model=settings.gemini_model,
         ),
-        evidence_storage_enabled=bool(
-            settings.supabase_storage_enabled
-            and settings.supabase_url
-            and settings.supabase_secret_key
-        ),
+        evidence_storage_enabled=EvidenceStorageService(settings=settings).is_enabled,
     )
 
 

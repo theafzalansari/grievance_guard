@@ -23,6 +23,7 @@ class GrievanceWorkflowRunner:
         policy_engine: DeterministicPolicyEngine | None = None,
         precedent_retriever: PrecedentRetrieverProtocol | None = None,
     ) -> None:
+        self.model_name = getattr(gemini_client, "model_name", None)
         self._graph = build_grievance_workflow(
             gemini_client=gemini_client,
             reference_repository=reference_repository,

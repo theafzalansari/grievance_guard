@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import json
 import logging
 import math
 import uuid
@@ -20,7 +21,7 @@ from app.ai.ai_image_detection_schemas import (
     is_valid_image_bytes,
 )
 
-from app.database.grievance_repository import GrievanceRepository
+from app.database.grievance_repository import DuplicateGrievanceIdError, GrievanceRepository, ReviewRequiredError
 from app.database.reference_repository import ReferenceRepository
 from app.models.grievance import (
     ALLOWED_STATUS_TRANSITIONS,
@@ -184,6 +185,10 @@ def _extract_priority_and_sla_fields(doc: dict[str, Any]) -> dict[str, Any]:
         "sla_prediction": doc.get("sla_prediction"),
         "latest_sla_alert_at": doc.get("latest_sla_alert_at"),
     }
+
+
+class SubmissionConflict(ValueError):
+    """A submission key was reused with different content."""
 
 
 class GrievanceService:
@@ -465,15 +470,57 @@ class GrievanceService:
                 logger.warning("Before-image retrieval skipped (%s).", type(exc).__name__)
         return before_list
 
+    async def _image_event(
+        self, gid: str, correlation: str | None, event: str, outcome: str,
+    ) -> None:
+        if self._audit:
+            await self._audit.record_event(
+                event_type=event, actor_type="AI_SYSTEM", entity_type="grievance",
+                entity_id=gid, correlation_id=correlation, action_result=outcome,
+                reasoning_summary="Advisory evidence check. Human verification required.",
+            )
+
+    async def _replay(self, key: str, digest: str) -> GrievanceResponse | None:
+        prior = await self._repository.get_submission(key)
+        if prior is None:
+            return None
+        if prior.get("submission_digest") != digest:
+            raise SubmissionConflict("Idempotency key already used for another request.")
+        result = _to_grievance_response(prior)
+        result._replayed = True
+        return result
+
     async def create_grievance(
         self,
         payload: GrievanceCreateRequest,
         *,
         submitted_by_user_id: str | None = None,
+        idempotency_key: uuid.UUID | None = None,
         image_uploads: list[Any] | None = None,
         video_upload: Any | None = None,
     ) -> GrievanceResponse:
         """Create and persist a grievance with authoritative policy flags and routing status."""
+        submission_key = None
+        if idempotency_key is not None:
+            scope = json.dumps([submitted_by_user_id, idempotency_key.hex])
+            submission_key = "submission:" + hashlib.sha256(scope.encode()).hexdigest()
+            parts = []
+            for upload in [*(image_uploads or []), video_upload]:
+                if upload is None:
+                    continue
+                content = hashlib.sha256()
+                try:
+                    while chunk := await upload.read(65536):
+                        content.update(chunk)
+                finally:
+                    await upload.seek(0)
+                parts.append([upload.filename, upload.content_type, content.hexdigest()])
+            canonical = json.dumps([payload.model_dump(mode="json"), parts], sort_keys=True)
+            digest = hashlib.sha256(canonical.encode()).hexdigest()
+            replay = await self._replay(submission_key, digest)
+            if replay is not None:
+                return replay
+
         (
             resolved_cat_id,
             resolved_cat,
@@ -523,9 +570,11 @@ class GrievanceService:
             )
         else:
             raw_sensitive = cat_doc.get("sensitive")
-            uncertain_sensitivity = raw_sensitive is None
-            is_sensitive = bool(raw_sensitive) if raw_sensitive is not None else False
-            identity_hiding_required = bool(cat_doc.get("identity_hiding", False))
+            uncertain_sensitivity = raw_sensitive is None or cat_doc.get("identity_hiding") is None
+            is_sensitive = bool(raw_sensitive or (token_claims and token_claims.is_sensitive))
+            identity_hiding_required = bool(
+                cat_doc.get("identity_hiding") or (token_claims and token_claims.identity_hiding_required)
+            )
             master_auto_res = bool(cat_doc.get("auto_resolution_allowed", False))
             default_priority = str(cat_doc.get("default_priority", "MEDIUM")).upper()
 
@@ -596,6 +645,7 @@ class GrievanceService:
         )
 
         ai_image_inputs = [*payload.attachments, *transient_ai_images]
+        image_outcomes: list[str] = []
         complaint_image_detection: dict[str, AIImageDetectionResult] = {}
 
         if (
@@ -614,12 +664,14 @@ class GrievanceService:
                         previous_result=complaint_image_detection.get(image_hash),
                     )
 
+                    image_outcomes.append(result.status)
                     if result.image_hash:
                         complaint_image_detection[
                             result.image_hash
                         ] = result
 
                 except Exception as exc:
+                    image_outcomes.append("failed")
                     logger.warning(
                         "Complaint image screening skipped (%s).",
                         type(exc).__name__,
@@ -664,17 +716,26 @@ class GrievanceService:
         correlation_id = f"CORR-{uuid.uuid4().hex[:12].upper()}"
         doc_payload = document.model_dump()
         doc_payload["correlation_id"] = correlation_id
+        if token_claims and token_claims.analysis_id:
+            doc_payload["analysis_id"] = token_claims.analysis_id
         if payload.trace_id:
             doc_payload["langfuse_trace_id"] = payload.trace_id
         if payload.ai_provenance:
             doc_payload["ai_provenance"] = payload.ai_provenance
         if submitted_by_user_id:
             doc_payload["submitted_by_user_id"] = submitted_by_user_id
+        if submission_key:
+            # Mongo's mandatory unique _id index arbitrates concurrent inserts.
+            doc_payload.update(_id=submission_key, submission_digest=digest)
         try:
             persisted = await self._repository.create(doc_payload)
-        except Exception:
+        except Exception as exc:
             if uploaded_paths and self._evidence_storage is not None:
                 await self._evidence_storage.delete_objects(uploaded_paths)
+            if submission_key and isinstance(exc, DuplicateGrievanceIdError):
+                replay = await self._replay(submission_key, digest)
+                if replay is not None:
+                    return replay
             raise
 
         if self._audit is not None:
@@ -697,8 +758,14 @@ class GrievanceService:
                     "priority_band": priority_eval.priority_band,
                 },
             )
+            for outcome in image_outcomes:
+                await self._image_event(grievance_id, correlation_id, "COMPLAINT_IMAGE_CHECK", outcome)
             ai_prov = payload.ai_provenance if isinstance(payload.ai_provenance, dict) else {}
-            if ai_prov.get("intake_executed") or token_claims is not None:
+            # Old clients supply unsigned hints. Keep their API contract but distinguish
+            # them from intake events linked via the signed analysis token.
+            if is_sensitive or identity_hiding_required:
+                ai_prov = {}
+            if ai_prov.get("intake_executed") and not token_claims:
                 await self._audit.record_event(
                     event_type="CATEGORY_CLASSIFIED",
                     actor_type="AI_SYSTEM",
@@ -709,7 +776,8 @@ class GrievanceService:
                     model_provider=ai_prov.get("model_provider"),
                     model_name=ai_prov.get("model_name"),
                     confidence=ai_prov.get("confidence"),
-                    reasoning_summary=ai_prov.get("ai_summary") or "AI-assisted category intake classification.",
+                    action_result="client_reported",
+                    reasoning_summary="Unverified classification reported by the submitting client.",
                     new_state=resolved_cat_id,
                     metadata={
                         "category": resolved_cat,
@@ -717,7 +785,7 @@ class GrievanceService:
                     },
                 )
             rag_prov = ai_prov.get("rag") if isinstance(ai_prov.get("rag"), dict) else None
-            if rag_prov and rag_prov.get("executed"):
+            if rag_prov and rag_prov.get("executed") and not token_claims:
                 await self._audit.record_event(
                     event_type="RAG_PRECEDENTS_RETRIEVED",
                     actor_type="AI_SYSTEM",
@@ -725,14 +793,17 @@ class GrievanceService:
                     entity_id=grievance_id,
                     correlation_id=correlation_id,
                     trace_id=payload.trace_id,
-                    reasoning_summary=f"Retrieved {rag_prov.get('similar_cases_count', 0)} similar historical cases.",
-                    metadata=rag_prov,
+                    reasoning_summary="Unverified retrieval reported by the submitting client.",
+                    action_result="client_reported",
                 )
-            policy_rule = (
-                "RULE_1_SENSITIVE_HUMAN_REVIEW"
-                if is_sensitive
-                else ("RULE_9_HUMAN_OVERSIGHT" if requires_human_review else "RULE_10_STANDARD_ROUTING")
-            )
+            if is_sensitive:
+                policy_rule = "RULE_1_SENSITIVE_GRIEVANCE"
+            elif identity_hiding_required:
+                policy_rule = "RULE_2_IDENTITY_PROTECTION"
+            elif has_metadata_conflict:
+                policy_rule = "RULE_7_CONFLICTING_METADATA"
+            else:
+                policy_rule = "RULE_9_HUMAN_OVERSIGHT" if requires_human_review else "STANDARD_ROUTING"
             await self._audit.record_event(
                 event_type="POLICY_EVALUATED",
                 actor_type="AI_SYSTEM",
@@ -742,6 +813,7 @@ class GrievanceService:
                 trace_id=payload.trace_id,
                 policy_rule_id=policy_rule,
                 policy_rule_version="policy-v1",
+                action_result=routing_decision,
                 reasoning_summary=f"Deterministic policy evaluated routing_decision={routing_decision}, priority={priority_eval.priority_score}/125.",
                 new_state=initial_status,
                 metadata={
@@ -762,6 +834,7 @@ class GrievanceService:
                     policy_rule_id=policy_rule,
                     new_state=resolved_dept_id or resolved_dept_name,
                     action_result="assigned",
+                    reasoning_summary="Selected department from validated routing metadata.",
                     metadata={
                         "department_id": resolved_dept_id,
                         "assigned_department": resolved_dept_name,
@@ -805,6 +878,12 @@ class GrievanceService:
                 if refreshed_doc is not None:
                     persisted = refreshed_doc
             except Exception as exc:
+                if self._audit:
+                    await self._audit.record_event(
+                        event_type="SLA_SYNC_FAILED", actor_type="AI_SYSTEM",
+                        entity_type="grievance", entity_id=grievance_id, correlation_id=correlation_id,
+                        action_result="failed", reasoning_summary="Initial prediction sync failed.",
+                    )
                 logger.debug("Initial predictive SLA sync skipped (%s).", type(exc).__name__)
 
         advisory_duplicates = []
@@ -848,7 +927,9 @@ class GrievanceService:
                         if self._audit is not None:
                             await self._audit.record_event(
                                 event_type="FOLLOW_INCIDENT_SKIPPED",
-                                actor_type="system",
+                                actor_type="AI_SYSTEM",
+                                action_result="skipped",
+                                reasoning_summary="Incident revalidation declined linking.",
                                 entity_type="grievance",
                                 entity_id=grievance_id,
                                 correlation_id=correlation_id,
@@ -869,6 +950,12 @@ class GrievanceService:
             try:
                 advisory_duplicates = await self._cluster.detect_advisory_duplicates(persisted)
             except Exception as exc:
+                if self._audit:
+                    await self._audit.record_event(
+                        event_type="DUPLICATE_CHECK", actor_type="AI_SYSTEM",
+                        entity_type="grievance", entity_id=grievance_id, correlation_id=correlation_id,
+                        action_result="fallback", reasoning_summary="Filed without duplicate advice.",
+                    )
                 logger.debug("Advisory duplicate check skipped (%s).", type(exc).__name__)
 
         if self._notifications is not None:
@@ -989,6 +1076,15 @@ class GrievanceService:
                 updates.get("category"),
                 updates.get("subcategory"),
             )
+            # Never downgrade protections when a human recategorizes a ticket.
+            if cat_doc and cat_doc.get("sensitive"):
+                updates["is_sensitive"] = True
+            if cat_doc and cat_doc.get("identity_hiding"):
+                updates["identity_hiding_required"] = True
+            if (not cat_doc or cat_doc.get("sensitive") is not False
+                    or cat_doc.get("identity_hiding") is not False
+                    or cat_doc.get("auto_resolution_allowed") is not True or _cat_conflict):
+                updates.update(requires_human_review=True, auto_resolution_allowed=False)
             if "category_id" in updates:
                 updates["category_id"] = cat_id
                 if cat_name:
@@ -1068,6 +1164,7 @@ class GrievanceService:
         self,
         grievance_id: str,
         payload: GrievanceStatusUpdateRequest,
+        *, actor: UserPublicResponse | None = None,
     ) -> GrievanceResponse:
         """Perform a controlled status transition with strict transition validation."""
         existing = await self._repository.get_by_grievance_id(grievance_id)
@@ -1089,6 +1186,7 @@ class GrievanceService:
                 "status": target_status,
                 "updated_at": datetime.now(timezone.utc),
             },
+            actor=actor,
         )
         if updated is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
@@ -1096,7 +1194,11 @@ class GrievanceService:
         if self._audit is not None:
             await self._audit.record_event(
                 event_type="GRIEVANCE_STATUS_CHANGED",
-                actor_type="officer",
+                actor_type="officer" if actor else "system",
+                actor_id=actor.user_id if actor else None,
+                action_result="updated",
+                correlation_id=existing.get("correlation_id"),
+                reasoning_summary="Validated status transition.",
                 entity_type="grievance",
                 entity_id=grievance_id,
                 metadata={
@@ -1146,6 +1248,9 @@ class GrievanceService:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
 
         current_status = existing["status"]
+        if (actor.role != "admin" and actor.department_id
+                and actor.department_id != existing.get("department_id")):
+            raise ReviewRequiredError("Actor outside grievance scope.")
         allowed_from = ("triaged", "in_review", "escalated", "reopened")
         if current_status not in allowed_from:
             raise InvalidStatusTransitionError(
@@ -1208,12 +1313,16 @@ class GrievanceService:
                             ),
                         )
 
+                        await self._image_event(grievance_id, existing.get("correlation_id"),
+                                                "RESOLUTION_IMAGE_CHECK", result.status)
                         if result.image_hash:
                             resolution_image_detection[
                                 result.image_hash
                             ] = result.model_dump(mode="json")
 
                     except Exception as exc:
+                        await self._image_event(grievance_id, existing.get("correlation_id"),
+                                                "RESOLUTION_IMAGE_CHECK", "failed")
                         logger.warning(
                             "Resolution image screening skipped (%s).",
                             type(exc).__name__,
@@ -1237,6 +1346,8 @@ class GrievanceService:
                     previous_results=candidate_checks,
                 )
                 image_check_dump = image_check_result.model_dump(mode="json")
+                await self._image_event(grievance_id, existing.get("correlation_id"),
+                                        "BEFORE_AFTER_CHECK", image_check_result.status)
 
             history.append(
                 {
@@ -1258,6 +1369,7 @@ class GrievanceService:
 
             updated = await self._repository.update_fields_conditional(
                 grievance_id,
+                actor=actor,
                 expected_statuses=allowed_from,
                 updates={
                     "status": "pending_citizen_confirmation",
@@ -1281,6 +1393,10 @@ class GrievanceService:
         except Exception:
             if uploaded_paths and self._evidence_storage is not None:
                 await self._evidence_storage.delete_objects(uploaded_paths)
+            if submission_key and isinstance(exc, DuplicateGrievanceIdError):
+                replay = await self._replay(submission_key, digest)
+                if replay is not None:
+                    return replay
             raise
 
         if self._audit is not None:
@@ -1358,6 +1474,7 @@ class GrievanceService:
 
         updated = await self._repository.update_fields_conditional(
             grievance_id,
+            actor=citizen,
             expected_statuses=("pending_citizen_confirmation",),
             updates={
                 "status": "closed",
@@ -1426,6 +1543,7 @@ class GrievanceService:
         reopened_count = int(existing.get("reopened_count", 0)) + 1
         updated = await self._repository.update_fields_conditional(
             grievance_id,
+            actor=citizen,
             expected_statuses=("pending_citizen_confirmation",),
             updates={
                 "status": "escalated",

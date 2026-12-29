@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from app.ai.image_check_schemas import BeforeAfterImageCheckResult
 
@@ -198,6 +198,8 @@ class CitizenDisputeResolutionRequest(BaseModel):
 
 class GrievanceResponse(BaseModel):
     """Public/operational grievance response without personal citizen identifiers."""
+
+    _replayed: bool = PrivateAttr(default=False)
 
     grievance_id: str
     title: str

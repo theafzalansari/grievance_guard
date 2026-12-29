@@ -473,10 +473,13 @@ class EvidenceStorageService:
 
     @property
     def is_enabled(self) -> bool:
-        return bool(self._enabled and self._url and self._secret_key and self._bucket)
+        return bool(
+            self._enabled and self._url and self._bucket
+            and self._secret_key and not self._secret_key.startswith("sb_publishable_")
+        )
 
     def _ensure_enabled(self) -> tuple[str, str, str]:
-        if not self.is_enabled or not self._url or not self._secret_key or not self._bucket:
+        if not self._enabled or not self._url or not self._secret_key or not self._bucket:
             raise EvidenceStorageUnavailableError(
                 "Private evidence storage is disabled or not configured."
             )

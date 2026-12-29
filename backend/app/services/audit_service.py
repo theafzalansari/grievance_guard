@@ -34,6 +34,13 @@ _FORBIDDEN_METADATA_KEYS = frozenset(
         "phone",
         "email",
         "aadhaar",
+        "dispute_reason",
+        "full_name",
+        "citizen_name",
+        "submitted_by_user_id",
+        "assigned_staff_user_id",
+        "actor_id",
+        "author_name",
     }
 )
 
@@ -55,6 +62,9 @@ def sanitize_audit_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
             continue
         if isinstance(value, dict):
             cleaned[key] = sanitize_audit_metadata(value)
+        elif isinstance(value, list):
+            cleaned[key] = [sanitize_audit_metadata(item) if isinstance(item, dict) else item
+                            for item in value]
         elif isinstance(value, str) and len(value) > 240:
             cleaned[key] = value[:240]
         else:
@@ -67,7 +77,7 @@ def _to_audit_response(doc: dict[str, Any]) -> AuditEventResponse:
         event_id=doc["event_id"],
         event_type=doc["event_type"],
         actor_type=doc["actor_type"],
-        actor_id=doc.get("actor_id"),
+        actor_id=doc.get("actor_id") if doc.get("actor_type") == "AI_SYSTEM" else None,
         actor_role=doc.get("actor_role"),
         action=doc.get("action") or doc["event_type"],
         entity_type=doc["entity_type"],
@@ -83,7 +93,7 @@ def _to_audit_response(doc: dict[str, Any]) -> AuditEventResponse:
         previous_state=doc.get("previous_state"),
         new_state=doc.get("new_state"),
         timestamp=doc["timestamp"],
-        metadata=doc.get("metadata", {}),
+        metadata=sanitize_audit_metadata(doc.get("metadata")),
         correlation_id=doc.get("correlation_id"),
         trace_id=doc.get("trace_id"),
         action_result=doc.get("action_result"),
@@ -126,6 +136,8 @@ class AuditService:
         """Append an audit event safely without blocking the primary workflow on DB failure."""
         now = datetime.now(timezone.utc)
         event_id = f"AUD-{now.year}-{uuid.uuid4().hex[:10].upper()}"
+        if actor_type == "AI_SYSTEM" and not correlation_id:
+            correlation_id = f"CORR-{uuid.uuid4().hex}"
         resolved_actor_id = actor_id or ("grievanceguard-ai-system" if actor_type == "AI_SYSTEM" else None)
         resolved_actor_role = actor_role or ("AI_SYSTEM" if actor_type == "AI_SYSTEM" else actor_type)
         resolved_grievance_id = grievance_id or (entity_id if entity_type == "grievance" else None)

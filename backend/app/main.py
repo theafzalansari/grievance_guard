@@ -15,7 +15,7 @@ from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
 from app.database.client import DatabaseUnavailableError, db_manager
-from app.database.grievance_repository import DuplicateGrievanceIdError
+from app.database.grievance_repository import DuplicateGrievanceIdError, ReviewRequiredError
 from app.services.dataset_ingestion import run_startup_dataset_ingestion
 
 
@@ -129,6 +129,10 @@ def create_app() -> FastAPI:
                 "detail": "Too many requests. Please wait a moment and try again.",
             },
         )
+
+    @application.exception_handler(ReviewRequiredError)
+    async def review_required_handler(_request: Request, exc: ReviewRequiredError) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": str(exc)})
 
     @application.exception_handler(DuplicateGrievanceIdError)
     async def duplicate_grievance_id_handler(

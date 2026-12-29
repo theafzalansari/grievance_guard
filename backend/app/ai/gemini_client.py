@@ -93,6 +93,10 @@ class GeminiClient:
         self._timeout_seconds = timeout_seconds
         self._client: genai.Client | None = None
 
+    @property
+    def model_name(self) -> str:
+        return self._model
+
     @staticmethod
     def _is_placeholder_key(key: str | None) -> bool:
         if not key:

@@ -60,18 +60,38 @@ class ActionDispatcher:
             "timestamp": now,
         }
 
-        persisted, created = await self._action_repo.insert_action_if_absent(action_doc)
+        async def record(outcome: str) -> None:
+            if self._audit and actor_type == "AI_SYSTEM":
+                await self._audit.record_event(
+                    event_type=event_type, actor_type="AI_SYSTEM", entity_type="grievance",
+                    entity_id=grievance_id, correlation_id=correlation_id, action_result=outcome,
+                    policy_rule_id=policy_rule_id, reasoning_summary="Automated action dispatch.",
+                    metadata={"action_id": action_id},
+                )
+
+        try:
+            persisted, created = await self._action_repo.insert_action_if_absent(action_doc)
+        except Exception:
+            await record("write_failed")
+            raise
         if not created:
             return persisted
 
+        await record("recorded")
         if self._webhooks is not None and self._webhooks.is_eligible_event(event_type):
-            wh_result = await self._webhooks.deliver_event(
-                action_id=action_id,
-                event_type=event_type,
-                grievance_id=grievance_id,
-                payload=sanitized_payload,
-                idempotency_key=f"{grievance_id}:{event_type}:{correlation_id or action_id}",
-            )
+            try:
+                wh_result = await self._webhooks.deliver_event(
+                    action_id=action_id,
+                    event_type=event_type,
+                    grievance_id=grievance_id,
+                    payload=sanitized_payload,
+                    idempotency_key=f"{grievance_id}:{event_type}:{correlation_id or action_id}",
+                )
+            except Exception:
+                await record("delivery_failed")
+                raise
+            if wh_result and wh_result.get("delivery_status"):
+                await record("delivery_" + wh_result["delivery_status"].lower())
             if wh_result is not None and wh_result.get("delivery_status") == "FAILED":
                 persisted["retry_count"] = wh_result.get("retry_count", 0)
                 persisted["error_summary"] = wh_result.get("error_summary")

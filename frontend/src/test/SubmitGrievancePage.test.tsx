@@ -233,7 +233,9 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     })
     expect(screen.getByText('GG-2026-000042')).toBeInTheDocument()
     expect(createSpy).toHaveBeenCalledTimes(1)
-    expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({ attachments: [attachment] }))
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ attachments: [attachment] }), expect.any(String),
+    )
   }, 30_000)
 
   it('prevents duplicate submissions and preserves form state on backend/network error', async () => {
@@ -248,27 +250,30 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
 
     renderCitizenIntake()
 
-    await user.type(screen.getByPlaceholderText(/Water pipeline leakage/i), 'Streetlight outage')
-    await user.type(
-      screen.getByPlaceholderText(/Describe the issue/i),
-      'Main street light has not worked for one week.',
-    )
-    await user.click(screen.getByRole('button', { name: /Continue/i }))
+    async function confirmDraft() {
+      await user.type(screen.getByPlaceholderText(/Water pipeline leakage/i), 'Streetlight outage')
+      await user.type(
+        screen.getByPlaceholderText(/Describe the issue/i),
+        'Main street light has not worked for one week.',
+      )
+      await user.click(screen.getByRole('button', { name: /Continue/i }))
 
-    await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: /^Category/i })).toBeInTheDocument()
-    })
-    await selectThemedOption(user,
-      screen.getByRole('combobox', { name: /^Category/i }),
-      'Roads and Infrastructure',
-    )
-    const nandedInputs = screen.getAllByPlaceholderText('e.g. Nanded')
-    await user.type(nandedInputs[0], 'Nanded')
-    await user.type(nandedInputs[1], 'Nanded')
-    await user.type(screen.getByPlaceholderText('e.g. Vazirabad'), 'Main Road')
-    await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
+      await waitFor(() => {
+        expect(screen.getByRole('combobox', { name: /^Category/i })).toBeInTheDocument()
+      })
+      await selectThemedOption(user,
+        screen.getByRole('combobox', { name: /^Category/i }),
+        'Roads and Infrastructure',
+      )
+      const nandedInputs = screen.getAllByPlaceholderText('e.g. Nanded')
+      await user.type(nandedInputs[0], 'Nanded')
+      await user.type(nandedInputs[1], 'Nanded')
+      await user.type(screen.getByPlaceholderText('e.g. Vazirabad'), 'Main Road')
+      await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
 
-    await user.click(screen.getByRole('checkbox'))
+      await user.click(screen.getByRole('checkbox'))
+    }
+    await confirmDraft()
     const submitBtn = screen.getByRole('button', { name: /Submit Grievance/i })
 
     await user.click(submitBtn)
@@ -283,6 +288,19 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     })
     // Form state is preserved on Review screen
     expect(screen.getByText('Streetlight outage')).toBeInTheDocument()
+    const [original, key] = createSpy.mock.calls[0]
+    expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+    createSpy.mockResolvedValue({
+      ...original, grievance_id: 'GG-2026-000123', status: 'submitted',
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    } as grievanceService.Grievance)
+    await user.click(submitBtn)
+    expect(createSpy).toHaveBeenNthCalledWith(2, original, key)
+    await user.click(await screen.findByRole('button', { name: /Submit Another Grievance/i }))
+    await confirmDraft()
+    await user.click(screen.getByRole('button', { name: /Submit Grievance/i }))
+    expect(createSpy.mock.calls[2][0]).toEqual(original)
+    expect(createSpy.mock.calls[2][1]).not.toBe(key)
   })
 
   it('supports AI-assisted extraction, clarification questions, low-confidence display, and manual fallback', async () => {
@@ -552,6 +570,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
         category_id: 'C003',
         analysis_token: 'signed.token.c003',
       }),
+      expect.any(String),
     )
     unmount()
 

@@ -6,6 +6,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     pool: 'vmThreads',
+    // Limit concurrent jsdom instances so user-event workflows can finish on shared machines.
+    maxWorkers: 2,
     setupFiles: ['./src/test/setup.ts'],
     globals: false,
     testTimeout: 15000,

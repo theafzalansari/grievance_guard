@@ -3,6 +3,7 @@ from app.database.cluster_repository import ClusterRepository
 from app.database.grievance_repository import GrievanceRepository
 from app.services.cluster_service import ClusterService
 from functools import lru_cache
+from uuid import uuid4
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -98,14 +99,30 @@ async def analyze_citizen_intake(
     settings: Settings = Depends(get_settings),
     database: Any = Depends(get_database),
 ) -> IntakeAnalyzeResponse:
-    """Extract structured grievance suggestions without creating any database record."""
-    try:
-        result = await runner.run(
-            text=payload.text,
-            language=payload.language,
-            channel="api",
-            fallback_on_classification_error=False,
+    """Extract suggestions and audit the workflow without creating a ticket."""
+    analysis_id = "INTAKE-" + uuid4().hex
+    audit_service = AuditService(AuditRepository(database))
+
+    async def record(event: str, outcome: str, rationale: str, **fields: Any) -> None:
+        await audit_service.record_event(
+            event_type=event, actor_type="AI_SYSTEM", entity_type="intake_analysis",
+            entity_id=analysis_id, correlation_id=analysis_id, action_result=outcome,
+            reasoning_summary=rationale, **fields,
         )
+
+    async def run_analysis():
+        try:
+            return await runner.run(
+                text=payload.text, language=payload.language, channel="api",
+                fallback_on_classification_error=False,
+            )
+        except Exception as exc:
+            await record("AI_INTAKE_FAILED", "failed", "Analysis stopped before submission.",
+                         metadata={"error_type": type(exc).__name__})
+            raise
+
+    try:
+        result = await run_analysis()
     except (GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -127,13 +144,25 @@ async def analyze_citizen_intake(
             detail=str(exc),
         ) from exc
 
+    if "retrieve_precedents" in result.execution_trace:
+        await record("HISTORICAL_RETRIEVAL", result.rag_status,
+                     "Checked historical context for classification.",
+                     metadata={"precedent_count": len(result.retrieved_precedents)})
+    if "classify_grievance" in result.execution_trace:
+        fallback = "handle_classification_fallback" in result.execution_trace
+        await record("AI_INTAKE_CLASSIFIED", "fallback" if fallback else "classified",
+                     "Classification workflow returned a decision.",
+                     confidence=None if fallback else result.confidence,
+                     model_name=getattr(runner, "model_name", None), model_provider="gemini")
     if result.relevance_status == "irrelevant":
+        await record("AI_INTAKE_ANALYZED", "rejected", "Outside civic scope.")
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=result.explanation or "Please submit a valid civic grievance.",
         )
 
     token = create_analysis_token(
+        analysis_id=analysis_id,
         original_text=result.original_text,
         category_id=result.extracted_fields.category_id,
         department_id=result.extracted_fields.department_id,
@@ -151,12 +180,13 @@ async def analyze_citizen_intake(
         ),
         ttl_seconds=settings.analysis_token_ttl_seconds,
     )
-    audit_service = AuditService(AuditRepository(database))
     await audit_service.record_event(
         event_type="AI_INTAKE_ANALYZED",
-        actor_type="system",
+        actor_type="AI_SYSTEM",
         entity_type="intake_analysis",
-        entity_id=result.extracted_fields.category_id or "UNCLASSIFIED",
+        entity_id=analysis_id, correlation_id=analysis_id,
+        action_result=result.routing_decision,
+        reasoning_summary="Intake completed with a routing recommendation.",
         metadata={
             "detected_language": result.detected_language,
             "confidence": result.confidence,
@@ -167,9 +197,12 @@ async def analyze_citizen_intake(
     if result.policy_evaluation is not None:
         await audit_service.record_event(
             event_type="POLICY_EVALUATION_COMPLETED",
-            actor_type="system",
+            actor_type="AI_SYSTEM",
             entity_type="intake_analysis",
-            entity_id=result.extracted_fields.category_id or "UNCLASSIFIED",
+            entity_id=analysis_id, correlation_id=analysis_id,
+            action_result=result.policy_evaluation.policy_status,
+            reasoning_summary="Applied category policy and review rules.",
+            policy_rule_id=next(iter(result.policy_evaluation.applied_rules), None),
             metadata={
                 "policy_status": result.policy_evaluation.policy_status,
                 "requires_human_review": result.policy_evaluation.requires_human_review,
@@ -229,9 +262,10 @@ async def analyze_citizen_intake(
                     taluka=location.taluka,
                     category_id=fields.category_id,
                 )
+                await record("NEARBY_INCIDENT_CHECK", "suggested" if response.nearby_incident else "none",
+                             "Checked category and location for active incidents.")
         except Exception:
-            # Advisory search must never block normal intake.
-            pass
+            await record("NEARBY_INCIDENT_CHECK", "fallback", "Continued without incident advice.")
 
     return response
 
