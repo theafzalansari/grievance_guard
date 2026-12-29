@@ -1,3 +1,4 @@
+import { DecisionTimeline } from './DecisionTimeline'
 import { ExternalLink, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -50,7 +51,7 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
     setError(null)
     Promise.resolve(fetchGrievanceExplainability?.(grievanceId, scope, controller.signal))
       .then((res) => {
-        if (res) setData(res)
+        if (res && !controller.signal.aborted) setData(res)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
@@ -245,6 +246,12 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
         )}
       </div>
 
+      <DecisionTimeline
+        key={data.grievance_id}
+        events={data.observability.audit_timeline}
+        restricted={data.is_sensitive || data.identity_hiding_required || data.policy.is_sensitive}
+        review={data.policy.requires_human_review}
+      />
       <ChainOfThought steps={reasoningSteps} defaultExpandedSteps="all" />
     </div>
   )
