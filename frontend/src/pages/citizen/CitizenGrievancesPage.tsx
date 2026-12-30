@@ -6,6 +6,7 @@ import { Button, Card, Modal, StatusBadge } from '../../components'
 import { OrderTracker, trackerStateForStatus } from '../../components/animated/OrderTracker'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
+import { CommunityVerification } from '../../components/CommunityVerification'
 import {
   fetchCitizenGrievanceDetail,
   fetchCitizenGrievances,
@@ -269,6 +270,7 @@ function CitizenList() {
                 </div>
               )}
             </dl>
+            <CommunityVerification key={selected.grievance_id} id={selected.grievance_id} />
             {selected.linked_incident && (
               <LinkedIncidentCard incident={selected.linked_incident} />
             )}

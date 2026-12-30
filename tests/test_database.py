@@ -50,7 +50,9 @@ def test_database_connect_verify_and_close() -> None:
     assert manager.is_connected is True
     assert manager.database_name == "grievance_guard"
     assert mock_admin.command.await_count == 1
-    assert mock_collection.create_index.await_count == 56
+    assert mock_collection.create_index.await_count == 58
+    mock_collection.create_index.assert_any_await([("round_id", 1)])
+    mock_collection.create_index.assert_any_await([("department_id", 1), ("created_at", -1)])
     mock_collection.create_index.assert_any_await([("grievance_ids", 1)])
     mock_collection.create_index.assert_any_await([("followed_cluster_id", 1)], sparse=True)
     mock_collection.create_index.assert_any_await(

@@ -14,6 +14,11 @@ def plan():
 
 
 def test_parallel_and_gate():
+    preview = plan()
+    preview.tasks["road"].depends_on.append("light")
+    assert preview.impact("pipe") == {"unlocks": [], "still_waiting": ["road"]}
+    assert preview.advance("light", "B", complete=True).impact("pipe")["unlocks"] == ["road"]
+    assert preview.status("road") == "blocked"
     w = plan()
     assert w.status("road") == "blocked"
     with pytest.raises(ValueError):

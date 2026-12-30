@@ -362,34 +362,10 @@ async def get_department_team(
 async def get_department_reports(
     department_id: str | None = Query(default=None),
     user: UserPublicResponse = Depends(require_department_access),
-    database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
     sla_service: SlaService = Depends(get_sla_service),
 ) -> dict[str, Any]:
     dept_id = _resolve_department_scope(user, department_id)
-    repo = GrievanceRepository(database)
-    items, total = await repo.list_grievances(
-        department_id=dept_id, page=1, page_size=200, department_summary=True
-    )
-    sla_list = await sla_service.list_sla_grievances(department_id=dept_id, page=1, page_size=200)
-
-    resolved_count = sum(1 for d in items if d.get("status") in {"resolved", "closed"})
-    pending_workload = total - resolved_count
-    breached_count = sum(1 for s in sla_list.items if s.sla_status == "BREACHED")
-    compliance = round(((total - breached_count) / total) * 100, 1) if total > 0 else 100.0
-
-    by_category: dict[str, int] = {}
-    for d in items:
-        cat = str(d.get("category") or "Uncategorized")
-        by_category[cat] = by_category.get(cat, 0) + 1
-
-    return {
-        "department_id": dept_id,
-        "total_volume": total,
-        "resolved_count": resolved_count,
-        "pending_workload": pending_workload,
-        "sla_compliance_percentage": compliance,
-        "category_distribution": by_category,
-    }
+    return await sla_service.department_report(dept_id)
 
 
 @router.get("/sla", response_model=SlaGrievanceListResponse)

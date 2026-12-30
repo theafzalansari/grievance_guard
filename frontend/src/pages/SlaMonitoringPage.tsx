@@ -37,12 +37,23 @@ export function SlaMonitoringPage() {
   const { t } = useLanguage()
   const [filters, setFilters] = useState<SlaFilters>({ page: 1, page_size: 10 })
   const [summary, setSummary] = useState<SlaSummary | null>(null)
+  const [summaryPending, setSummaryPending] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [department, setDepartment] = useState('')
+  useEffect(() => {
+    const value = department.trim()
+    if (value === (filters.department_id ?? '')) return
+    const timer = setTimeout(() => {
+      setLoading(true)
+      setFilters(prev => ({ ...prev, department_id: value, page: 1 }))
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [department, filters.department_id])
   const [grievances, setGrievances] = useState<SlaGrievanceListResponse | null>(null)
   const [escalations, setEscalations] = useState<SlaEscalationListResponse | null>(null)
   const [alerts, setAlerts] = useState<SlaAlertListResponse | null>(null)
   const [evaluating, setEvaluating] = useState(false)
   const [evalMessage, setEvalMessage] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
 
@@ -71,17 +82,13 @@ export function SlaMonitoringPage() {
   // Summary and escalations do not depend on table filters or alerts
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      fetchSlaSummary(controller.signal),
-      fetchSlaEscalations(1, 10, controller.signal),
-    ])
-      .then(([sumRes, escRes]) => {
-        setSummary(sumRes)
-        setEscalations(escRes)
-      })
-      .catch(() => {
-        // Primary error banner handled by table fetch
-      })
+    fetchSlaSummary(controller.signal)
+      .then(data => { if (!controller.signal.aborted) setSummary(data) })
+      .catch(() => { if (!controller.signal.aborted) setSummary(null) })
+      .finally(() => { if (!controller.signal.aborted) setSummaryPending(false) })
+    fetchSlaEscalations(1, 10, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setEscalations(data) })
+      .catch(() => { if (!controller.signal.aborted) setEscalations(null) })
     return () => controller.abort()
   }, [refreshTick])
 
@@ -155,35 +162,35 @@ export function SlaMonitoringPage() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
         <KpiCard
           label="Active Grievances"
-          value={loading ? '…' : summary ? <NumberTicker value={summary.total_active} /> : '—'}
+          value={summaryPending ? '…' : summary ? <NumberTicker value={summary.total_active} /> : '—'}
           caption="Open SLA queue"
           delta="Live"
           icon={Clock}
         />
         <KpiCard
           label="On Track"
-          value={loading ? '…' : summary ? <NumberTicker value={summary.on_track} /> : '—'}
+          value={summaryPending ? '…' : summary ? <NumberTicker value={summary.on_track} /> : '—'}
           caption="Within threshold"
           delta="Healthy"
           icon={CheckCircle2}
         />
         <KpiCard
           label="At Risk"
-          value={loading ? '…' : summary ? <NumberTicker value={summary.at_risk} /> : '—'}
+          value={summaryPending ? '…' : summary ? <NumberTicker value={summary.at_risk} /> : '—'}
           caption="Approaching deadline"
           delta="Escalated"
           icon={AlertCircle}
         />
         <KpiCard
           label="Breached"
-          value={loading ? '…' : summary ? <NumberTicker value={summary.breached} /> : '—'}
+          value={summaryPending ? '…' : summary ? <NumberTicker value={summary.breached} /> : '—'}
           caption="Past due date"
           delta="Overdue"
           icon={AlertCircle}
         />
         <KpiCard
           label="Resolved"
-          value={loading ? '…' : summary ? <NumberTicker value={summary.resolved} /> : '—'}
+          value={summaryPending ? '…' : summary ? <NumberTicker value={summary.resolved} /> : '—'}
           caption="Closed / resolved"
           delta="Complete"
           icon={CheckCircle2}
@@ -191,7 +198,7 @@ export function SlaMonitoringPage() {
         <KpiCard
           label="Compliance"
           value={
-            loading ? (
+            summaryPending ? (
               '…'
             ) : summary ? (
               <NumberTicker
@@ -220,7 +227,7 @@ export function SlaMonitoringPage() {
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Department ID</span>
-            <input type="text" placeholder="e.g. D002" value={filters.department_id ?? ''} onChange={(e) => updateFilter({ department_id: e.target.value })} className="px-3 type-body-sm focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-0" style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)', backgroundColor: 'var(--color-canvas)', color: 'var(--color-ink)', outline: 'none' }} />
+            <input type="text" placeholder="e.g. D002" value={department} onChange={(e) => setDepartment(e.target.value)} className="px-3 type-body-sm focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-0" style={{ minHeight: 'var(--target-min-height)', borderRadius: 'var(--radius-xs)', border: '1px solid var(--color-hairline)', backgroundColor: 'var(--color-canvas)', color: 'var(--color-ink)', outline: 'none' }} />
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>Priority</span>
@@ -447,13 +454,13 @@ export function SlaMonitoringPage() {
           )}
         </div>
 
-        {!loading && escalations && escalations.items.length === 0 && (
+        {escalations && escalations.items.length === 0 && (
           <div className="px-6 py-8 text-center">
             <p className="gg-state" data-state="empty">No SLA escalations recorded yet.</p>
           </div>
         )}
 
-        {!loading && escalations && escalations.items.length > 0 && (
+        {escalations && escalations.items.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>

@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Button, Card, StatusBadge } from '../../components'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
+import { CommunityVerification } from '../../components/CommunityVerification'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { formatStatusLabel } from '../../i18n/formatters'
 import {
@@ -117,6 +118,7 @@ export function CitizenTrackPage() {
             </p>
           )}
 
+          <CommunityVerification key={record.grievance_id} id={record.grievance_id} />
           {record.linked_incident && (
             <div className="mb-4">
               <LinkedIncidentCard incident={record.linked_incident} />

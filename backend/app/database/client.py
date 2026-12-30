@@ -149,6 +149,8 @@ class DatabaseManager:
         await sla_escalations.create_index([("sla_status", ASCENDING)])
 
         incident_clusters = self._database["incident_clusters"]
+        await self._database["community_observations"].create_index([("round_id", ASCENDING)])
+        await grievances.create_index([("department_id", ASCENDING), ("created_at", DESCENDING)])
         await incident_clusters.create_index([("cluster_id", ASCENDING)], unique=True)
         await incident_clusters.create_index([("grievance_ids", ASCENDING)])
         await grievances.create_index([("followed_cluster_id", ASCENDING)], sparse=True)

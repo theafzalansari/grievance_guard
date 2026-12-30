@@ -8,6 +8,7 @@ from app.api.auth_deps import require_roles
 from app.database.client import get_database
 from app.schemas.auth import UserPublicResponse
 from app.case_workflow.engine import Task, Workflow
+from app.services.community import verify
 
 router = APIRouter(prefix="/case-workflows", tags=["Linked tasks"])
 staff = require_roles("officer", "admin", "department_user")
@@ -30,14 +31,18 @@ class Change(BaseModel):
 
 
 async def load(db, gid, user):
-    doc = await db["grievances"].find_one({"grievance_id": gid})
+    doc = await db["grievances"].find_one({"grievance_id": gid}, {
+        "workflow": 1, "workflow_revision": 1, "department_id": 1, "status": 1,
+        "is_sensitive": 1, "identity_hiding_required": 1, "identity_protected": 1, "privacy_uncertain": 1,
+    })
     if not doc:
         raise HTTPException(404, "Case unavailable")
     flow = Workflow.model_validate(doc["workflow"]) if doc.get("workflow") else None
     scope = user.department_id if user.role != "admin" else None
     if (user.role == "department_user" and not scope) or (scope and
             scope != doc.get("department_id") and
-            (doc.get("is_sensitive") or doc.get("identity_hiding_required") or not flow
+            (doc.get("is_sensitive") or doc.get("identity_hiding_required") or doc.get("identity_protected")
+             or doc.get("privacy_uncertain") or not flow
              or not any(t.owner == scope for t in flow.tasks.values()))):
         raise HTTPException(403, "Outside department scope")
     return doc, flow, scope
@@ -47,7 +52,7 @@ def view(flow, revision):
     return {"revision": revision, "tasks": [
         {"key": key, "owner": t.owner, "deadline": t.deadline,
          "status": flow.status(key), "blocked_by": flow.blockers(key),
-         "history": t.transfers} for key, t in flow.tasks.items()
+         "history": t.transfers, **flow.impact(key)} for key, t in flow.tasks.items()
     ] if flow else []}
 
 
@@ -55,6 +60,12 @@ def view(flow, revision):
 async def read(gid: str, user: UserPublicResponse = Depends(staff), db: Any = Depends(get_database)):
     doc, flow, _ = await load(db, gid, user)
     return view(flow, doc.get("workflow_revision", 0))
+
+
+@router.get("/{gid}/community")
+async def community(gid: str, user: UserPublicResponse = Depends(staff), db: Any = Depends(get_database)):
+    await load(db, gid, user)
+    return await verify(db, gid)
 
 
 @router.post("/{gid}")

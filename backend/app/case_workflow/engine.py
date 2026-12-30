@@ -50,6 +50,16 @@ class Workflow(BaseModel):
     def required_complete(self) -> bool:
         return all(t.state == "done" for t in self.tasks.values() if t.required)
 
+    def impact(self, key: str) -> dict[str, list[str]]:
+        """Preview direct effects without advancing any milestones."""
+        ready, waiting = [], []
+        if self.status(key) == "open":
+            for name in self.tasks:
+                blockers = set(self.blockers(name))
+                if key in blockers and self.status(name) == "blocked":
+                    (ready if blockers == {key} else waiting).append(name)
+        return {"unlocks": ready, "still_waiting": waiting}
+
     def advance(self, key: str, actor: str, *, complete: bool = False):
         """Call only for a verified milestone, never for a comment or transfer."""
         if self.status(key) != "open" or self.tasks[key].owner != actor:

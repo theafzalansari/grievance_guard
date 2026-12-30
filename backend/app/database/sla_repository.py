@@ -1,5 +1,6 @@
 """MongoDB repository for idempotent SLA escalation tracking."""
 
+import asyncio
 from typing import Any
 
 from pymongo import DESCENDING
@@ -11,7 +12,29 @@ class SlaRepository:
 
     def __init__(self, database: Any) -> None:
         self._collection = database["sla_escalations"]
+        self._cases = database["grievances"]
         self._alerts = database["sla_alerts"]
+
+    async def evaluation_inputs(self, department_id, priority):
+        query = {}
+        if department_id:
+            query["department_id"] = department_id
+        if priority:
+            query["priority"] = priority
+        fields = dict.fromkeys((
+            "grievance_id", "title", "category_id", "category", "department_id",
+            "assigned_department", "broad_location_taluka", "location.taluka", "location.district",
+            "status", "priority", "priority_score", "priority_band", "affected_population",
+            "severity", "urgency", "is_sensitive", "identity_hiding_required", "identity_protected",
+            "sla_stage_due_at", "due_at", "submission_date", "created_at", "sla_days", "latest_sla_alert_at"
+        ), 1)
+        return await self._cases.find(query, fields).sort("created_at", DESCENDING).to_list(length=None)
+
+    async def existing_levels(self, ids):
+        rows = await self._collection.find(
+            {"grievance_id": {"$in": ids}}, {"_id": 0, "grievance_id": 1, "escalation_level": 1}
+        ).to_list(length=None)
+        return {(row["grievance_id"], row["escalation_level"]) for row in rows}
 
     async def record_escalation_if_absent(
         self,
@@ -54,7 +77,6 @@ class SlaRepository:
         if grievance_id:
             query["grievance_id"] = grievance_id
 
-        total = await self._collection.count_documents(query)
         skip = (page - 1) * page_size
         cursor = (
             self._collection.find(query)
@@ -62,7 +84,7 @@ class SlaRepository:
             .skip(skip)
             .limit(page_size)
         )
-        items = await cursor.to_list(length=page_size)
+        items, total = await asyncio.gather(cursor.to_list(length=page_size), self._collection.count_documents(query))
         return items, int(total)
 
     async def upsert_active_alert(
@@ -170,7 +192,6 @@ class SlaRepository:
         if grievance_id:
             query["grievance_id"] = grievance_id
 
-        total = await self._alerts.count_documents(query)
         skip = (page - 1) * page_size
         cursor = (
             self._alerts.find(query)
@@ -178,5 +199,5 @@ class SlaRepository:
             .skip(skip)
             .limit(page_size)
         )
-        items = await cursor.to_list(length=page_size)
+        items, total = await asyncio.gather(cursor.to_list(length=page_size), self._alerts.count_documents(query))
         return items, int(total)
