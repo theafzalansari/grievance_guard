@@ -5,11 +5,18 @@ from pydantic import BaseModel, Field
 from .snapshot import PolicyError, Question, Snapshot, Version
 
 
-class Case(BaseModel):
+class RoutingInput(BaseModel):
     category_id: str
     taluka: str = Field(min_length=1, pattern=r"\S")
     submitted_on: date
-    answers: dict[str, object] = Field(default_factory=dict)
+
+class Case(RoutingInput):
+    answers: dict[str, object] = Field(default_factory=dict, repr=False)
+
+
+class PolicyFacts(RoutingInput):
+    """Local decision input containing only required field validation results."""
+    valid_fields: dict[str, bool]
 
 
 class Decision(BaseModel):
@@ -36,18 +43,29 @@ def evaluate(snapshot: Snapshot, case: Case) -> Decision:
     category = snapshot.categories.get(case.category_id)
     if category is None:
         raise PolicyError("Unknown category")
-    local = snapshot.local.get(case.category_id, {}).get(case.taluka)
+    facts = PolicyFacts(
+        category_id=case.category_id,
+        taluka=case.taluka,
+        submitted_on=case.submitted_on,
+        valid_fields={
+            key: snapshot.questions[key].accepts(case.answers[key])
+            for key in category.required_fields if key in case.answers
+        },
+    )
+    return _decide(snapshot, facts)
+
+
+def _decide(snapshot: Snapshot, facts: PolicyFacts) -> Decision:
+    category = snapshot.categories[facts.category_id]
+    local = snapshot.local.get(facts.category_id, {}).get(facts.taluka)
     route = local or category
     department = snapshot.departments[route.department_id]
     questions = [snapshot.questions[key] for key in category.required_fields]
-    missing = [key for key in category.required_fields if key not in case.answers]
-    invalid = [
-        q.field_id for q in questions
-        if q.field_id in case.answers and not q.accepts(case.answers[q.field_id])
-    ]
+    missing = [key for key in category.required_fields if key not in facts.valid_fields]
+    invalid = [key for key, valid in facts.valid_fields.items() if not valid]
     review = category.require_review or route.require_review
     try:
-        due_date = case.submitted_on + timedelta(days=route.sla_days)
+        due_date = facts.submitted_on + timedelta(days=route.sla_days)
     except OverflowError:
         raise PolicyError("Deadline outside supported calendar") from None
     return Decision(
