@@ -36,10 +36,24 @@ from app.services.grievance_service import (
     _to_grievance_response,
 )
 from app.services.identity import protected, redact
+from app.services.community import Observation, verify
 from app.services.sla_service import SlaService
 
 router = APIRouter(prefix="/citizen", tags=["citizen"])
 require_citizen = require_roles("citizen")
+
+
+@router.get("/grievances/{gid}/community")
+async def community_summary(gid: str, citizen: UserPublicResponse = Depends(require_citizen),
+                            db: Any = Depends(get_database)):
+    return await verify(db, gid, citizen.user_id)
+
+
+@router.post("/grievances/{gid}/community")
+async def community_observation(gid: str, body: Observation,
+                                citizen: UserPublicResponse = Depends(require_citizen),
+                                db: Any = Depends(get_database)):
+    return await verify(db, gid, citizen.user_id, body)
 
 
 class CitizenOverviewResponse(BaseModel):

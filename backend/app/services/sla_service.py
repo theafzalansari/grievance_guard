@@ -1,6 +1,7 @@
 """Deterministic SLA intelligence and idempotent escalation service."""
 
 from app.services.identity import operational_title
+import asyncio
 import logging
 import math
 import uuid
@@ -25,6 +26,7 @@ from app.schemas.sla import (
     SlaSummaryResponse,
 )
 from app.services.audit_service import AuditService
+
 from app.services.continuity import Continuity, PolicyLookup, utc
 from app.services.grievance_service import GrievanceNotFoundError
 from app.services.notification_service import NotificationService
@@ -35,6 +37,11 @@ from app.services.predictive_sla_service import (
     validate_time_holdout,
 )
 from app.services.priority_service import PriorityScoringService
+
+# Share only overlapping identical reads. Never reuse a completed case snapshot.
+_pending: dict[tuple, asyncio.Task] = {}
+# Bounded to one database and model. Only historical training statistics are reused.
+_history_cache: tuple[Any, tuple, float, HistoricalDurationPredictor] | None = None
 
 
 def _as_utc(value: Any) -> datetime | None:
@@ -148,8 +155,17 @@ class SlaService:
             return []
 
     async def _load_predictor(self) -> HistoricalDurationPredictor:
+        global _history_cache
         if self._cached_predictor is not None:
             return self._cached_predictor
+        config = (self._min_samples_taluka, self._min_samples_district,
+                  self._min_samples_category, self._model_version)
+        now = asyncio.get_running_loop().time()
+        if _history_cache is not None:
+            database, key, expires, model = _history_cache
+            if database is self._database and key == config and expires > now:
+                self._cached_predictor = model
+                return model
         rows = await self._load_history_records()
         self._cached_predictor = HistoricalDurationPredictor(
             rows,
@@ -158,10 +174,12 @@ class SlaService:
             min_samples_category=self._min_samples_category,
             model_version=self._model_version,
         )
+        if rows:
+            _history_cache = (self._database, config, now + 60, self._cached_predictor)
         return self._cached_predictor
 
     async def _load_sla_days_map(self) -> dict[str, int]:
-        categories, _ = await self._reference_repo.list_categories(page=1, page_size=100)
+        categories = await self._reference_repo.sla_categories()
         sla_map: dict[str, int] = {}
         for cat in categories:
             cat_id = cat.get("category_id")
@@ -456,31 +474,65 @@ class SlaService:
             )
         return persisted, created
 
-    async def _evaluate_all(
+    async def _evaluate_all(self, *, department_id=None, priority=None, sync_escalations=True):
+        key = (asyncio.get_running_loop(), id(self._database) if self._database is not None else id(self),
+               department_id, priority, sync_escalations)
+        task = _pending.get(key)
+        if task is None or task.done():
+            task = asyncio.create_task(self._evaluate_snapshot(
+                department_id=department_id, priority=priority, sync_escalations=sync_escalations))
+            _pending[key] = task
+
+            def cleanup(done):
+                if _pending.get(key) is done:
+                    del _pending[key]
+                if not done.cancelled():
+                    done.exception()
+
+            task.add_done_callback(cleanup)
+        return await asyncio.shield(task)
+
+    async def _evaluate_snapshot(
         self,
         *,
         department_id: str | None = None,
         priority: str | None = None,
         sync_escalations: bool = True,
     ) -> list[SlaGrievanceDetail]:
-        sla_map = await self._load_sla_days_map()
-        predictor = await self._load_predictor()
-        docs, _ = await self._grievance_repo.list_grievances(
-            department_id=department_id,
-            priority=priority,
-            page=1,
-            page_size=500,
+        sla_map, predictor, docs = await asyncio.gather(
+            self._load_sla_days_map(), self._load_predictor(),
+            self._sla_repo.evaluation_inputs(department_id, priority),
         )
         now = self._clock()
         results: list[SlaGrievanceDetail] = []
-        for doc in docs:
+        for index, doc in enumerate(docs):
+            if index and index % 200 == 0:
+                await asyncio.sleep(0)
             detail = self.evaluate_grievance_sla(
                 doc, sla_days_map=sla_map, now=now, predictor=predictor
             )
-            if sync_escalations:
-                await self._maybe_record_escalation(detail)
             results.append(detail)
+        if sync_escalations:
+            risks = [d for d in results if d.sla_status in {"AT_RISK", "BREACHED"}]
+            for start in range(0, len(risks), 500):
+                batch = risks[start:start + 500]
+                existing = await self._sla_repo.existing_levels([d.grievance_id for d in batch])
+                missing = [d for d in batch if (d.grievance_id, d.sla_status) not in existing]
+                for pos in range(0, len(missing), 8):
+                    await asyncio.gather(*(self._maybe_record_escalation(d) for d in missing[pos:pos + 8]))
         return results
+
+    async def department_report(self, department_id: str):
+        rows = await self._evaluate_all(department_id=department_id, sync_escalations=False)
+        total = len(rows)
+        resolved = sum(row.grievance_status in {"resolved", "closed"} for row in rows)
+        breached = sum(row.sla_status == "BREACHED" for row in rows)
+        categories: dict[str, int] = {}
+        for row in rows:
+            categories[row.category] = categories.get(row.category, 0) + 1
+        return dict(department_id=department_id, total_volume=total, resolved_count=resolved,
+                    pending_workload=total - resolved, category_distribution=categories,
+                    sla_compliance_percentage=round(100 * (total - breached) / total, 1) if total else 100.0)
 
     async def get_summary(self) -> SlaSummaryResponse:
         """Compute aggregate SLA compliance and status counts."""
