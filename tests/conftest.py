@@ -12,6 +12,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import get_settings  # noqa: E402
+from app.database.client import db_manager  # noqa: E402
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -31,3 +32,7 @@ def _legacy_open_officer_routes_unless_marked(request: pytest.FixtureRequest, mo
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+    db_manager._client = None
+    db_manager._database = None
+    db_manager._connected = False
+    db_manager._last_error = None

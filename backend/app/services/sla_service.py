@@ -535,9 +535,12 @@ class SlaService:
             total_pages=total_pages,
         )
 
-    async def get_grievance_sla(self, grievance_id: str) -> SlaGrievanceDetail:
+    async def get_grievance_sla(
+        self, grievance_id: str, *, doc: dict[str, Any] | None = None
+    ) -> SlaGrievanceDetail:
         """Evaluate SLA for a single grievance by grievance_id."""
-        doc = await self._grievance_repo.get_by_grievance_id(grievance_id)
+        if doc is None:
+            doc = await self._grievance_repo.get_by_grievance_id(grievance_id)
         if doc is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
         sla_map = await self._load_sla_days_map()

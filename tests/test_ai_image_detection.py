@@ -377,7 +377,8 @@ async def test_endpoint_rbac_scope_privacy_staleness_caching_and_no_public_leaka
             cit_list = await client.get("/api/v1/citizen/grievances")
             assert cit_list.status_code == 200
             assert "complaint_image_detection" not in cit_list.json()["items"][0]
-            assert "ai_image_detection" not in cit_list.json()["items"][0]["resolution_history"][0]
+            for entry in cit_list.json()["items"][0].get("resolution_history", []):
+                assert "ai_image_detection" not in entry
 
             cit_detail = await client.get(f"/api/v1/citizen/grievances/{gid}")
             assert cit_detail.status_code == 200

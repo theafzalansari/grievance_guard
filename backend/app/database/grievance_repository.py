@@ -307,7 +307,7 @@ class GrievanceRepository:
         list_projection = {
             "attachments": 0,
             "resolution_attachments": 0,
-            "resolution_history": 0,
+            "resolution_history.resolution_attachments": 0,
         }
         cursor = (
             self._collection.find(query, list_projection).sort(sort_spec, DESCENDING)
