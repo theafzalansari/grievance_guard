@@ -201,7 +201,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
       : t('copilot.departmentBadge')
   const greeting = isOfficer || isAdmin ? t('copilot.officerGreeting') : t('copilot.departmentGreeting')
 
-  const submitMessage = async (rawPrompt: string) => {
+  const submitMessage = async (rawPrompt: string, options?: { isRetry?: boolean }) => {
     const trimmed = rawPrompt.trim()
     if (!trimmed || loading || submittingRef.current) return
 
@@ -209,10 +209,13 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
     const isRetry = trimmed === lastFailedPrompt
     setError(null)
     setLastFailedPrompt(null)
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      sender: 'user',
-      text: trimmed,
+    if (!options?.isRetry) {
+      const userMsg: ChatMessage = {
+        id: `u-${Date.now()}`,
+        sender: 'user',
+        text: trimmed,
+      }
+      setMessages((prev) => [...prev, userMsg])
     }
     if (!isRetry) setMessages((prev) => [...prev, userMsg])
     setInput('')
@@ -656,6 +659,8 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                       type="button"
                       onClick={() => submitMessage(lastFailedPrompt)}
                       className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-3 py-1 type-body-xs cursor-pointer"
+                      onClick={() => submitMessage(lastFailedPrompt, { isRetry: true })}
+                      className="inline-flex items-center gap-1 rounded-full px-3 py-1 type-body-xs cursor-pointer"
                       style={{
                         backgroundColor: 'var(--color-canvas)',
                         border: '1px solid var(--color-hairline)',
