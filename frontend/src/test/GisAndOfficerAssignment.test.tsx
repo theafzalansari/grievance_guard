@@ -120,6 +120,12 @@ describe('GIS Hotspot Mapping & Officer Grievance Assignment', () => {
     await waitFor(() => expect(screen.getByTestId('leaflet-map')).toBeTruthy())
     expect(screen.getAllByText('Approximate hotspot location — taluka-level data').length).toBeGreaterThan(0)
 
+    expect(screen.getByRole('button', { name: 'Heatmap' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Markers' }))
+    expect(screen.getByRole('button', { name: 'Markers' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Heatmap' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand map' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Shrink map' }))
     // Switch visualization mode
     selectThemedOptionByClick(screen.getByLabelText('Visualization Mode'), 'priority_weighted')
     await waitFor(() =>
