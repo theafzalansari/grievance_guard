@@ -429,3 +429,55 @@ class GrievanceRepository:
             if isinstance(dept_id, str) and dept_id:
                 counts[dept_id] = counts.get(dept_id, 0) + 1
         return counts
+
+    async def get_dashboard_metrics(
+        self,
+    ) -> tuple[dict[str, int], dict[str, int], list[dict[str, Any]]]:
+        """Compute status counts, department counts, and open SLA check docs in one projected scan."""
+        pending_statuses = {
+            "submitted",
+            "triaged",
+            "in_review",
+            "escalated",
+            "pending_citizen_confirmation",
+            "reopened",
+        }
+        resolved_statuses = {"resolved", "closed"}
+        cursor = self._collection.find(
+            {},
+            {
+                "_id": 0,
+                "status": 1,
+                "department_id": 1,
+                "category_id": 1,
+                "submission_date": 1,
+                "created_at": 1,
+            },
+        ).limit(5000)
+        docs = await cursor.to_list(length=5000)
+        total = len(docs)
+        pending_review = 0
+        resolved = 0
+        dept_counts: dict[str, int] = {}
+        open_docs: list[dict[str, Any]] = []
+        for doc in docs:
+            st = doc.get("status")
+            if st in pending_statuses:
+                pending_review += 1
+                if len(open_docs) < 500:
+                    open_docs.append(doc)
+            elif st in resolved_statuses:
+                resolved += 1
+            dept_id = doc.get("department_id")
+            if isinstance(dept_id, str) and dept_id:
+                dept_counts[dept_id] = dept_counts.get(dept_id, 0) + 1
+
+        return (
+            {
+                "total_grievances": total,
+                "pending_review": pending_review,
+                "resolved": resolved,
+            },
+            dept_counts,
+            open_docs,
+        )

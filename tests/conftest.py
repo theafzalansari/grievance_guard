@@ -34,5 +34,6 @@ def _legacy_open_officer_routes_unless_marked(request: pytest.FixtureRequest, mo
     get_settings.cache_clear()
     db_manager._client = None
     db_manager._database = None
+    db_manager._uri = None
     db_manager._connected = False
     db_manager._last_error = None

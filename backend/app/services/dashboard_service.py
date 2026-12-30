@@ -23,21 +23,34 @@ class DashboardService:
 
     async def get_summary(self) -> DashboardSummaryResponse:
         """Compute live dashboard KPIs, department counts, and recent grievances."""
-        (
-            status_counts,
-            recent_docs,
-            dept_counts,
-            ref_counts,
-            (categories, _),
-            open_docs,
-        ) = await asyncio.gather(
-            self._grievance_repo.get_status_counts(),
-            self._grievance_repo.list_recent(limit=5),
-            self._grievance_repo.get_department_grievance_counts(),
-            self._reference_repo.get_reference_counts(),
-            self._reference_repo.list_categories(page=1, page_size=100),
-            self._grievance_repo.list_open_for_sla_check(),
-        )
+        if hasattr(self._grievance_repo, "get_dashboard_metrics"):
+            (
+                (status_counts, dept_counts, open_docs),
+                recent_docs,
+                ref_counts,
+                (categories, _),
+            ) = await asyncio.gather(
+                self._grievance_repo.get_dashboard_metrics(),
+                self._grievance_repo.list_recent(limit=5),
+                self._reference_repo.get_reference_counts(),
+                self._reference_repo.list_categories(page=1, page_size=100),
+            )
+        else:
+            (
+                status_counts,
+                recent_docs,
+                dept_counts,
+                ref_counts,
+                (categories, _),
+                open_docs,
+            ) = await asyncio.gather(
+                self._grievance_repo.get_status_counts(),
+                self._grievance_repo.list_recent(limit=5),
+                self._grievance_repo.get_department_grievance_counts(),
+                self._reference_repo.get_reference_counts(),
+                self._reference_repo.list_categories(page=1, page_size=100),
+                self._grievance_repo.list_open_for_sla_check(),
+            )
 
         # Basic category-SLA elapsed check (not Phase 8 predictive SLA intelligence)
         sla_days_by_cat = {
