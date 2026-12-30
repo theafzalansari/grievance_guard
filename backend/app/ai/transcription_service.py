@@ -12,8 +12,14 @@ import unicodedata
 import wave
 
 from app.ai.gemini_client import GeminiClient
-from app.ai.transcription_schemas import TranscribeResponse
+from app.ai.transcription_schemas import GeminiTranscriptionPayload, TranscribeResponse
 from app.models.grievance import GrievanceLanguage
+from app.voice.groq_client import GroqClient, GroqError
+from app.ai.gemini_client import (
+    GeminiAuthError,
+    GeminiNotConfiguredError,
+    GeminiUnavailableError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,12 +100,14 @@ class TranscriptionService:
         self,
         *,
         gemini_client: GeminiClient,
+        groq_client: GroqClient | None = None,
         max_audio_bytes: int,
         max_duration_seconds: float,
         min_duration_seconds: float,
         timeout_seconds: float,
     ) -> None:
         self._gemini = gemini_client
+        self._groq = groq_client
         self._max_bytes = max_audio_bytes
         self._max_duration = max_duration_seconds
         self._min_duration = min_duration_seconds
@@ -148,12 +156,33 @@ class TranscriptionService:
                 "The recording is too quiet. Check your microphone and speak closer to it.",
             )
 
-        payload = await self._gemini.transcribe_audio(
-            audio_bytes=audio_bytes,
-            mime_type="audio/wav",
-            language_hint=language,
-            timeout_seconds=self._timeout,
-        )
+        try:
+            payload = await self._gemini.transcribe_audio(
+                audio_bytes=audio_bytes,
+                mime_type="audio/wav",
+                language_hint=language,
+                timeout_seconds=self._timeout,
+            )
+        except (GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError) as exc:
+            if self._groq is None or not self._groq.is_configured:
+                raise
+            try:
+                transcript, detected_language = await self._groq.transcribe_audio(
+                    audio_bytes=audio_bytes,
+                    content_type="audio/wav",
+                    language_hint=language,
+                )
+            except GroqError as fallback_error:
+                logger.warning(
+                    "Groq transcription fallback failed: %s",
+                    type(fallback_error).__name__,
+                )
+                raise exc from fallback_error
+            payload = GeminiTranscriptionPayload(
+                speech_detected=bool(transcript.strip()),
+                transcript=transcript,
+                detected_language=detected_language,
+            )
         transcript = payload.transcript.strip()
         if not payload.speech_detected or not transcript:
             logger.warning(

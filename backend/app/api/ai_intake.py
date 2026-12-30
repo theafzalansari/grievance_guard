@@ -20,6 +20,7 @@ from app.ai.gemini_client import (
 from app.ai.intake_schemas import IntakeAnalyzeRequest, IntakeAnalyzeResponse
 from app.ai.transcription_schemas import TranscribeResponse
 from app.ai.transcription_service import TranscriptionInputError, TranscriptionService
+from app.voice.groq_client import GroqClient
 from app.core.config import Settings, get_settings
 from app.core.rate_limit import limiter
 from app.database.audit_repository import AuditRepository
@@ -274,14 +275,21 @@ async def analyze_citizen_intake(
 def get_transcription_service(
     settings: Settings = Depends(get_settings),
 ) -> TranscriptionService:
-    """Provide a TranscriptionService wired to the singleton GeminiClient."""
+    """Provide a TranscriptionService wired to Gemini and optional Groq STT."""
     client = _get_singleton_gemini_client(
         settings.gemini_api_key,
         settings.gemini_model,
         settings.gemini_timeout_seconds,
     )
+    groq_client = GroqClient(
+        api_key=settings.groq_api_key,
+        stt_model=settings.groq_stt_model,
+        chat_model=settings.groq_chat_model,
+        timeout_seconds=settings.stt_timeout_seconds,
+    )
     return TranscriptionService(
         gemini_client=client,
+        groq_client=groq_client,
         max_audio_bytes=settings.stt_max_audio_bytes,
         max_duration_seconds=settings.stt_max_duration_seconds,
         min_duration_seconds=settings.stt_min_duration_seconds,
