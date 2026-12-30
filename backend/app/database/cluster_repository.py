@@ -4,13 +4,14 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from pymongo import DESCENDING, ReturnDocument
+from pymongo import DESCENDING, ReturnDocument, timeout
 
 
 class ClusterRepository:
     """Data-access layer for incident_clusters and cluster ID counters."""
 
     def __init__(self, database: Any) -> None:
+        self.database = database
         self._collection = database["incident_clusters"]
         self._counters = database["counters"]
 
@@ -53,11 +54,17 @@ class ClusterRepository:
         self,
         cluster_id: str,
         updates: dict[str, Any],
+        expected_status: str | None = None,
     ) -> dict[str, Any] | None:
         """Update permitted cluster fields and return the updated document."""
+        fields = dict(updates)
+        members = fields.pop("grievance_ids", None)
+        change = {"$set": fields}
+        if members:
+            change["$addToSet"] = {"grievance_ids": {"$each": members}}
         return await self._collection.find_one_and_update(
-            {"cluster_id": cluster_id},
-            {"$set": updates},
+            {"cluster_id": cluster_id, **({"status": expected_status} if expected_status else {})},
+            change,
             return_document=ReturnDocument.AFTER,
         )
 
@@ -93,49 +100,82 @@ class ClusterRepository:
         )
         items = await cursor.to_list(length=page_size)
         return items, int(total)
-    async def find_nearby_active_clusters(
-        self,
-        *,
-        district: str,
-        taluka: str,
-        category_id: str,
-        time_window_days: int = 30,
-        limit: int = 20,
-    ) -> list[dict[str, Any]]:
-        """Find recent active clusters in the same geographic area."""
+    async def nearby_memberships(self, ids):
+        if not ids:
+            return {}
+        rows = await self._collection.aggregate([
+            {"$match": {"grievance_ids": {"$in": ids}}},
+            {"$project": {"cluster_id": 1, "category_id": 1, "status": 1, "location": 1,
+                          "created_at": 1, "count": {"$size": "$grievance_ids"},
+                          "members": {"$setIntersection": ["$grievance_ids", ids]}}},
+            {"$limit": 129},
+        ])
+        result = {}
+        seen = 0
+        async for row in rows:
+            seen += 1
+            if seen > 128:
+                raise ValueError("Ambiguous membership window")
+            for gid in row["members"]:
+                result[gid] = row if gid not in result else {"status": "ambiguous"}
+        return result
 
-        district = district.strip()
-        taluka = taluka.strip()
-        category_id = category_id.strip()
+    async def follow(self, member, grievance, cluster, decision, score, category):
+        """Serialize concurrent first follows on the source report, then commit both links."""
+        from app.live_policy.store import PolicyStore
+        db = self.database
+        reports = db["grievances"]
+        anchor, gid = member["grievance_id"], grievance["grievance_id"]
+        now = datetime.now(timezone.utc)
+        new_id = None if cluster else await self.generate_unique_cluster_id()
 
-        if not district or not taluka or not category_id:
-            return []
+        async def attach(session):
+            if (await PolicyStore(db).active(session)).version != decision.policy_version:
+                raise ValueError("Policy changed")
+            for report in (member, grievance):
+                guard = {key: report[key] for key in (
+                    "grievance_id", "location", "title", "description", "submission_date",
+                    "status", "category_id", "department_id")}
+                guard.update(is_sensitive=False, identity_hiding_required=False,
+                             identity_protected={"$ne": True})
+                if report is grievance:
+                    guard["submitted_by_user_id"] = grievance["submitted_by_user_id"]
+                    guard["follow_cluster_status"] = "failed"
+                guard["privacy_uncertain"] = {"$ne": True}
+                guard["untrusted_action_denied"] = {"$ne": True}
+                if report is member:
+                    guard["file_independently"] = {"$ne": True}
+                locked = await reports.update_one(guard, {"$inc": {"incident_revision": 1}}, session=session)
+                if not locked.matched_count:
+                    raise ValueError("Report changed")
 
-        cutoff = datetime.now(timezone.utc) - timedelta(
-            days=time_window_days
-        )
+            current = await self._collection.find_one(
+                {"grievance_ids": anchor}, {"cluster_id": 1, "category_id": 1, "status": 1}, session=session)
+            if cluster and (not current or current["cluster_id"] != cluster["cluster_id"]):
+                raise ValueError("Incident changed")
+            if current:
+                if current["status"] not in ("active", "monitoring") or current["category_id"] != grievance["category_id"]:
+                    raise ValueError("Incident no longer active")
+                current = await self._collection.find_one_and_update(
+                    {"cluster_id": current["cluster_id"]},
+                    {"$addToSet": {"grievance_ids": gid}, "$set": {"updated_at": now}},
+                    session=session, return_document=ReturnDocument.AFTER)
+            else:
+                loc = grievance["location"]
+                current = dict(cluster_id=new_id, category_id=grievance["category_id"],
+                               category=category, title=category, summary=category,
+                               location={k: loc[k] for k in ("district", "taluka")},
+                               grievance_ids=[anchor, gid], average_similarity=score,
+                               status="active", created_at=now, updated_at=now)
+                await self._collection.insert_one(current, session=session)
+            await reports.update_one({"grievance_id": gid}, {"$set": {
+                "followed_cluster_id": current["cluster_id"], "follow_cluster_status": "linked",
+                "file_independently": False}}, session=session)
+            return current
 
-        query = {
-            "status": {"$in": ["active", "monitoring"]},
-            "category_id": category_id,
-            "location.district": {
-                "$regex": f"^{re.escape(district)}$",
-                "$options": "i",
-            },
-            "location.taluka": {
-                "$regex": f"^{re.escape(taluka)}$",
-                "$options": "i",
-            },
-            "created_at": {"$gte": cutoff},
-        }
-
-        cursor = (
-            self._collection.find(query)
-            .sort("updated_at", DESCENDING)
-            .limit(limit)
-        )
-
-        return await cursor.to_list(length=limit)
+        with timeout(5):
+            async with db.client.start_session() as session:
+                return await session.with_transaction(attach)
 
     async def add_grievance_atomically(
         self,

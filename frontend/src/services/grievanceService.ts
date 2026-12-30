@@ -241,6 +241,8 @@ export interface GrievanceCreatePayload {
   department_id?: string | null
   assigned_department?: string | null
   analysis_token?: string | null
+  issue_pin?: import("./gisService").IssuePin
+  file_independently?: boolean
   follow_cluster_id?: string | null
   is_sensitive?: boolean
   identity_hiding_required?: boolean

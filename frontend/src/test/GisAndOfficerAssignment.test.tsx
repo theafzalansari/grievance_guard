@@ -88,6 +88,8 @@ describe('GIS Hotspot Mapping & Officer Grievance Assignment', () => {
         total_resolved_grievances: 1,
       },
       hotspots: [hotspot],
+      report_pins: [{ latitude: 19.223456, longitude: 77.66789, taluka: 'Bhokar', district: 'Nanded',
+        area: 'Market Square', category: 'Water Supply', priority: 'high', grievance_id: 'GG-2026-000801' }],
       unmapped_hotspots: [],
     })
     vi.mocked(gisService.fetchGisHotspotDetail).mockResolvedValue({
@@ -130,6 +132,14 @@ describe('GIS Hotspot Mapping & Officer Grievance Assignment', () => {
     // Click hotspot marker -> detail panel updates
     fireEvent.click(screen.getByTestId('hotspot-marker'))
     await waitFor(() => expect(screen.getByText('Bhokar pipeline leak')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Issue pins (1)' }))
+    fireEvent.click(screen.getByTestId('hotspot-marker'))
+    expect(screen.getByText('19.223456, 77.667890')).toBeTruthy()
+    const filter = screen.getByRole('searchbox')
+    fireEvent.change(filter, { target: { value: 'another area' } })
+    expect(screen.queryByTestId('hotspot-marker')).toBeNull()
+    fireEvent.change(filter, { target: { value: 'MARKET' } })
+    expect(screen.getByTestId('hotspot-marker')).toBeTruthy()
   })
 
   it('allows authorized officer to assign/reassign staff and renders assignment history', async () => {

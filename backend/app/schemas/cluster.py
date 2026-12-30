@@ -103,7 +103,11 @@ class NearbyIncidentSuggestion(BaseModel):
     category: str
     district: str
     taluka: str
-    similarity_score: float = Field(..., ge=0.0, le=1.0)
+    similarity_score: float = Field(..., ge=0.0, le=1.0, exclude=True)
+    summary: str
+    department: str
+    reported_at: datetime
+    related_count: int
     status: Literal["active", "monitoring"]
 
 

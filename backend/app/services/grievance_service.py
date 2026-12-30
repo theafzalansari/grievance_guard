@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+from app.services.nearby import REFERENCE_LENGTH
 from app.ai.ai_image_detection_schemas import (
     AI_IMAGE_DISCLAIMER,
     ALLOWED_DETECTION_MIME_TYPES,
@@ -147,6 +148,9 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         updated_at=doc["updated_at"],
         potential_duplicates=doc.get("potential_duplicates", []),
         followed_cluster_id=doc.get("followed_cluster_id"),
+        follow_cluster_status=doc.get("follow_cluster_status"),
+        follow_cluster_message=("Your grievance was filed independently. Check tracking for current progress."
+                                if doc.get("follow_cluster_status") == "failed" else None),
         identity_protected=protected(doc),
         submitted_by_user_id=None if protected(doc) else doc.get("submitted_by_user_id"),
         assigned_staff_user_id=doc.get("assigned_staff_user_id"),
@@ -501,6 +505,12 @@ class GrievanceService:
         if prior.get("submission_digest") != digest:
             raise SubmissionConflict("Idempotency key already used for another request.")
         result = _to_grievance_response(prior)
+        if prior.get("follow_cluster_status") == "linked" and self._cluster:
+            result.follow_cluster_status = "linked"
+            result.linked_incident = await self._cluster.get_linked_incident_summary(prior["followed_cluster_id"])
+        elif prior.get("follow_cluster_status") == "failed":
+            result.follow_cluster_status = "failed"
+            result.follow_cluster_message = "Your grievance was filed independently. Check tracking for current progress."
         result._replayed = True
         return result
 
@@ -518,6 +528,9 @@ class GrievanceService:
         submission_key = None
         if payload.expected_owner is not None and payload.expected_owner != submitted_by_user_id:
             raise InvalidReferenceError("Session changed. Sign in to the original account.")
+        if (idempotency_key is None and payload.follow_cluster_id and submitted_by_user_id
+                and len(payload.follow_cluster_id) == REFERENCE_LENGTH):
+            idempotency_key = uuid.uuid5(uuid.NAMESPACE_URL, "nearby/" + payload.follow_cluster_id)
         if idempotency_key is not None:
             scope = json.dumps([submitted_by_user_id, idempotency_key.hex])
             submission_key = "submission:" + hashlib.sha256(scope.encode()).hexdigest()
@@ -533,6 +546,10 @@ class GrievanceService:
                     await upload.seek(0)
                 parts.append([upload.filename, upload.content_type, content.hexdigest()])
             body = payload.model_dump(mode="json")
+            if payload.issue_pin is None:
+                body.pop("issue_pin")
+            if not payload.file_independently:
+                body.pop("file_independently")
             if not payload.identity_protected:
                 body.pop("identity_protected")
             if not payload.policy_version and not payload.answers_json and not payload.expected_owner:
@@ -553,7 +570,7 @@ class GrievanceService:
         if db is not None and payload.category_id:
             store = PolicyStore(db)
             snapshot = await store.active()
-            if payload.policy_version and payload.policy_version != snapshot.version:
+            if payload.policy_version and payload.policy_version != snapshot.version and not payload.follow_cluster_id:
                 raise InvalidReferenceError("Policy changed. Review again.")
             if snapshot.version != "V1" or payload.policy_version:
                 category = snapshot.categories.get(payload.category_id)
@@ -562,6 +579,9 @@ class GrievanceService:
                 decision = evaluate(snapshot, Case(category_id=payload.category_id,
                     taluka=payload.location.taluka, submitted_on=datetime.now(timezone.utc).date(),
                     answers=payload.answers_json))
+                if (payload.policy_version and payload.policy_version != snapshot.version
+                        and (decision.missing_fields or decision.invalid_fields)):
+                    raise InvalidReferenceError("Policy changed. Review again.")
                 resolved_cat_id, resolved_cat = payload.category_id, category.category
                 resolved_subcat, cat_doc = category.subcategory, category.model_dump()
                 resolved_dept_id, resolved_dept_name = decision.department_id, decision.department_name
@@ -793,6 +813,18 @@ class GrievanceService:
         correlation_id = f"CORR-{uuid.uuid4().hex[:12].upper()}"
         doc_payload = document.model_dump()
         doc_payload["correlation_id"] = correlation_id
+        if (not cat_doc or category_lookup_failed or cat_doc.get("sensitive") is None
+                or cat_doc.get("identity_hiding") is None):
+            doc_payload["privacy_uncertain"] = True
+        if (payload.issue_pin and not is_sensitive and not identity_hiding_required
+                and not doc_payload.get("privacy_uncertain") and not denied):
+            # Keep precise sites separate from location, which is also used in public views.
+            doc_payload["issue_pin"] = payload.issue_pin.model_dump()
+        if payload.file_independently or payload.follow_cluster_id:
+            # Keep pending and failed links out of automatic clustering.
+            doc_payload["file_independently"] = True
+        if payload.follow_cluster_id:
+            doc_payload["follow_cluster_status"] = "failed"
         if token_claims and token_claims.analysis_id:
             doc_payload["analysis_id"] = token_claims.analysis_id
         if token_claims and token_claims.high_confidence and not denied:
@@ -935,35 +967,6 @@ class GrievanceService:
                     },
                 )
 
-        if self._actions is not None:
-            try:
-                await self._actions.dispatch(
-                    event_type="GRIEVANCE_SUBMITTED",
-                    grievance_id=grievance_id,
-                    actor_type="citizen",
-                    actor_id=submitted_by_user_id,
-                    correlation_id=correlation_id,
-                    trace_id=payload.trace_id,
-                    payload={"status": initial_status, "category_id": resolved_cat_id},
-                )
-                if resolved_dept_id or resolved_dept_name:
-                    await self._actions.dispatch(
-                        event_type="DEPARTMENT_ASSIGNED",
-                        grievance_id=grievance_id,
-                        actor_type="AI_SYSTEM",
-                        correlation_id=correlation_id,
-                        trace_id=payload.trace_id,
-                        policy_rule_id="RULE_DEPARTMENT_ROUTING",
-                        reasoning_summary=f"Routed to {resolved_dept_name or resolved_dept_id} via {routing_decision}.",
-                        payload={
-                            "department_id": resolved_dept_id,
-                            "assigned_department": resolved_dept_name,
-                            "status": initial_status,
-                        },
-                    )
-            except Exception as exc:
-                logger.debug("Action dispatch skipped (%s).", type(exc).__name__)
-
         if self._sla is not None:
             try:
                 await self._sla.sync_grievance_prediction_and_alerts(persisted, now=now)
@@ -979,13 +982,12 @@ class GrievanceService:
                     )
                 logger.debug("Initial predictive SLA sync skipped (%s).", type(exc).__name__)
 
-        advisory_duplicates = []
         linked_incident = None
         follow_cluster_status: str | None = None
         follow_cluster_message: str | None = None
 
         if payload.follow_cluster_id:
-            if self._cluster is None:
+            if self._cluster is None or payload.file_independently or not submitted_by_user_id:
                 follow_cluster_status = "failed"
                 follow_cluster_message = (
                     "Your grievance was filed independently with its own tracking ID, "
@@ -999,12 +1001,7 @@ class GrievanceService:
                         category_doc=cat_doc,
                     )
                     if link_result.linked and link_result.cluster_id:
-                        updated_with_link = await self._repository.update_fields(
-                            grievance_id,
-                            {"followed_cluster_id": link_result.cluster_id},
-                        )
-                        if updated_with_link is not None:
-                            persisted = updated_with_link
+                        persisted["followed_cluster_id"] = link_result.cluster_id
                         follow_cluster_status = "linked"
                         follow_cluster_message = (
                             "Your grievance was filed with an independent tracking ID and linked to the nearby incident."
@@ -1027,7 +1024,6 @@ class GrievanceService:
                                 entity_id=grievance_id,
                                 correlation_id=correlation_id,
                                 metadata={
-                                    "requested_cluster_id": payload.follow_cluster_id,
                                     "reason": reason_text,
                                 },
                             )
@@ -1039,17 +1035,41 @@ class GrievanceService:
                         "but linking to the selected nearby incident failed."
                     )
 
-        if self._cluster is not None:
+        if self._actions is not None:
             try:
-                advisory_duplicates = await self._cluster.detect_advisory_duplicates(persisted)
-            except Exception as exc:
-                if self._audit:
-                    await self._audit.record_event(
-                        event_type="DUPLICATE_CHECK", actor_type="AI_SYSTEM",
-                        entity_type="grievance", entity_id=grievance_id, correlation_id=correlation_id,
-                        action_result="fallback", reasoning_summary="Filed without duplicate advice.",
+                await self._actions.dispatch(
+                    event_type="GRIEVANCE_SUBMITTED",
+                    grievance_id=grievance_id,
+                    actor_type="citizen",
+                    actor_id=submitted_by_user_id,
+                    correlation_id=correlation_id,
+                    trace_id=payload.trace_id,
+                    payload={"status": initial_status, "category_id": resolved_cat_id},
+                )
+                if follow_cluster_status != "linked" and (resolved_dept_id or resolved_dept_name):
+                    await self._actions.dispatch(
+                        event_type="DEPARTMENT_ASSIGNED",
+                        grievance_id=grievance_id,
+                        actor_type="AI_SYSTEM",
+                        correlation_id=correlation_id,
+                        trace_id=payload.trace_id,
+                        policy_rule_id="RULE_DEPARTMENT_ROUTING",
+                        reasoning_summary=f"Routed to {resolved_dept_name or resolved_dept_id} via {routing_decision}.",
+                        payload={
+                            "department_id": resolved_dept_id,
+                            "assigned_department": resolved_dept_name,
+                            "status": initial_status,
+                        },
                     )
-                logger.debug("Advisory duplicate check skipped (%s).", type(exc).__name__)
+            except Exception as exc:
+                logger.debug("Action dispatch skipped (%s).", type(exc).__name__)
+
+        if self._audit:
+            await self._audit.record_event(
+                event_type="DUPLICATE_CHECK", actor_type="AI_SYSTEM", entity_type="grievance",
+                entity_id=grievance_id, correlation_id=correlation_id,
+                action_result=follow_cluster_status or "independent",
+                reasoning_summary="Citizen submission retained independent tracking.")
 
         if self._notifications is not None:
             try:
@@ -1071,8 +1091,6 @@ class GrievanceService:
 
         response = _to_grievance_response(persisted)
         updates_for_response: dict[str, Any] = {}
-        if advisory_duplicates:
-            updates_for_response["potential_duplicates"] = advisory_duplicates
         if follow_cluster_status is not None:
             updates_for_response["follow_cluster_status"] = follow_cluster_status
             updates_for_response["follow_cluster_message"] = follow_cluster_message
@@ -1225,6 +1243,8 @@ class GrievanceService:
 
         if "location" in updates and updates["location"] is not None:
             loc = updates["location"]
+            if loc != existing.get("location") and existing.get("issue_pin"):
+                updates["issue_pin"] = None
             updates["broad_location_taluka"] = loc["taluka"]
             updates["broad_location_locality"] = loc["village_or_city"]
 

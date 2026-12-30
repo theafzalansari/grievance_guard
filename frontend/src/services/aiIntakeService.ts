@@ -46,7 +46,11 @@ export interface NearbyIncidentSuggestion {
   category: string
   district: string
   taluka: string
-  similarity_score: number
+  similarity_score?: number
+  summary?: string
+  department?: string
+  reported_at?: string
+  related_count?: number
   status: 'active' | 'monitoring'
 }
 
@@ -82,5 +86,19 @@ export async function analyzeComplaintWithAI(
     payload,
     signal,
     AI_INTAKE_TIMEOUT_MS,
+  )
+}
+
+
+interface NearbyReview {
+  title: string
+  description: string
+  category_id: string
+  location: { district: string; taluka: string; village_or_city: string }
+}
+
+export function checkNearbyForReview(body: NearbyReview, signal: AbortSignal) {
+  return apiPost<NearbyIncidentSuggestion | null, NearbyReview>(
+    '/api/v1/grievances/nearby', body, signal, 5000,
   )
 }

@@ -680,3 +680,27 @@ input:is([type="checkbox"], [type="radio"]) {
     transition: none !important;
   }
 }
+
+.gg-site-picker {
+  display: grid; gap: .65rem; padding: 1rem; font-size: .9rem;
+  border: 1px solid var(--color-hairline); border-radius: 1rem;
+  background: var(--color-canvas); color: var(--color-ink);
+}
+.gg-site-picker p { margin: 0; color: var(--color-muted) }
+.gg-site-row { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem }
+.gg-site-row input, .gg-site-picker button, .gg-gis-controls button {
+  display:inline-flex; align-items:center; justify-content:center; gap:.4rem;
+  min-height:44px; padding:.6rem .9rem; font-size:.85rem; border-radius:.6rem;
+  border:1px solid var(--color-hairline); background:var(--color-surface); color:var(--color-ink);
+}
+.gg-site-row input { flex:1 1 12rem; min-width:0 }
+.gg-site-picker button, .gg-gis-controls button { cursor:pointer; font-weight:600 }
+.gg-site-picker button:disabled { opacity:.55; cursor:default }
+.gg-site-picker button.gg-site-confirm, .gg-gis-controls button[aria-pressed="true"] {
+  background:var(--color-primary); color:var(--color-canvas)
+}
+
+details.gg-site-picker { display:block }
+details.gg-site-picker > .gg-site-row { margin-top:.75rem }
+details.gg-site-picker > button { width:100%; margin-top:.4rem }
+.gg-search-target { border:3px solid white; border-radius:50%; background:#2563eb; box-shadow:0 0 0 10px #2563eb40, 0 1px 6px #0005 }

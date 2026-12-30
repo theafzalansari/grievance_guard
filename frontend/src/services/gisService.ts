@@ -2,6 +2,14 @@ import { apiGet } from './apiClient'
 
 export type GisVisualizationMode = 'open_cases' | 'priority_weighted' | 'recurrence'
 
+export type IssuePin = { latitude: number; longitude: number }
+export type ReportPin = IssuePin & {
+  grievance_id: string; category: string; district: string; taluka: string; area: string; priority: string
+}
+export type AreaResult = IssuePin & { label: string; approximate?: boolean }
+export const findAreas = (query: string, signal: AbortSignal) =>
+  apiGet<AreaResult[]>('/api/v1/gis/areas?q=' + encodeURIComponent(query), signal)
+
 export interface GisHotspotItem {
   cluster_id: string
   taluka: string
@@ -47,6 +55,7 @@ export interface GisHotspotListResponse {
     total_open_grievances: number
     total_resolved_grievances: number
   }
+  report_pins?: ReportPin[]
   hotspots: GisHotspotItem[]
   unmapped_hotspots: UnmappedHotspotItem[]
 }

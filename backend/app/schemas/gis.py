@@ -10,6 +10,21 @@ from pydantic import BaseModel, Field
 VisualizationMode = Literal["open_cases", "priority_weighted", "recurrence"]
 
 
+class IssuePin(BaseModel):
+    """The public issue site deliberately confirmed by the reporter."""
+    latitude: float = Field(strict=True, ge=-85, le=85, allow_inf_nan=False)
+    longitude: float = Field(strict=True, ge=-180, le=180, allow_inf_nan=False)
+
+
+class GisReportPin(IssuePin):
+    grievance_id: str
+    district: str
+    taluka: str
+    area: str
+    category: str
+    priority: str
+
+
 class GisHotspotItem(BaseModel):
     cluster_id: str
     taluka: str
@@ -57,6 +72,7 @@ class GisHotspotListResponse(BaseModel):
     scope_role: str
     scoped_department_id: str | None = None
     summary: GisSummaryMetrics
+    report_pins: list[GisReportPin] = Field(default_factory=list)
     hotspots: list[GisHotspotItem] = Field(default_factory=list)
     unmapped_hotspots: list[UnmappedHotspotItem] = Field(default_factory=list)
 
