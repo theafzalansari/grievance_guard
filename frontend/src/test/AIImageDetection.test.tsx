@@ -2,12 +2,16 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../services/apiClient'
 import { AIImageDetectionCard } from '../components/AIImageDetectionCard'
 import { LanguageProvider } from '../contexts/LanguageContext'
 import { GrievancesPage } from '../pages/GrievancesPage'
 import * as explainabilityService from '../services/explainabilityService'
 import * as grievanceService from '../services/grievanceService'
 import type { AIImageDetectionResponse, Grievance, GrievanceAttachment } from '../services/grievanceService'
+
+// This officer-only test does not exercise the citizen offline store.
+vi.mock('../continuity/store', () => ({ signOutContinuity: vi.fn() }))
 
 function makeAttachment(id: string, filename: string): GrievanceAttachment {
   return {
@@ -143,6 +147,37 @@ describe('AI Image Detection Officer Integration', () => {
       expect(screen.getByText('Screening unavailable')).toBeInTheDocument()
     })
     expect(screen.getByText('AI-suggested, not verified.')).toBeInTheDocument()
+  })
+
+  it('reviews storage-only photos before confirmation with AI screening disabled', async () => {
+    const user = userEvent.setup()
+    const image = {
+      evidence_id: 'synthetic', evidence_type: 'image', storage_path: 'private/example.png',
+      storage_backend: 'supabase', mime_type: 'image/png', size_bytes: 100,
+      original_filename: 'example.png', uploaded_at: '2026-12-20T10:00:00Z',
+    } as const
+    const item = makeOfficerGrievance({
+      attachments: [], resolution_attachments: [], status: 'in_review', complaint_evidence: [image],
+    })
+    vi.spyOn(grievanceService, 'fetchGrievances').mockResolvedValue({
+      items: [item], total: 1, page: 1, page_size: 12, total_pages: 1,
+    })
+    vi.spyOn(grievanceService, 'fetchGrievanceById').mockResolvedValue(item)
+    vi.spyOn(grievanceService, 'fetchAssignableStaff').mockResolvedValue({ items: [], total: 0 })
+    vi.spyOn(explainabilityService, 'fetchGrievanceExplainability').mockRejectedValue(new Error('skip'))
+    const get = vi.spyOn(api, 'apiGet').mockImplementation(async path => {
+      if (path.endsWith('/field-review')) return {
+        policy: { evidence_mode: 'demo' },
+        result: { outcome: 'request_more_evidence', uncertainty_flags: ['image_unavailable'] },
+      }
+      throw new Error('offline')
+    })
+    render(<MemoryRouter><LanguageProvider><GrievancesPage /></LanguageProvider></MemoryRouter>)
+    await user.click(await screen.findByRole('button', { name: 'Inspect GG-2026-000612' }))
+    await user.click(await screen.findByRole('button', { name: 'Review first evidence pair' }))
+    expect(get).toHaveBeenCalledWith('/api/v1/grievances/GG-2026-000612/field-review')
+    expect(await screen.findByText('Request more evidence')).toBeInTheDocument()
+    expect(screen.getByText('Image unavailable')).toBeInTheDocument()
   })
 
   it('renders AIImageDetectionCard inside GrievancesPage officer detail modal', async () => {

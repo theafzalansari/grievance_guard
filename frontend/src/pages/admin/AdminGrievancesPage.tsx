@@ -262,7 +262,8 @@ export function AdminGrievancesPage() {
         )}
       </Card>
 
-      <Modal drawer
+      <Modal
+        maxWidth="800px"
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title={selected ? `Admin Case Control · ${selected.grievance_id}` : 'Case Control'}

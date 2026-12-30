@@ -1,5 +1,6 @@
 /* Shared civic palette. Dark is the initial workspace theme. */
-:root {
+:root,
+[data-theme="dark"] {
   --color-canvas: #151412;
   --color-surface: #201e1b;
   --color-surface-soft: #2c2925;

@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
@@ -92,7 +93,8 @@ def database(*rows, history=(), clusters=(), categories=None):
     if categories is None:
         categories = [dict(category_id=c, subcategory=n, sensitive=False, identity_hiding=False)
                       for c, n in [("C003", "Pipeline leakage"), ("C001", "Road damage")]]
-    return dict(grievances=Collection(rows), grievance_history=Collection(history),
+    return dict(live_policy=SimpleNamespace(find_one=AsyncMock(return_value=None)),
+                grievances=Collection(rows), grievance_history=Collection(history),
                 incident_clusters=Collection(clusters), grievance_categories=Collection(categories))
 
 

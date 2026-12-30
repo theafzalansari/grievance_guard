@@ -5,6 +5,7 @@ import { RecurrenceEvidencePanel } from './extensions/RecurrenceEvidencePanel'
 type Report = { grievance_id: string; submitted: string }
 type Finding = {
   area: string; locality: string | null; subcategory: string
+  report_count: number; distinct_incident_count: number
   classification: 'recurring' | 'single_incident' | 'uncertain'
   episodes: { incident_id: string | null; follows_repair: string | null; reports: Report[] }[]
   related_road_reports: Report[]; uncertainty: string[]; hypothesis: string | null; recommendation: string
@@ -36,6 +37,10 @@ export function RecurrenceReview() {
     <p role="status">{message}</p>
     {data?.findings.map((f,i) => <div key={i}>
       <h3>{f.subcategory} · {f.locality ?? f.area}</h3>
+      <p>Reports: {f.report_count} · Distinct incidents: {f.distinct_incident_count} · {
+        f.classification === 'recurring' ? 'Possible recurrence after repair' :
+          f.classification === 'single_incident' ? 'One likely incident' : 'Uncertain'
+      }</p>
       <p>{f.hypothesis} {f.recommendation}</p>
       {f.related_road_reports.map(r => <p key={r.grievance_id}>Related road report {r.grievance_id} · {r.submitted}</p>)}
       <RecurrenceEvidencePanel grievance_id={f.episodes[0]?.reports[0]?.grievance_id ?? ''}

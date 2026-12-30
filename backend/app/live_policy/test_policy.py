@@ -56,8 +56,9 @@ class MemoryCollection:
     def __init__(self, records=None):
         self.records = records or {}
 
-    async def find_one(self, query, session=None):
+    async def find_one(self, query, projection=None, session=None):
         if "grievance_id" in query:
+            self.last_projection = projection
             return next((r for r in self.records.values() if r.get("grievance_id") == query["grievance_id"]), None)
         return self.records.get(query["_id"])
 
@@ -271,3 +272,56 @@ def test_policy_access_controls(root):
         assert not database["live_policy"].records
         check_private_routes(200)
         assert len(database["grievances"].records[1]["live_policy_history"]) == 1
+
+
+def test_privacy_boundary(monkeypatch, caplog):
+    import logging
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from . import engine, router as routes_module
+    from .snapshot import Question
+    from .router import router, get_database, require_admin
+
+    private = "PRIVATE-CANARY-5550123"
+    db = MemoryDatabase()
+    record = db["grievances"].records[1]
+    record.update(
+        citizen_name=private, phone=private, description=private,
+        identity_hiding_required=True, resolution_note=private,
+        complaint_evidence=[{"evidence_type": "image", "storage_path": private}],
+        answers={"landmark": private, "phone": private},
+    )
+    policy = original_policy()
+    policy.questions["landmark"] = Question(
+        field_id="landmark", prompt="Nearest landmark", type="text", constraint=""
+    )
+    policy.categories["C001"].required_fields = ["landmark"]
+    from . import store
+    monkeypatch.setattr(store, "baseline", lambda: policy)
+    captured = []
+    decide = engine._decide
+
+    def inspect_input(snapshot, facts):
+        captured.append(facts.model_dump())
+        return decide(snapshot, facts)
+
+    monkeypatch.setattr(engine, "_decide", inspect_input)
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_database] = lambda: db
+    app.dependency_overrides[require_admin] = lambda: True
+    with TestClient(app) as client, caplog.at_level(logging.INFO, logger=routes_module.__name__):
+        response = client.get("/live-policy/cases/open/gates")
+        assert response.status_code == 200
+        assert response.json()["policy"]["identity_hiding"]
+        assert private not in response.text
+        assert "policy_gate_check" in caplog.text
+        assert private not in caplog.text
+        assert captured[0]["valid_fields"] == {"landmark": True}
+        assert private not in str(captured)
+        projection = db["grievances"].last_projection
+        assert projection["complaint_evidence.evidence_type"] == 1
+        assert not {"citizen_name", "phone", "description", "attachments", "complaint_evidence"} & projection.keys()
+        bad = client.post("/live-policy/evaluate", json={"answers": private})
+        assert bad.status_code == 422
+        assert private not in bad.text

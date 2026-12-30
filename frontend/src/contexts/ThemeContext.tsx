@@ -65,6 +65,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
+/** Registration starts in light mode without modifying the workspace preference. */
+export function RegistrationTheme({ children }: { children: ReactNode }) {
+  const [theme, setTheme] = useState<ThemeMode>('light')
+  const value = useMemo(() => ({
+    theme, setTheme,
+    toggleTheme: () => setTheme(prev => prev === 'light' ? 'dark' : 'light'),
+  }), [theme])
+  return (
+    <ThemeContext.Provider value={value}>
+      <div data-theme={theme} style={{ colorScheme: theme, color: 'var(--color-body)' }}>{children}</div>
+    </ThemeContext.Provider>
+  )
+}
+
 export function useTheme(): ThemeContextValue {
   const context = useContext(ThemeContext)
   const [fallbackTheme, setFallbackTheme] = useState<ThemeMode>(readInitialTheme)
