@@ -90,3 +90,18 @@ async def check_sla():
     assert report["resolved_count"] == 501 and report["pending_workload"] == 19
     assert report["category_distribution"] == {"Road": 520}
     assert (await service.department_report("D002"))["total_volume"] == 0
+
+    jobs = []
+    repo.existing_levels = AsyncMock(wraps=repo.existing_levels)
+    def enqueue(*job):
+        jobs.append(job)
+
+    summary, page = await asyncio.gather(
+        service.get_summary(defer=enqueue), service.list_sla_grievances(defer=enqueue)
+    )
+    assert summary.total_grievances == page.total == 520
+    assert len(jobs) == 1
+    repo.existing_levels.assert_not_awaited()
+    sync, risks = jobs[0]
+    await sync(risks)
+    repo.existing_levels.assert_awaited_once()

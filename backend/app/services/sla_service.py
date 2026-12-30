@@ -148,7 +148,7 @@ class SlaService:
                     "resolution_date": 1,
                 },
             )
-            rows = await cursor.to_list(length=5000)
+            rows = await cursor.limit(5000).to_list(length=5000)
             self._cached_history_rows = rows
             return rows
         except Exception:
@@ -175,7 +175,7 @@ class SlaService:
             model_version=self._model_version,
         )
         if rows:
-            _history_cache = (self._database, config, now + 60, self._cached_predictor)
+            _history_cache = (self._database, config, now + 600, self._cached_predictor)
         return self._cached_predictor
 
     async def _load_sla_days_map(self) -> dict[str, int]:
@@ -474,13 +474,13 @@ class SlaService:
             )
         return persisted, created
 
-    async def _evaluate_all(self, *, department_id=None, priority=None, sync_escalations=True):
+    async def _evaluate_all(self, *, department_id=None, priority=None, sync_escalations=True, defer=None):
         key = (asyncio.get_running_loop(), id(self._database) if self._database is not None else id(self),
-               department_id, priority, sync_escalations)
+               department_id, priority, sync_escalations, defer is not None)
         task = _pending.get(key)
         if task is None or task.done():
             task = asyncio.create_task(self._evaluate_snapshot(
-                department_id=department_id, priority=priority, sync_escalations=sync_escalations))
+                department_id=department_id, priority=priority, sync_escalations=sync_escalations, defer=defer))
             _pending[key] = task
 
             def cleanup(done):
@@ -498,6 +498,7 @@ class SlaService:
         department_id: str | None = None,
         priority: str | None = None,
         sync_escalations: bool = True,
+        defer: Callable | None = None,
     ) -> list[SlaGrievanceDetail]:
         sla_map, predictor, docs = await asyncio.gather(
             self._load_sla_days_map(), self._load_predictor(),
@@ -514,13 +515,19 @@ class SlaService:
             results.append(detail)
         if sync_escalations:
             risks = [d for d in results if d.sla_status in {"AT_RISK", "BREACHED"}]
-            for start in range(0, len(risks), 500):
-                batch = risks[start:start + 500]
-                existing = await self._sla_repo.existing_levels([d.grievance_id for d in batch])
-                missing = [d for d in batch if (d.grievance_id, d.sla_status) not in existing]
-                for pos in range(0, len(missing), 8):
-                    await asyncio.gather(*(self._maybe_record_escalation(d) for d in missing[pos:pos + 8]))
+            if defer is None:
+                await self._sync_escalations(risks)
+            elif risks:
+                defer(self._sync_escalations, risks)
         return results
+
+    async def _sync_escalations(self, risks: list[SlaGrievanceDetail]) -> None:
+        for start in range(0, len(risks), 500):
+            batch = risks[start:start + 500]
+            existing = await self._sla_repo.existing_levels([d.grievance_id for d in batch])
+            missing = [d for d in batch if (d.grievance_id, d.sla_status) not in existing]
+            for pos in range(0, len(missing), 8):
+                await asyncio.gather(*(self._maybe_record_escalation(d) for d in missing[pos:pos + 8]))
 
     async def department_report(self, department_id: str):
         rows = await self._evaluate_all(department_id=department_id, sync_escalations=False)
@@ -534,9 +541,9 @@ class SlaService:
                     pending_workload=total - resolved, category_distribution=categories,
                     sla_compliance_percentage=round(100 * (total - breached) / total, 1) if total else 100.0)
 
-    async def get_summary(self) -> SlaSummaryResponse:
+    async def get_summary(self, *, defer: Callable | None = None) -> SlaSummaryResponse:
         """Compute aggregate SLA compliance and status counts."""
-        details = await self._evaluate_all(sync_escalations=True)
+        details = await self._evaluate_all(sync_escalations=True, defer=defer)
         total = len(details)
         on_track = sum(1 for d in details if d.sla_status == "ON_TRACK")
         at_risk = sum(1 for d in details if d.sla_status == "AT_RISK")
@@ -564,12 +571,14 @@ class SlaService:
         priority: str | None = None,
         page: int = 1,
         page_size: int = 20,
+        defer: Callable | None = None,
     ) -> SlaGrievanceListResponse:
         """Return paginated SLA-evaluated grievances with optional filters."""
         details = await self._evaluate_all(
             department_id=department_id,
             priority=priority,
             sync_escalations=True,
+            defer=defer,
         )
         if sla_status:
             details = [d for d in details if d.sla_status == sla_status]
