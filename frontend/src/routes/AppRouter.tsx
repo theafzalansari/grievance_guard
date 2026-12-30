@@ -63,6 +63,7 @@ const ForgotPasswordPage = lazy(() =>
 const ResetPasswordPage = lazy(() =>
   import('../pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
 )
+import { RegistrationTheme } from '../contexts/ThemeContext'
 const RegisterPage = lazy(() =>
   import('../pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
 )
@@ -218,7 +219,7 @@ export function AppRouter() {
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register" element={<RegistrationTheme><RegisterPage /></RegistrationTheme>} />
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route path="/submit-grievance" element={<SubmitGrievancePage />} />
           <Route path="/track-grievance" element={<TrackGrievancePage />} />

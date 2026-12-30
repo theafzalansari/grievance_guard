@@ -1,3 +1,4 @@
+import { EvidenceViewerSection } from './EvidenceViewerSection'
 import type { Grievance } from '../services/grievanceService'
 import { AIImageDetectionCard } from './AIImageDetectionCard'
 import { LinkedIncidentCard } from './LinkedIncidentCard'
@@ -5,7 +6,8 @@ import { ResolutionEvidenceSection } from './ResolutionEvidenceSection'
 
 export function CaseEvidence({ record }: { record: Grievance }) {
   const pending = record.status === 'pending_citizen_confirmation'
-  if (!record.attachments?.length && !record.resolution_attachments?.length &&
+  const stored = Boolean(record.complaint_evidence?.length || record.resolution_evidence?.length)
+  if (!stored && !record.attachments?.length && !record.resolution_attachments?.length &&
       !record.resolution_image_check && !record.linked_incident && !pending) return null
 
   return (
@@ -17,11 +19,20 @@ export function CaseEvidence({ record }: { record: Grievance }) {
         imageCheck={record.resolution_image_check}
         showMissingCheckNotice={pending}
       />
+      {stored && (
+        <EvidenceViewerSection
+          key={`evidence-${record.grievance_id}`}
+          grievanceId={record.grievance_id}
+          scope="grievances"
+          complaintEvidence={record.complaint_evidence}
+          resolutionEvidence={record.resolution_evidence}
+        />
+      )}
       <AIImageDetectionCard
-        key={record.grievance_id}
+        key={`detection-${record.grievance_id}`}
         grievanceId={record.grievance_id}
-        hasComplaintImages={Boolean(record.attachments?.length)}
-        hasResolutionImages={Boolean(record.resolution_attachments?.length)}
+        hasComplaintImages={Boolean(record.attachments?.length || record.complaint_evidence?.some(e => e.evidence_type === 'image'))}
+        hasResolutionImages={Boolean(record.resolution_attachments?.length || record.resolution_evidence?.some(e => e.evidence_type === 'image'))}
       />
     </div>
   )

@@ -1345,6 +1345,19 @@ class GrievanceService:
         attempt_number = len(history) + 1
         attachments_dump = [att.model_dump() for att in payload.attachments]
 
+        # Apply privacy before any image provider or private before-photo read.
+        image_allowed = (existing.get("is_sensitive") is False
+                         and existing.get("identity_hiding_required") is False)
+        db = getattr(self._repository, "_database", None)
+        if image_allowed and db is not None:
+            from app.live_policy.gates import PolicyError, evaluate_record
+            from app.live_policy.store import PolicyStore
+            try:
+                active = evaluate_record(await PolicyStore(db).active(), existing)
+                image_allowed = not active.identity_hiding and active.evidence_mode != "officer_note"
+            except PolicyError:
+                image_allowed = False
+
         uploaded_evidence_items, transient_after_images, uploaded_paths = (
             await self._prepare_and_upload_evidence(
                 grievance_id=grievance_id,
@@ -1363,8 +1376,7 @@ class GrievanceService:
 
             if (
                 self._ai_image_detection is not None
-                and existing.get("is_sensitive") is False
-                and existing.get("identity_hiding_required") is False
+                and image_allowed
                 and existing.get("requires_human_review") is False
             ):
                 cached_results: dict[str, Any] = {}
@@ -1412,7 +1424,7 @@ class GrievanceService:
                         )
 
             image_check_dump: dict[str, Any] | None = None
-            if self._image_check is not None:
+            if image_allowed and self._image_check is not None:
                 candidate_checks: list[Any] = []
                 if existing.get("resolution_image_check") is not None:
                     candidate_checks.append(existing.get("resolution_image_check"))
@@ -1476,10 +1488,6 @@ class GrievanceService:
         except Exception:
             if uploaded_paths and self._evidence_storage is not None:
                 await self._evidence_storage.delete_objects(uploaded_paths)
-            if submission_key and isinstance(exc, DuplicateGrievanceIdError):
-                replay = await self._replay(submission_key, digest)
-                if replay is not None:
-                    return replay
             raise
 
         if self._audit is not None:

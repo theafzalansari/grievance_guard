@@ -544,7 +544,8 @@ export function GrievancesPage() {
       </Card>
 
       {/* Detailed Record Modal Popup (GET /api/v1/grievances/{grievance_id}) */}
-      <Modal drawer
+      <Modal
+        maxWidth="800px"
         open={Boolean(detailLoading || detailError || selectedDetail)}
         onClose={() => {
           setSelectedDetail(null)
@@ -782,6 +783,8 @@ export function GrievancesPage() {
               )}
               {(Boolean(selectedDetail.attachments?.length) ||
                 Boolean(selectedDetail.resolution_attachments?.length) ||
+                selectedDetail.complaint_evidence?.some(item => item.evidence_type === 'image') ||
+                selectedDetail.resolution_evidence?.some(item => item.evidence_type === 'image') ||
                 Boolean(selectedDetail.resolution_image_check) ||
                 selectedDetail.status === 'pending_citizen_confirmation') && (
                 <div className="sm:col-span-2 lg:col-span-3">

@@ -247,9 +247,9 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
         )}
       </div>
 
-      <TaskBoard key={grievanceId} id={grievanceId} officer={scope === 'officer'} />
+      <TaskBoard key={`tasks-${grievanceId}`} id={grievanceId} officer={scope === 'officer'} />
       <DecisionTimeline
-        key={data.grievance_id}
+        key={`timeline-${data.grievance_id}`}
         events={data.observability.audit_timeline}
         restricted={data.is_sensitive || data.identity_hiding_required || data.policy.is_sensitive}
         review={data.policy.requires_human_review}

@@ -657,8 +657,8 @@ async def field_review(grievance_id: str, actor=Depends(get_current_user),
                        service=Depends(get_grievance_service), database=Depends(get_database),
                        settings=Depends(get_settings)):
     """Read-only comparison of synthetic evidence, explicitly enabled for the local demo."""
-    import base64
-    from app.field_verification.adapter import Evidence, compare
+    from app.ai.image_check_service import _extract_decoded_images
+    from app.live_policy.snapshot import PolicyError
     from app.live_policy.store import PolicyStore
     from app.live_policy.gates import evaluate_record
     if actor.role not in {"officer", "admin"}:
@@ -667,24 +667,31 @@ async def field_review(grievance_id: str, actor=Depends(get_current_user),
     if not doc or (actor.role != "admin" and actor.department_id and actor.department_id != doc.get("department_id")):
         raise HTTPException(404, "Case unavailable")
     policy = await PolicyStore(database).active()
-    decision = evaluate_record(policy, doc)
-    permitted = (settings.field_demo_enabled and not decision.identity_hiding and
-                 not doc.get("is_sensitive") and decision.evidence_mode != "officer_note")
+    try:
+        decision = evaluate_record(policy, doc)
+    except PolicyError as exc:
+        raise HTTPException(409, "Complete the case policy details before review.") from exc
+    permitted = (settings.field_demo_enabled and not decision.identity_hiding
+                 and doc.get("is_sensitive") is False
+                 and doc.get("identity_hiding_required") is False
+                 and decision.evidence_mode in {"original", "before_after"})
     result = None
     if permitted:
+        from app.field_verification.adapter import Evidence, compare
+
         before = await service._resolve_before_image_attachments(doc)
         after = await service._resolve_before_image_attachments({
             "attachments": doc.get("resolution_attachments"), "complaint_evidence": doc.get("resolution_evidence")})
         def first(items):
-            if not items:
+            decoded = _extract_decoded_images(items[:1], max_images=1)
+            if not decoded:
                 return Evidence(b"", "image/jpeg")
-            item = items[0]
-            data = item if isinstance(item, dict) else item.model_dump()
-            return Evidence(base64.b64decode(data["data_base64"], validate=True), data["mime_type"])
+            raw, mime, _ = decoded[0]
+            return Evidence(raw, mime)
         result = compare(first(before), first(after), evidence_mode="demo", sensitive=False, identity_hiding=False)
     return {"policy": {"department_id": decision.department_id, "assignee": decision.assignee,
             "sla_days": decision.sla_days, "due_at": decision.due_date, "escalation_hours": decision.escalation_hours[0],
             "requires_human_review": decision.require_review, "identity_hiding": decision.identity_hiding,
-            "sensitive": bool(doc.get("is_sensitive")), "field_definitions": [],
+            "sensitive": decision.sensitive or doc.get("is_sensitive") is not False, "field_definitions": [],
             "missing_fields": decision.missing_fields, "invalid_fields": decision.invalid_fields,
             "evidence_mode": "demo" if permitted else "disabled"}, "result": result}

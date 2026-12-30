@@ -2,6 +2,8 @@
 
 from datetime import datetime, time, timedelta, timezone
 
+from app.live_policy.store import PolicyStore, baseline
+
 LIMIT = 500
 FLAGS = ("sensitive", "identity_hiding", "is_sensitive", "identity_hiding_required")
 FIELDS = (
@@ -32,7 +34,16 @@ class RecurrenceRepository:
         ).sort("category_id", 1).limit(LIMIT + 1).to_list(length=LIMIT + 1)
         if len(masters) > LIMIT:
             raise OverflowError("Policy capacity exceeded")
-        allowed = {m["category_id"]: m["subcategory"] for m in masters if visible(m, True)}
+        # Closed cases and original history are not rewritten during activation.
+        # Keep legacy protections and enforce current policy before loading evidence.
+        policy = await PolicyStore(self.db).active()
+        legacy = {m["category_id"]: m for m in masters}
+        allowed = {
+            key: category.subcategory
+            for key, category in policy.categories.items()
+            if not category.sensitive and not category.identity_hiding
+            and (visible(legacy[key], True) if key in legacy else key not in baseline().categories)
+        }
         criteria = {
             "broad_location_taluka": taluka,
             "submission_date": {"$gte": midnight, "$lt": stop},
