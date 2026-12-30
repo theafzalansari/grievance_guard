@@ -1,4 +1,7 @@
 """AI-assisted citizen intake analysis REST endpoint."""
+from app.api.auth_deps import get_optional_current_user
+from app.services import ai_scope
+from app.services.identity import redact
 from app.database.cluster_repository import ClusterRepository
 from app.database.grievance_repository import GrievanceRepository
 from app.services.cluster_service import ClusterService
@@ -99,8 +102,14 @@ async def analyze_citizen_intake(
     runner: GrievanceWorkflowRunner = Depends(get_intake_workflow_runner),
     settings: Settings = Depends(get_settings),
     database: Any = Depends(get_database),
+    viewer: Any = Depends(get_optional_current_user),
 ) -> IntakeAnalyzeResponse:
     """Extract suggestions and audit the workflow without creating a ticket."""
+    identifiers = (viewer.full_name, viewer.user_id, viewer.phone) if viewer else ()
+    payload = payload.model_copy(update={"text": redact(payload.text, *identifiers)})
+    complaint = ai_scope.complaint_only(payload.text)
+    if not complaint or ai_scope.blocked(complaint):
+        raise HTTPException(status_code=422, detail=ai_scope.refusal(payload.language))
     analysis_id = "INTAKE-" + uuid4().hex
     audit_service = AuditService(AuditRepository(database))
 
@@ -114,7 +123,7 @@ async def analyze_citizen_intake(
     async def run_analysis():
         try:
             return await runner.run(
-                text=payload.text, language=payload.language, channel="api",
+                text=complaint, language=payload.language, channel="api",
                 fallback_on_classification_error=False,
             )
         except Exception as exc:
@@ -162,6 +171,9 @@ async def analyze_citizen_intake(
             detail=result.explanation or "Please submit a valid civic grievance.",
         )
 
+    # Bind the analysis to the submitted text, without sending discarded instructions to AI.
+    if complaint != payload.text:
+        result = result.model_copy(update={"original_text": payload.text})
     token = create_analysis_token(
         analysis_id=analysis_id,
         high_confidence=result.confidence == "high" and not result.requires_clarification,
@@ -227,7 +239,8 @@ async def analyze_citizen_intake(
     )
 
     if (
-        response.relevance_status == "relevant"
+        viewer and viewer.role == "citizen"
+        and response.relevance_status == "relevant"
         and not response.is_sensitive_category
         and not response.identity_hiding_required
         and not response.requires_clarification
@@ -259,6 +272,7 @@ async def analyze_citizen_intake(
                 )
 
                 response.nearby_incident = await cluster_service.find_nearby_incident(
+                    owner=viewer.user_id, village_or_city=location.village_or_city,
                     text=f"{fields.title} {fields.description}",
                     district=location.district,
                     taluka=location.taluka,
@@ -330,11 +344,14 @@ async def transcribe_citizen_audio(
     """Return a transcript for citizen review. Never stores audio or creates a grievance."""
     try:
         audio_bytes = await _read_body_with_limit(request, service.max_audio_bytes)
-        return await service.transcribe(
+        result = await service.transcribe(
             audio_bytes=audio_bytes,
             content_type=request.headers.get("content-type"),
             language=language,
         )
+        if ai_scope.blocked(result.transcript):
+            raise HTTPException(status_code=422, detail=ai_scope.refusal(language))
+        return result
     except TranscriptionInputError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except (GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError) as exc:

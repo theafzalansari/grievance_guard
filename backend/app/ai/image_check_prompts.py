@@ -23,6 +23,9 @@ def build_image_check_prompt(
     after_count: int,
 ) -> str:
     """Build a minimal-token prompt describing the before/after image set."""
+    from app.services.ai_scope import blocked
+    if blocked(title or "") or blocked(category or ""):
+        title = category = None
     safe_category = " ".join((category or "").replace("<", " ").replace(">", " ").split())[:60]
     safe_title = " ".join((title or "").replace("<", " ").replace(">", " ").split())[:100]
     context_parts = [p for p in (f"category={safe_category}" if safe_category else "", f"issue={safe_title}" if safe_title else "") if p]

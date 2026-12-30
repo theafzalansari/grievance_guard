@@ -167,3 +167,29 @@ async def test_faq_endpoint_validates_length_and_rate_limits():
             json={"question": "How does GrievanceGuard work?", "language": "en"},
         )
         assert blocked.status_code == 429
+
+
+@pytest.mark.anyio
+async def test_faq_endpoint_handles_authenticated_cookie_without_type_error():
+    from app.core.config import get_settings
+    from app.core.security import create_access_token, resolve_auth_secret
+
+    settings = get_settings()
+    token = create_access_token(
+        user_id="USR-FAQ-1",
+        role="citizen",
+        department_id=None,
+        session_id="SES-FAQ-1",
+        secret=resolve_auth_secret(settings.auth_secret_key),
+        ttl_seconds=900,
+    )
+    app.dependency_overrides[get_faq_groq_client] = lambda: _FakeFaqGroqClient(mode="ok")
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        client.cookies.set("gg_access_token", token)
+        resp = await client.post(
+            "/api/v1/faq/ask",
+            json={"question": "How does GrievanceGuard work?", "language": "en"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["source"] == "groq_grounded"

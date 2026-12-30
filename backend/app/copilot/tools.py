@@ -14,6 +14,7 @@ from typing import Any
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings
+from app.services.identity import protected, operational_title
 from app.copilot.pii import sanitize_copilot_text, sanitize_grievance_for_llm
 from app.copilot.schemas import CopilotReference
 from app.database.audit_repository import AuditRepository
@@ -177,7 +178,7 @@ class CopilotToolkit:
             sla = self._sla_service.evaluate_grievance_sla(d, sla_days_map=sla_days_map, now=now)
             item = {
                 "grievance_id": d["grievance_id"],
-                "title": sanitize_copilot_text(d.get("title"), max_chars=120),
+                "title": sanitize_copilot_text(operational_title(d), max_chars=120),
                 "status": d.get("status"),
                 "priority": d.get("priority"),
                 "priority_score": d.get("priority_score"),
@@ -230,7 +231,7 @@ class CopilotToolkit:
         if not gid:
             raise ToolValidationError("grievance_id is required.")
         doc = await self._require_officer_grievance(user, gid)
-        sla = await self._sla_service.get_grievance_sla(doc["grievance_id"])
+        sla = await self._sla_service.get_grievance_sla(doc["grievance_id"], doc=doc)
 
         missing_fields: list[str] = []
         if not doc.get("broad_location_locality") and not (doc.get("location") or {}).get("village_or_city"):
@@ -296,7 +297,7 @@ class CopilotToolkit:
         gid = str(params.get("grievance_id") or "").strip()
         if gid:
             doc = await self._require_officer_grievance(user, gid)
-            detail = await self._sla_service.get_grievance_sla(doc["grievance_id"])
+            detail = await self._sla_service.get_grievance_sla(doc["grievance_id"], doc=doc)
             refs = [
                 CopilotReference(
                     type="sla",
@@ -374,7 +375,7 @@ class CopilotToolkit:
         if gid and not query_text:
             doc = await self._require_officer_grievance(user, gid)
             query_text = sanitize_copilot_text(
-                f"{doc.get('title', '')} {doc.get('description', '')}", max_chars=400
+                "" if protected(doc) else f"{doc.get('title', '')} {doc.get('description', '')}", max_chars=400
             )
             category_id = category_id or doc.get("category_id")
 
@@ -640,7 +641,9 @@ class CopilotToolkit:
         self, user: UserPublicResponse
     ) -> tuple[dict[str, Any], list[CopilotReference]]:
         dept_id = self._require_dept_id(user)
-        staff_docs = await self._auth_repo.list_users(department_id=dept_id, limit=50)
+        staff_docs, _, _ = await self._auth_repo.list_users(
+            department_id=dept_id, page=1, page_size=50
+        )
         docs, _ = await self._grievance_repo.list_grievances(
             department_id=dept_id, page=1, page_size=200
         )

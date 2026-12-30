@@ -21,6 +21,9 @@ from app.models.grievance import (
 from app.schemas.cluster import DuplicateCandidate, LinkedIncidentSummary
 
 
+from app.schemas.gis import IssuePin
+
+
 class LocationSchema(BaseModel):
     """Validated broad civic location payload."""
 
@@ -53,6 +56,15 @@ class EvidencePrecheckResponse(BaseModel):
     reasons: list[str] = Field(default_factory=list)
 
 
+class NearbyReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    title: str = Field(min_length=3, max_length=240)
+    description: str = Field(min_length=10, max_length=5000)
+    category_id: str = Field(min_length=1, max_length=32)
+    location: LocationSchema
+
+
 class GrievanceCreateRequest(BaseModel):
     """Validated payload for creating a grievance."""
 
@@ -81,8 +93,11 @@ class GrievanceCreateRequest(BaseModel):
     analysis_token: str | None = Field(default=None, max_length=2048)
     trace_id: str | None = Field(default=None, max_length=128)
     ai_provenance: dict[str, Any] | None = Field(default=None)
+    issue_pin: IssuePin | None = None
+    file_independently: bool = False
     follow_cluster_id: str | None = Field(default=None, max_length=64)
     is_sensitive: bool = False
+    identity_protected: bool = Field(default=False, strict=True)
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False
 
@@ -254,6 +269,7 @@ class GrievanceResponse(BaseModel):
     follow_cluster_status: Literal["linked", "failed"] | None = None
     follow_cluster_message: str | None = None
     linked_incident: LinkedIncidentSummary | None = None
+    identity_protected: bool = False
     submitted_by_user_id: str | None = None
     assigned_staff_user_id: str | None = None
     assignment_history: list[dict[str, Any]] = Field(default_factory=list)

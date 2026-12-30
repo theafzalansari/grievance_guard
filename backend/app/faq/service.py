@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from app.services import ai_scope
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -50,7 +51,7 @@ class FaqAssistantService:
         question = payload.question.strip()
         lang = detect_faq_language(question, payload.language)
 
-        if is_out_of_scope_query(question):
+        if not ai_scope.platform_request(question) or is_out_of_scope_query(question):
             return FaqAskResponse(
                 answer=get_out_of_scope_message(lang),
                 detected_language=lang,
@@ -98,7 +99,7 @@ class FaqAssistantService:
             f"Respond concisely (2-4 sentences) in {_LANG_NAMES[lang]}. "
             'Return strict JSON: {"answer": "<your concise grounded answer>", "grounded": true}.'
         )
-        user_prompt = f"FAQ Context:\n{context_blocks}\n\nVisitor Question:\n{question}"
+        user_prompt = f"FAQ Context:\n{context_blocks}\n\nSelected FAQ:\n{top_entry.title[lang]}"
 
         try:
             result = await self._groq.chat_json(
@@ -109,9 +110,9 @@ class FaqAssistantService:
                 temperature=0.1,
                 max_tokens=320,
             )
-            grounded = result.get("grounded", True)
+            grounded = result.get("grounded", False)
             raw_answer = str(result.get("answer") or "").strip()
-            if not grounded or len(raw_answer) < 12:
+            if grounded is not True or len(raw_answer) < 12 or not ai_scope.civic_reply(raw_answer):
                 return FaqAskResponse(
                     answer=fallback_answer,
                     detected_language=lang,

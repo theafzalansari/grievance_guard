@@ -3,6 +3,9 @@
 
 import asyncio
 import logging
+import hashlib
+import time
+from collections import OrderedDict
 
 from google import genai
 from google.genai import types
@@ -42,6 +45,7 @@ class GeminiEmbeddingService:
         )
         self._timeout_seconds = timeout_seconds
         self._client: genai.Client | None = None
+        self._nearby_cache: OrderedDict[bytes, tuple[float, list[float]]] = OrderedDict()
 
     def _get_client(self) -> genai.Client:
         if not self._api_key or "<" in self._api_key:
@@ -119,6 +123,22 @@ class GeminiEmbeddingService:
             text,
             task_type="RETRIEVAL_DOCUMENT",
         )
+
+    async def embed_nearby(self, text: str) -> list[float]:
+        """Share successful intake vectors with follow validation without retaining text."""
+        key = hashlib.sha256(text.encode()).digest()
+        now = time.monotonic()
+        while self._nearby_cache and next(iter(self._nearby_cache.values()))[0] <= now:
+            self._nearby_cache.popitem(last=False)
+        if key in self._nearby_cache:
+            return self._nearby_cache[key][1]
+        vector = await self.embed_query(text)
+        if vector:
+            self._nearby_cache[key] = (time.monotonic() + 300, vector)
+            self._nearby_cache.move_to_end(key)
+            if len(self._nearby_cache) > 128:
+                self._nearby_cache.popitem(last=False)
+        return vector
 
     async def embed_query(self, text: str) -> list[float]:
         """Generate an embedding for a new grievance query."""

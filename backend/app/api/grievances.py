@@ -21,6 +21,10 @@ from app.api.auth_deps import (
 )
 from app.core.rate_limit import limiter
 from app.api.clusters import get_cluster_service
+from app.schemas.cluster import NearbyIncidentSuggestion
+from app.schemas.grievance import NearbyReviewRequest
+from app.services.cluster_service import ClusterService
+from app.services.input_safety import directive
 from app.api.sla import get_sla_service
 from app.core.config import Settings, get_settings
 from app.database.action_repository import ActionRepository
@@ -166,12 +170,12 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
     while stripping complaint narrative, attachments, submitter/staff
     identifiers, internal notes, resolution/dispute details, and predictions.
     """
-    sensitive = record.is_sensitive or record.identity_hiding_required
+    sensitive = record.identity_protected or record.is_sensitive or record.identity_hiding_required
     location = record.location
     broad_locality = record.broad_location_locality
     if sensitive:
-        location = location.model_copy(update={"village_or_city": location.taluka})
-        broad_locality = record.broad_location_taluka
+        location = location.model_copy(update=dict.fromkeys(("district", "taluka", "village_or_city"), "Restricted"))
+        broad_locality = None
     return record.model_copy(
         update={
             "title": (
@@ -179,6 +183,8 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
                 if sensitive
                 else record.title
             ),
+            "linked_incident": None,
+            "subcategory": None if sensitive else record.subcategory,
             "description": (
                 "Complaint details are available to the complainant "
                 "and assigned officers."
@@ -188,6 +194,7 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
             "complaint_evidence": [],
             "location": location,
             "broad_location_locality": broad_locality,
+            "broad_location_taluka": None if sensitive else record.broad_location_taluka,
             "requires_human_review": False,
             "routing_decision": None,
             "auto_resolution_allowed": False,
@@ -223,6 +230,23 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
     )
 
 
+@router.post("/nearby", response_model=NearbyIncidentSuggestion | None)
+@limiter.limit("15/minute")
+async def check_nearby_before_review(
+    request: Request,
+    payload: NearbyReviewRequest,
+    citizen: UserPublicResponse = Depends(require_roles("citizen")),
+    service: ClusterService = Depends(get_cluster_service),
+):
+    """Use the final form values even when AI intake was skipped or edited."""
+    if directive(payload.title) or directive(payload.description):
+        return None
+    return await service.find_nearby_incident(
+        text=f"{payload.title} {payload.description}", owner=citizen.user_id,
+        category_id=payload.category_id, **payload.location.model_dump(),
+    )
+
+
 @router.post(
     "",
     response_model=GrievanceResponse,
@@ -243,6 +267,7 @@ async def create_grievance(
             payload,
             idempotency_key=idempotency_key,
             submitted_by_user_id=current_user.user_id if current_user else None,
+            submitter_name=current_user.full_name if current_user else None,
         )
         if result._replayed and current_user is None:
             return _public_tracking_response(result)
@@ -288,6 +313,7 @@ async def create_grievance_with_evidence(
             payload,
             idempotency_key=idempotency_key,
             submitted_by_user_id=current_user.user_id if current_user else None,
+            submitter_name=current_user.full_name if current_user else None,
             image_uploads=images,
             video_upload=video,
             capture_sources=capture_source,
@@ -334,9 +360,10 @@ async def list_grievances(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     service: GrievanceService = Depends(get_grievance_service),
+    actor: UserPublicResponse | None = Depends(require_officer_route_access),
 ) -> GrievanceListResponse:
     """Return paginated grievances matching MongoDB query filters."""
-    return await service.list_grievances(
+    result = await service.list_grievances(
         search=search,
         status=status_filter,
         category_id=category_id,
@@ -353,6 +380,10 @@ async def list_grievances(
         page=page,
         page_size=page_size,
     )
+    if actor is None:
+        result.items = [_public_tracking_response(item) if item.identity_protected else item
+                        for item in result.items]
+    return result
 
 
 @router.get(
@@ -394,7 +425,7 @@ async def get_grievance(
     authenticated user receives 403.
     """
     try:
-        record = await service.get_grievance(grievance_id)
+        record = await service.get_grievance(grievance_id, viewer=current_user)
     except GrievanceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -423,11 +454,15 @@ async def get_grievance(
 async def update_grievance(
     grievance_id: str,
     payload: GrievanceUpdateRequest,
+    actor: UserPublicResponse | None = Depends(require_officer_route_access),
     service: GrievanceService = Depends(get_grievance_service),
 ) -> GrievanceResponse:
     """Partially update permitted operational fields on an existing grievance."""
     try:
-        return await service.update_grievance(grievance_id, payload)
+        if actor is None and (await service.get_grievance(grievance_id)).identity_protected:
+            raise HTTPException(status_code=403, detail="Authenticated reviewer required.")
+        result = await service.update_grievance(grievance_id, payload)
+        return _public_tracking_response(result) if actor is None and result.identity_protected else result
     except GrievanceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -453,6 +488,8 @@ async def update_grievance_status(
 ) -> GrievanceResponse:
     """Validate and apply a controlled status transition."""
     try:
+        if actor is None and (await service.get_grievance(grievance_id)).identity_protected:
+            raise HTTPException(status_code=403, detail="Authenticated reviewer required.")
         return await service.update_grievance_status(grievance_id, payload, actor=actor)
     except GrievanceNotFoundError as exc:
         raise HTTPException(

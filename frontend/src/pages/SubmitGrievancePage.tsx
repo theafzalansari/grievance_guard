@@ -1,3 +1,4 @@
+import { IdentityBadge, IdentityChoice } from '../components/IdentityProtection'
 import { ThemedSelect } from '../components/ThemedSelect'
 import {
   AlertCircle,
@@ -17,7 +18,8 @@ import { useOptionalAuth } from '../contexts/AuthContext'
 import { ContinuityGateway, enqueue, loadReport, retry, saveDraft, type Answers, type Draft, type Gateway, type Policy } from '../continuity/recovery'
 import { PendingStatus } from '../continuity/status'
 import { setPending, useContinuity } from '../continuity/store'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { IssuePin } from "../services/gisService"
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Button,
@@ -35,6 +37,8 @@ import { useReferenceData } from '../hooks/useReferenceData'
 import { TRANSLATIONS, type TranslationKey, type UiLanguage } from '../i18n/translations'
 import {
   analyzeComplaintWithAI,
+  checkNearbyForReview,
+  type NearbyIncidentSuggestion,
   type IntakeAnalyzeResponse,
 } from '../services/aiIntakeService'
 import type { SelectedVideoEvidence } from '../services/evidenceMedia'
@@ -73,6 +77,8 @@ const STEP_LABELS: readonly { step: IntakeStep; label: string }[] = [
   { step: 3, label: 'Review & Confirm' },
 ]
 
+const IssueLocationPicker = lazy(() => import('../components/IssueLocationPicker'))
+
 export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }) {
   const gateway = useContext(ContinuityGateway)
   const user = useOptionalAuth()?.user
@@ -101,7 +107,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [district, setDistrict] = useState('')
   const [taluka, setTaluka] = useState('')
+  const [issuePin, setIssuePin] = useState<IssuePin>()
+  const [picking, setPicking] = useState(false)
+  const clearPin = () => { setIssuePin(undefined); setPicking(false) }
   const [locality, setLocality] = useState('')
+  const [identityProtected, setIdentityProtected] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
 
   // AI-assisted intake state (in-memory only)
@@ -143,12 +153,12 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const draft = useMemo<Draft>(() => {
     const video = selectedVideo && { ...selectedVideo, previewUrl: undefined }
     return {
-      step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
-      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles, evidenceCaptureSources,
+      identityProtected, step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
+      selectedCategoryId, district, taluka, locality, issuePin, attachments, evidenceImageFiles, evidenceCaptureSources,
       selectedVideo: video, answers_json: answers, followChoice, followedClusterId,
     }
-  }, [step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
-      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles, evidenceCaptureSources,
+  }, [identityProtected, step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
+      selectedCategoryId, district, taluka, locality, issuePin, attachments, evidenceImageFiles, evidenceCaptureSources,
       selectedVideo, answers, followChoice, followedClusterId])
 
   useEffect(() => {
@@ -161,6 +171,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       if (saved) {
         const d = saved.draft
         setStep(d.step)
+        setIdentityProtected(Boolean(d.identityProtected))
         setLanguage(d.language)
         setNaturalComplaint(d.naturalComplaint)
         setOriginalText(d.originalText)
@@ -171,6 +182,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
         setDistrict(d.district)
         setTaluka(d.taluka)
         setLocality(d.locality)
+        setIssuePin(d.issuePin)
         setAttachments(d.attachments)
         setEvidenceImageFiles(d.evidenceImageFiles)
         setEvidenceCaptureSources(
@@ -260,7 +272,26 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const uiLang: UiLanguage = language === 'Hindi' ? 'hi' : language === 'Marathi' ? 'mr' : 'en'
   const tNearby = (key: TranslationKey): string => TRANSLATIONS[uiLang][key]
 
+  const [reviewMatch, setReviewMatch] = useState<NearbyIncidentSuggestion | null>(null)
+  const [checkingNearby, setCheckingNearby] = useState(false)
+  const reviewRequest = useRef<AbortController | null>(null)
+  const reviewAfterChoice = useRef(false)
+  const dismissedMatch = useRef(false)
+  const nearby = step === 1 ? aiAnalysis?.nearby_incident : reviewMatch
+  const cancelReviewCheck = () => {
+    reviewRequest.current?.abort()
+    reviewRequest.current = null
+    setCheckingNearby(false)
+  }
+  useEffect(() => () => reviewRequest.current?.abort(), [])
+  const analysisRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => analysisRequest.current?.abort(), [])
   const invalidateStaleNearbySuggestion = () => {
+    dismissedMatch.current = false
+    cancelReviewCheck()
+    setReviewMatch(null)
+    analysisRequest.current?.abort()
+    setAnalyzing(false)
     setFollowChoice('none')
     setFollowedClusterId(null)
     setAiAnalysis((prev) =>
@@ -298,10 +329,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   }, [referenceData.departments, selectedCategoryRecord])
 
   const invalidateStalePolicyForCategory = (nextCategoryId: string) => {
+    clearPin()
+    invalidateStaleNearbySuggestion()
     if (!aiAnalysis) return
     const analyzedCategoryId = aiAnalysis.extracted_fields.category_id ?? ''
     if (nextCategoryId !== analyzedCategoryId) {
-      invalidateStaleNearbySuggestion()
       setAnalysisToken(null)
       setAiAnalysis((prev) =>
         prev
@@ -317,6 +349,10 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       )
     }
   }
+
+  const allowPin = !identityProtected && !policy?.sensitive && !policy?.identity_hiding &&
+    !aiAnalysis?.identity_hiding_required && !aiAnalysis?.is_sensitive_category &&
+    selectedCategoryRecord?.sensitive === false && selectedCategoryRecord.identity_hiding === false
 
   const handleCategoryChange = (newCategoryName: string) => {
     setSelectedCategoryName(newCategoryName)
@@ -334,6 +370,9 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       return
     }
 
+    analysisRequest.current?.abort()
+    const controller = new AbortController()
+    analysisRequest.current = controller
     setAnalyzing(true)
     setAiError(null)
 
@@ -341,8 +380,9 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       const result = await analyzeComplaintWithAI({
         text: sourceText,
         language,
-      })
-
+      }, controller.signal)
+      if (controller.signal.aborted) return
+      clearPin()
       setAiAnalysis(result)
       setAnalysisToken(result.analysis_token ?? null)
       setOriginalText(result.original_text)
@@ -372,6 +412,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       }
       setErrors({})
     } catch (err: unknown) {
+      if (controller.signal.aborted) return
       const message =
         err instanceof Error
           ? err.message
@@ -383,12 +424,13 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
         setDescription(sourceText)
       }
     } finally {
-      setAnalyzing(false)
+      if (!controller.signal.aborted) setAnalyzing(false)
     }
   }
 
   const handleVoiceTranscript = (result: TranscribeResponse) => {
     // Dictation only fills the editable draft; nothing is analyzed or submitted automatically.
+    invalidateStaleNearbySuggestion()
     setNaturalComplaint((prev) => appendTranscript(prev, result.transcript))
     if (result.detected_language) {
       setLanguage(result.detected_language)
@@ -410,6 +452,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     setDistrict('')
     setTaluka('')
     setLocality('')
+    clearPin()
   }
 
   const handleApplyClarificationsToDescription = () => {
@@ -479,10 +522,51 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     }
   }
 
-  const handleNextToStep3 = () => {
-    if (validateStep2()) {
-      setStep(3)
+  const dismissNearby = () => {
+    invalidateStaleNearbySuggestion()
+    dismissedMatch.current = step === 2
+  }
+
+  const checkLocation = async (review: boolean) => {
+    if (reviewRequest.current) return
+    if (!owner || dismissedMatch.current || !allowPin || followChoice !== 'none' || !navigator.onLine ||
+        !district.trim() || !taluka.trim() || !locality.trim()) {
+      if (review) setStep(3)
+      return
     }
+    const controller = new AbortController()
+    reviewRequest.current = controller
+    setCheckingNearby(true)
+    try {
+      const suggestion = await checkNearbyForReview({
+        title: title.trim(), description: description.trim(), category_id: selectedCategoryId,
+        location: { district: district.trim(), taluka: taluka.trim(), village_or_city: locality.trim() },
+      }, controller.signal)
+      if (controller.signal.aborted) return
+      if (suggestion) {
+        reviewAfterChoice.current = review
+        setReviewMatch(suggestion)
+        return
+      }
+    } catch {
+      // Advisory matching must never prevent an independent submission.
+    } finally {
+      if (reviewRequest.current === controller) {
+        reviewRequest.current = null
+        setCheckingNearby(false)
+      }
+    }
+    if (!controller.signal.aborted && review) setStep(3)
+  }
+
+  const handleNextToStep3 = () => {
+    if (validateStep2()) void checkLocation(true)
+  }
+
+  const chooseNearby = (choice: 'follow' | 'file_anyway') => {
+    setFollowChoice(choice)
+    setFollowedClusterId(choice === 'follow' ? nearby?.cluster_id ?? null : null)
+    if (step === 2 && reviewAfterChoice.current) setStep(3)
   }
 
   const handleFinalSubmit = async () => {
@@ -511,6 +595,8 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
           ? analysisToken
           : undefined
       const basePayload = {
+        ...(allowPin && issuePin ? { issue_pin: issuePin } : {}),
+        ...(identityProtected ? { identity_protected: true } : {}),
         title: title.trim(),
         description: description.trim(),
         complaint_text: originalText ?? description.trim(),
@@ -521,6 +607,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
         department_id: resolvedDepartment.department_id,
         assigned_department: resolvedDepartment.department_name,
         ...(validAnalysisToken ? { analysis_token: validAnalysisToken } : {}),
+        ...(followChoice === 'file_anyway' ? { file_independently: true } : {}),
         ...(followChoice === 'follow' && followedClusterId
           ? { follow_cluster_id: followedClusterId }
           : {}),
@@ -606,6 +693,8 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
 
   const handleResetForNew = () => {
     pendingSubmission.current = null
+    dismissedMatch.current = false
+    setReviewMatch(null)
     setStep(1)
     setNaturalComplaint('')
     setTitle('')
@@ -634,6 +723,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     setDistrict('')
     setTaluka('')
     setLocality('')
+    clearPin()
     setConfirmed(false)
     setErrors({})
     setSubmitError(null)
@@ -667,7 +757,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
                         Your grievance has been received and recorded with status{' '}
                         <strong style={{ color: 'var(--color-ink)' }}>
-                          {submittedGrievance.status}
+                          {submittedGrievance.status} {submittedGrievance.identity_protected && <IdentityBadge lang={uiLang} />}
                         </strong>
                         . Keep your grievance ID below for future reference.
                       </p>
@@ -942,6 +1032,61 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
 
                 {/* Form Card */}
                 <Card surface="canvas" style={{ borderRadius: 'var(--radius-md)', padding: 'var(--space-xl)' }}>
+                  {nearby && step !== 3 && !identityProtected && (
+                    followChoice !== 'none' ? (
+                      <div className="flex flex-wrap items-center gap-3" role="status">
+                        {tNearby(followChoice === 'follow' ? 'nearby.followingBadge' : 'nearby.filingAnywayBadge')}
+                        <Button type="button" variant="secondary" onClick={() => {
+                          setFollowChoice('none')
+                          setFollowedClusterId(null)
+                        }}>{tNearby('nearby.clearBtn')}</Button>
+                      </div>
+                    ) : (
+                      <dialog
+                        ref={node => {
+                          if (node && !node.open) {
+                            if (node.showModal) node.showModal()
+                            else node.setAttribute('open', '')
+                          }
+                        }}
+                        aria-labelledby="nearby-title" aria-describedby="nearby-description"
+                        onCancel={dismissNearby}
+                        className="m-auto w-[min(92vw,32rem)] max-h-[88dvh] overflow-auto rounded-xl p-5 shadow-xl backdrop:bg-black/50"
+                        style={{ background: 'var(--color-surface)', color: 'var(--color-ink)' }}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <h2 id="nearby-title" className="text-xl font-bold">{tNearby('nearby.promptTitle')}</h2>
+                          <button type="button" aria-label={tNearby('common.close')} className="min-w-11 min-h-11 text-2xl"
+                            onClick={dismissNearby}>×</button>
+                        </div>
+                        <p id="nearby-description" className="my-3">{tNearby('nearby.promptBody')}</p>
+                        <strong>{nearby.summary}</strong>
+                        <dl className="my-4 grid grid-cols-2 gap-2 text-sm break-words">
+                          <dt>{tNearby('nearby.categoryLabel')}</dt><dd>{nearby.category}</dd>
+                          <dt>{tNearby('nearby.locationLabel')}</dt>
+                          <dd>{step === 2 && locality.trim() + ', '}{nearby.taluka}, {nearby.district}</dd>
+                          <dt>{tNearby('assignment.departmentLabel')}</dt><dd>{nearby.department}</dd>
+                          <dt>{tNearby('nearby.statusLabel')}</dt><dd>{tNearby(nearby.status === 'active' ? 'nearby.active' : 'nearby.monitoring')}</dd>
+                          <dt>{tNearby('nearby.reported')}</dt><dd>{nearby.reported_at &&
+                            new Date(nearby.reported_at).toLocaleDateString(uiLang)}</dd>
+                          <dt>{tNearby('nearby.affectedReports')}</dt><dd>{nearby.related_count}</dd>
+                        </dl>
+                        <div className="flex flex-col gap-3">
+                          <Button type="button" variant="primary" onClick={() => chooseNearby('follow')}>
+                            {tNearby(step === 2 ? 'nearby.joinBtn' : 'nearby.followBtn')}
+                          </Button>
+                          <Button type="button" variant="secondary" onClick={() => chooseNearby('file_anyway')}>
+                            {tNearby('nearby.fileAnywayBtn')}
+                          </Button>
+                        </div>
+                      </dialog>
+                    )
+                  )}
+                  {(step === 1 || step === 3) && (
+                    <IdentityChoice lang={uiLang} checked={identityProtected} onChange={value => { invalidateStaleNearbySuggestion(); clearPin(); setIdentityProtected(value) }}
+                      locked={step === 3 && Boolean(policy?.sensitive || policy?.identity_hiding ||
+                        selectedCategoryRecord?.sensitive || selectedCategoryRecord?.identity_hiding)} />
+                  )}
                   {step === 1 && (
                     <div className="flex flex-col gap-6">
                       {/* Language Selection */}
@@ -966,7 +1111,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                 type="button"
                                 role="radio"
                                 aria-checked={selected}
-                                onClick={() => setLanguage(opt.value)}
+                                onClick={() => { invalidateStaleNearbySuggestion(); setLanguage(opt.value) }}
                                 className="flex flex-col items-start px-4 py-3 text-left cursor-pointer"
                                 style={{
                                   minHeight: 'var(--target-min-height)',
@@ -1029,6 +1174,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             maxLength={5000}
                             onChange={(e) => {
                               setNaturalComplaint(e.target.value)
+                              invalidateStaleNearbySuggestion()
                               if (aiError) setAiError(null)
                             }}
                             placeholder={copy.naturalComplaintPlaceholder}
@@ -1045,14 +1191,14 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
 
                         <VoiceInputButton
                           language={language}
-                          disabled={analyzing}
+                          disabled={analyzing || identityProtected}
                           onTranscript={handleVoiceTranscript}
                         />
 
                         <div className="flex flex-wrap items-center gap-3">
                           <Button
                             variant="primary"
-                            disabled={analyzing}
+                            disabled={analyzing || identityProtected}
                             onClick={handleAnalyzeWithAI}
                           >
                             <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -1184,103 +1330,6 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           </div>
                         )}
 
-                        {/* Already Reported Nearby Card */}
-                        {aiAnalysis?.nearby_incident && (
-                          <div
-                            aria-label={tNearby('nearby.promptTitle')}
-                            className="p-4 flex flex-col gap-3"
-                            style={{
-                              backgroundColor: 'var(--color-canvas)',
-                              border: '1px solid var(--color-primary)',
-                              borderRadius: 'var(--radius-xs)',
-                            }}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span
-                                className="type-body-xs"
-                                style={{ color: 'var(--color-primary)', fontWeight: 700 }}
-                              >
-                                {tNearby('nearby.promptTitle')}
-                              </span>
-                              {followChoice !== 'none' && (
-                                <span
-                                  className="type-body-xs px-2.5 py-0.5"
-                                  style={{
-                                    backgroundColor: 'var(--color-surface)',
-                                    border: '1px solid var(--color-primary)',
-                                    borderRadius: 'var(--radius-full)',
-                                    color: 'var(--color-ink)',
-                                    fontWeight: 600,
-                                  }}
-                                >
-                                  {followChoice === 'follow'
-                                    ? tNearby('nearby.followingBadge')
-                                    : tNearby('nearby.filingAnywayBadge')}
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)' }}>
-                              {tNearby('nearby.promptBody')}
-                            </p>
-
-                            <dl className="m-0 grid grid-cols-1 gap-2 sm:grid-cols-3 type-body-xs">
-                              <div>
-                                <dt style={{ color: 'var(--color-muted)' }}>{tNearby('nearby.categoryLabel')}</dt>
-                                <dd className="m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                  {aiAnalysis.nearby_incident.category}
-                                </dd>
-                              </div>
-                              <div>
-                                <dt style={{ color: 'var(--color-muted)' }}>{tNearby('nearby.locationLabel')}</dt>
-                                <dd className="m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                  {aiAnalysis.nearby_incident.taluka}, {aiAnalysis.nearby_incident.district}
-                                </dd>
-                              </div>
-                              <div>
-                                <dt style={{ color: 'var(--color-muted)' }}>{tNearby('nearby.statusLabel')}</dt>
-                                <dd className="m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                  {aiAnalysis.nearby_incident.status}
-                                </dd>
-                              </div>
-                            </dl>
-
-                            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                              <Button
-                                type="button"
-                                variant={followChoice === 'follow' ? 'primary' : 'secondary'}
-                                onClick={() => {
-                                  setFollowChoice('follow')
-                                  setFollowedClusterId(aiAnalysis.nearby_incident?.cluster_id ?? null)
-                                }}
-                              >
-                                {tNearby('nearby.followBtn')}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant={followChoice === 'file_anyway' ? 'primary' : 'secondary'}
-                                onClick={() => {
-                                  setFollowChoice('file_anyway')
-                                  setFollowedClusterId(null)
-                                }}
-                              >
-                                {tNearby('nearby.fileAnywayBtn')}
-                              </Button>
-                              {followChoice !== 'none' && (
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  onClick={() => {
-                                    setFollowChoice('none')
-                                    setFollowedClusterId(null)
-                                  }}
-                                >
-                                  {tNearby('nearby.clearBtn')}
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        )}
                       </div>
 
                       {/* Editable Complaint Title */}
@@ -1579,6 +1628,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             maxLength={120}
                             onChange={(e) => {
                               setDistrict(e.target.value)
+                              clearPin()
                               invalidateStaleNearbySuggestion()
                               if (errors.district) setErrors((prev) => ({ ...prev, district: undefined }))
                             }}
@@ -1612,6 +1662,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             maxLength={120}
                             onChange={(e) => {
                               setTaluka(e.target.value)
+                              clearPin()
                               invalidateStaleNearbySuggestion()
                               if (errors.taluka) setErrors((prev) => ({ ...prev, taluka: undefined }))
                             }}
@@ -1645,6 +1696,8 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             maxLength={120}
                             onChange={(e) => {
                               setLocality(e.target.value)
+                              clearPin()
+                              invalidateStaleNearbySuggestion()
                               if (errors.locality) setErrors((prev) => ({ ...prev, locality: undefined }))
                             }}
                             placeholder="e.g. Vazirabad"
@@ -1668,17 +1721,34 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         </label>
                       </div>
 
+                      {allowPin && (picking ? (
+                        <Suspense fallback={<p role="status">Loading map…</p>}>
+                          <IssueLocationPicker district={district} taluka={taluka} pin={issuePin}
+                            onChange={pin => { setIssuePin(pin); if (pin) void checkLocation(false) }} onClose={() => setPicking(false)} />
+                        </Suspense>
+                      ) : (
+                        <div className="gg-site-row">
+                          <Button type="button" variant="secondary" onClick={() => { cancelReviewCheck(); setPicking(true) }}>
+                            {issuePin ? 'Adjust issue pin' : 'Pin issue on map (optional)'}
+                          </Button>
+                          {issuePin && <>
+                            <span className="type-body-xs">{issuePin.latitude}, {issuePin.longitude}</span>
+                            <Button type="button" variant="secondary" onClick={clearPin}>Remove pin</Button>
+                          </>}
+                        </div>
+                      ))}
+
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                        <Button variant="secondary" onClick={() => setStep(1)}>
+                        <Button variant="secondary" onClick={() => { cancelReviewCheck(); setStep(1) }}>
                           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
                           Back
                         </Button>
                         <Button
                           variant="primary"
-                          disabled={referenceData.state !== 'ready' || referenceData.categories.length === 0}
+                          disabled={checkingNearby || (allowPin && picking) || referenceData.state !== 'ready' || referenceData.categories.length === 0}
                           onClick={handleNextToStep3}
                         >
-                          <span>Review Complaint</span>
+                          <span>{checkingNearby ? tNearby('nearby.checking') : 'Review Complaint'}</span>
                           <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                         </Button>
                       </div>
@@ -1690,7 +1760,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="type-heading-md">Review Your Submission</h2>
                         <div className="flex flex-wrap items-center gap-2">
-                          <Button variant="secondary" onClick={() => setStep(1)}>
+                          <Button variant="secondary" onClick={() => { cancelReviewCheck(); setStep(1) }}>
                             <Edit3 size={14} strokeWidth={1.75} aria-hidden="true" />
                             Edit Details
                           </Button>
@@ -1802,9 +1872,14 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           </dt>
                           <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                             {locality.trim()}, {taluka.trim()}, {district.trim()}
+                            {allowPin && issuePin && <span className="block">Issue pin · {issuePin.latitude}, {issuePin.longitude}</span>}
                           </dd>
                         </div>
                       </dl>
+
+                      {followChoice !== 'none' && <p role="status" className="type-body-sm">
+                        {tNearby(followChoice === 'follow' ? 'nearby.followingBadge' : 'nearby.filingAnywayBadge')}
+                      </p>}
 
                       {/* Policy & Review Guidance (display-only; enforced on backend) */}
                       {(() => {
@@ -1817,17 +1892,19 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         const isSensitive = policy ? policy.sensitive : categoryMatchesEval
                           ? evalResult.is_sensitive
                           : Boolean(selectedCategoryRecord?.sensitive)
-                        const identityHiding = policy ? policy.identity_hiding : categoryMatchesEval
+                        const identityHiding = identityProtected || isSensitive || (policy ? policy.identity_hiding : categoryMatchesEval
                           ? evalResult.identity_hiding_required
-                          : Boolean(selectedCategoryRecord?.identity_hiding)
-                        const requiresReview = policy ? policy.requires_human_review : categoryMatchesEval
+                          : Boolean(selectedCategoryRecord?.identity_hiding))
+                        const requiresReview = identityHiding || (policy ? policy.requires_human_review : categoryMatchesEval
                           ? evalResult.requires_human_review
                           : isSensitive ||
                             identityHiding ||
-                            selectedCategoryRecord?.auto_resolution_allowed === false
+                            selectedCategoryRecord?.auto_resolution_allowed === false)
 
                         const reasons =
-                          categoryMatchesEval && evalResult.policy_reasons.length > 0
+                          identityProtected
+                            ? [{ en: 'An authorized officer will review this protected grievance.', hi: 'अधिकृत अधिकारी इस सुरक्षित शिकायत की समीक्षा करेंगे।', mr: 'अधिकृत अधिकारी या संरक्षित तक्रारीचे पुनरावलोकन करतील.' }[uiLang]]
+                            : categoryMatchesEval && evalResult.policy_reasons.length > 0
                             ? evalResult.policy_reasons
                             : [
                                 requiresReview
@@ -1874,7 +1951,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                               </p>
                             )}
 
-                            {identityHiding && (
+                            {identityHiding && !identityProtected && (
                               <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                                 Privacy protection: Identity protection applies to this category,
                                 and personal details are restricted from public records.

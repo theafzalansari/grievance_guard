@@ -1,9 +1,11 @@
+import { IdentityBadge } from '../../components/IdentityProtection'
 import { AlertCircle, Clock, Search } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Card, StatusBadge } from '../../components'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
+import { CommunityVerification } from '../../components/CommunityVerification'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { formatStatusLabel } from '../../i18n/formatters'
 import {
@@ -101,6 +103,7 @@ export function CitizenTrackPage() {
                 {record.grievance_id}
               </p>
               <h3 className="type-heading-sm m-0 mt-0.5">{record.title}</h3>
+              {record.identity_protected && <IdentityBadge />}
             </div>
             <StatusBadge status={record.status} label={formatStatusLabel(record.status, t)} />
           </div>
@@ -115,6 +118,7 @@ export function CitizenTrackPage() {
             </p>
           )}
 
+          <CommunityVerification key={record.grievance_id} id={record.grievance_id} />
           {record.linked_incident && (
             <div className="mb-4">
               <LinkedIncidentCard incident={record.linked_incident} />

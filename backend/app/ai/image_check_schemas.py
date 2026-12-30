@@ -46,6 +46,9 @@ class GeminiImageComparisonPayload(BaseModel):
     @field_validator("reasoning", mode="before")
     @classmethod
     def normalize_reasoning(cls, value: object) -> str:
+        from app.services.ai_scope import blocked
+        if isinstance(value, str) and blocked(value):
+            raise ValueError("Unrelated image assessment.")
         if not isinstance(value, str):
             raise ValueError("Reasoning must be text.")
         cleaned = clamp_reasoning_words(value, max_words=MAX_REASONING_WORDS)

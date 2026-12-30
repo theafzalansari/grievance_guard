@@ -20,6 +20,7 @@ from app.schemas.notification import (
     NotificationListResponse,
     NotificationResponse,
 )
+from app.services.identity import protected
 from app.services.emailjs_service import EmailJSConfigError, EmailJSDeliveryError, EmailJSService
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ def _to_notification_response(doc: dict[str, Any]) -> NotificationResponse:
 def _to_admin_monitoring_item(doc: dict[str, Any]) -> AdminNotificationMonitoringItem:
     return AdminNotificationMonitoringItem(
         notification_id=doc["notification_id"],
-        recipient_user_id=doc["recipient_user_id"],
+        recipient_user_id="Protected" if doc["recipient_role"] == "citizen" else doc["recipient_user_id"],
         recipient_role=doc["recipient_role"],
         grievance_id=doc["grievance_id"],
         event_type=doc["event_type"],
@@ -57,7 +58,7 @@ def _to_admin_monitoring_item(doc: dict[str, Any]) -> AdminNotificationMonitorin
         email_retry_count=int(doc.get("email_retry_count", 0)),
         email_last_attempted_at=doc.get("email_last_attempted_at"),
         email_delivered_at=doc.get("email_delivered_at"),
-        email_last_error=doc.get("email_last_error"),
+        email_last_error=None if doc["recipient_role"] == "citizen" else doc.get("email_last_error"),
         email_template_id_used=doc.get("email_template_id_used"),
     )
 
@@ -72,6 +73,7 @@ class NotificationService:
         settings: Settings,
         emailjs_service: EmailJSService | None = None,
     ) -> None:
+        self._database = database
         self._repo = NotificationRepository(database)
         self._auth_repo = AuthRepository(database)
         self._settings = settings
@@ -87,6 +89,19 @@ class NotificationService:
         if role == "department_user":
             return f"/department/grievances?id={grievance_id}"
         return f"/app/grievances?id={grievance_id}"
+
+    async def notify_incident_progress(self, cluster_id, status, timestamp):
+        rows = self._database["grievances"].find(
+            {"followed_cluster_id": cluster_id, "status": {"$nin": ["closed", "resolved"]}},
+            {"submitted_by_user_id": 1, "grievance_id": 1})
+        async for row in rows:
+            owner = row.get("submitted_by_user_id")
+            if owner:
+                await self._create_in_app_notification(
+                    recipient_user_id=owner, recipient_role="citizen", grievance_id=row["grievance_id"],
+                    event_type="INCIDENT_PROGRESS", title="Nearby incident update",
+                    message=f"The incident you follow is now {status}. Your grievance remains independently tracked.",
+                    idempotency_key=f"incident:{cluster_id}:{status}:{timestamp.isoformat()}:{owner}")
 
     async def _create_in_app_notification(
         self,
@@ -163,7 +178,7 @@ class NotificationService:
         gid = str(grievance_doc.get("grievance_id") or "")
         dept_name = str(grievance_doc.get("assigned_department") or "Pending Assignment")
         g_status = str(grievance_doc.get("status") or "submitted")
-        to_name = str(citizen_doc.get("full_name") or "Citizen")
+        to_name = "Citizen" if protected(grievance_doc) else str(citizen_doc.get("full_name") or "Citizen")
 
         try:
             template_id = await self._emailjs.send_grievance_notification_email(
@@ -346,8 +361,8 @@ class NotificationService:
                         additional_message=f"Assigned Department: {dept_name}",
                     )
 
-        # 2. Relevant department staff: in-app ONLY (never email)
-        if dept_id:
+        # Existing incident already has an operational assignment.
+        if dept_id and not grievance_doc.get("followed_cluster_id"):
             dept_users = await self._list_active_staff(
                 role="department_user", department_id=str(dept_id)
             )

@@ -149,7 +149,15 @@ class DatabaseManager:
         await sla_escalations.create_index([("sla_status", ASCENDING)])
 
         incident_clusters = self._database["incident_clusters"]
+        await self._database["community_observations"].create_index([("round_id", ASCENDING)])
+        await grievances.create_index([("department_id", ASCENDING), ("created_at", DESCENDING)])
         await incident_clusters.create_index([("cluster_id", ASCENDING)], unique=True)
+        await incident_clusters.create_index([("grievance_ids", ASCENDING)])
+        await grievances.create_index([("followed_cluster_id", ASCENDING)], sparse=True)
+        await grievances.create_index([("created_at", DESCENDING)], name="gis_confirmed_sites",
+                                      partialFilterExpression={"issue_pin.latitude": {"$exists": True}})
+        await grievances.create_index([("category_id", ASCENDING), ("department_id", ASCENDING),
+                                       ("submission_date", DESCENDING)])
         await incident_clusters.create_index([("status", ASCENDING)])
         await incident_clusters.create_index([("category_id", ASCENDING)])
         await incident_clusters.create_index([("updated_at", DESCENDING)])

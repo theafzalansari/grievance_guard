@@ -231,8 +231,8 @@ def test_duplicate_detection_and_incident_clustering() -> None:
         d2 = r2.json()
         gid2 = d2["grievance_id"]
         # Advisory duplicate detected without merging or deleting
-        assert len(d2["potential_duplicates"]) >= 1
-        assert d2["potential_duplicates"][0]["grievance_id"] == gid1
+        assert d2["potential_duplicates"] == []  # Citizen responses cannot disclose other IDs.
+        assert d2["grievance_id"] != gid1
 
         # 2. Submit an unrelated grievance in a different district/category
         p3 = {

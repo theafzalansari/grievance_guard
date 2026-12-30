@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from app.api.auth_deps import (
     get_optional_current_user,
@@ -94,10 +94,11 @@ def get_sla_service(
     dependencies=[Depends(require_officer_route_access)],
 )
 async def get_sla_summary(
+    background_tasks: BackgroundTasks,
     service: SlaService = Depends(get_sla_service),
 ) -> SlaSummaryResponse:
     """Return aggregate SLA counts and compliance percentage."""
-    return await service.get_summary()
+    return await service.get_summary(defer=background_tasks.add_task)
 
 
 @router.get(
@@ -107,6 +108,7 @@ async def get_sla_summary(
     dependencies=[Depends(require_officer_route_access)],
 )
 async def list_sla_grievances(
+    background_tasks: BackgroundTasks,
     sla_status: SlaStatus | None = Query(default=None),
     department_id: str | None = Query(default=None, min_length=1, max_length=32),
     priority: GrievancePriority | None = Query(default=None),
@@ -116,6 +118,7 @@ async def list_sla_grievances(
 ) -> SlaGrievanceListResponse:
     """Return paginated SLA-evaluated grievances."""
     return await service.list_sla_grievances(
+        defer=background_tasks.add_task,
         sla_status=sla_status,
         department_id=department_id,
         priority=priority,

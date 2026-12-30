@@ -1,3 +1,4 @@
+import { IdentityBadge } from '../../components/IdentityProtection'
 import { PolicyActivation } from '../../components/PolicyActivation'
 import { FieldReview } from '../../components/FieldReview'
 import { apiPost } from '../../services/apiClient'
@@ -359,6 +360,7 @@ export function AdminGrievancesPage() {
                 window.alert('Routing review · '+result.status)
               } catch { window.alert('Routing verification unavailable. Check assignment, policy and tasks.') }
             }}>Verify administrative reassignment</button>}
+            {selected.identity_protected && <IdentityBadge />}
             <FieldReview key={selected.grievance_id} record={selected} />
                   <CaseEvidence record={selected} />
             <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="officer" />

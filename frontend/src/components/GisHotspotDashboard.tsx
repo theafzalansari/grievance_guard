@@ -1,8 +1,10 @@
+import { PublicPlaceSearch } from './PublicPlaceSearch'
 import { ThemedSelect } from './ThemedSelect'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import { AlertCircle, CheckCircle2, Layers, MapPin, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { attachHeat } from './gisHeat'
+import { AlertCircle, CheckCircle2, Layers, MapPin, RefreshCw, Flame, Maximize2, Minimize2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, Marker, TileLayer, Tooltip } from 'react-leaflet'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -10,6 +12,8 @@ import {
   fetchGisHotspotDetail,
   fetchGisHotspots,
   type GisHotspotDetailResponse,
+  type ReportPin,
+  type AreaResult,
   type GisHotspotItem,
   type GisHotspotListResponse,
   type GisVisualizationMode,
@@ -52,6 +56,13 @@ function hotspotPriority(hotspot: GisHotspotItem): PriorityLevel {
   return 'low'
 }
 
+function heatDot(approximate: boolean) {
+  return L.divIcon({
+    className: 'gg-heat-dot' + (approximate ? ' gg-heat-estimate' : ''),
+    iconSize: [32, 32], iconAnchor: [16, 16], tooltipAnchor: [0, -10],
+  })
+}
+
 function priorityPinIcon(level: PriorityLevel, state: 'normal' | 'active' | 'dim'): L.DivIcon {
   const markerStyle = PRIORITY_MARKER_STYLES[level]
   return L.divIcon({
@@ -83,6 +94,69 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
 
+  const [heat, setHeat] = useState(true)
+  const [expanded, setExpanded] = useState(false)
+  const [place, setPlace] = useState<AreaResult | null>(null)
+  const [area, setArea] = useState('')
+  const [layer, setLayer] = useState<'pins' | 'clusters' | null>(null)
+  const [chosen, setChosen] = useState<ReportPin | null>(null)
+  const map = useRef<L.Map | null>(null)
+  const detailRequest = useRef<AbortController | null>(null)
+  const showPins = layer ? layer === 'pins' : !data?.hotspots.length && !!data?.report_pins?.length
+  const { pins, clusters } = useMemo(() => {
+    const normalize = (v: string) => v.toLowerCase().replace(/[.,_ -]+/g, ' ').trim()
+    const term = normalize(area)
+    const pins = (data?.report_pins ?? []).filter(p =>
+      normalize([p.area, p.taluka, p.district].join(' ')).includes(term))
+    const ids = new Set(pins.map(p => p.grievance_id))
+    const clusters = (data?.hotspots ?? []).filter(h =>
+      normalize([h.taluka, h.district].join(' ')).includes(term) || h.grievance_ids.some(id => ids.has(id)))
+    return { pins, clusters }
+  }, [area, data])
+
+  const heatPoints = useMemo(() => showPins
+    ? pins.map(p => ({ latitude: p.latitude, longitude: p.longitude, weight: 1, approximate: false }))
+    : clusters.map(h => ({
+        latitude: h.latitude, longitude: h.longitude, approximate: h.is_approximate,
+        weight: mode === 'open_cases' ? h.open_grievances : h.marker_weight,
+      })), [showPins, pins, clusters, mode])
+
+  const hasMap = !!place || !data || heatPoints.length > 0
+  useEffect(() => {
+    if (heat && !loading && hasMap && map.current) return attachHeat(map.current, heatPoints)
+  }, [heat, heatPoints, loading, hasMap])
+
+  useEffect(() => {
+    map.current?.invalidateSize({ animate: false })
+  }, [expanded])
+
+  const fit = useCallback(() => {
+    const points = showPins ? pins : clusters
+    if (!map.current || !points.length) return
+    const bounds = L.latLngBounds(points.map(p => [p.latitude, p.longitude] as L.LatLngTuple))
+    map.current.fitBounds(bounds, { padding: [36, 50], maxZoom: showPins || clusters.every(h => !h.is_approximate) ? 17 : 12, animate: false })
+  }, [clusters, pins, showPins])
+
+  useEffect(() => {
+    if (loading) return
+    if (place) map.current?.setView([place.latitude, place.longitude], place.approximate ? 13 : 16)
+    else fit()
+  }, [fit, loading, place])
+  useEffect(() => () => detailRequest.current?.abort(), [])
+
+  function resetSelection() {
+    detailRequest.current?.abort()
+    setDetailLoading(false)
+    setPlace(null)
+    setChosen(null)
+    setSelectedDetail(null)
+  }
+
+  function selectPin(p: ReportPin) {
+    setChosen(p)
+    map.current?.setView([p.latitude, p.longitude], 18)
+  }
+
   const refresh = useCallback(() => {
     setLoading(true)
     setError(null)
@@ -90,6 +164,8 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
   }, [])
 
   const clearFilters = () => {
+    setArea('')
+    resetSelection()
     setCategory('')
     setSlaStatus('')
     setPriority('')
@@ -98,6 +174,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
+    resetSelection()
     fetchGisHotspots(
       {
         category: category || undefined,
@@ -108,6 +185,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
       controller.signal,
     )
       .then((res) => {
+        if (controller.signal.aborted) return
         setData(res)
         setError(null)
       })
@@ -122,14 +200,18 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
   }, [category, slaStatus, priority, mode, tick])
 
   const handleSelectHotspot = async (hotspot: GisHotspotItem) => {
+    detailRequest.current?.abort()
+    const controller = new AbortController()
+    detailRequest.current = controller
+    map.current?.setView([hotspot.latitude, hotspot.longitude], hotspot.is_approximate ? 12 : 18)
     setDetailLoading(true)
     try {
-      const detail = await fetchGisHotspotDetail(hotspot.cluster_id)
-      setSelectedDetail(detail)
+      const detail = await fetchGisHotspotDetail(hotspot.cluster_id, controller.signal)
+      if (!controller.signal.aborted) setSelectedDetail(detail)
     } catch {
-      setSelectedDetail({ hotspot, grievances: [] })
+      if (!controller.signal.aborted) setSelectedDetail({ hotspot, grievances: [] })
     } finally {
-      setDetailLoading(false)
+      if (!controller.signal.aborted) setDetailLoading(false)
     }
   }
 
@@ -254,12 +336,13 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
         }}
       >
         <MapPin size={15} style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
-        <span>{t('gis.approxBanner')}</span>
+        <span>{showPins ? 'Citizen-confirmed issue sites · Newest 500 reports with pins' :
+          data?.hotspots.some(h => !h.is_approximate) ? 'Each incident uses its latest confirmed pin when available. Other markers show approximate taluka centers.' : t('gis.approxBanner')}</span>
       </div>
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <KpiCard label={t('gis.kpiMapped')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.mapped_hotspots ?? 0} />} caption="Taluka centroids" delta="GIS" icon={MapPin} />
+        <KpiCard label={t('gis.kpiMapped')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.mapped_hotspots ?? 0} />} caption="Mapped incidents" delta="GIS" icon={MapPin} />
         <KpiCard label={t('gis.kpiOpen')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.total_open_grievances ?? 0} />} caption="Active cases" delta="Open" icon={AlertCircle} />
         <KpiCard tone="green" label={t('gis.kpiResolved')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.total_resolved_grievances ?? 0} />} caption="Closed / resolved" delta="Done" icon={CheckCircle2} />
         <KpiCard label={t('gis.kpiUnmapped')} value={loading ? '…' : !data ? '—' : <NumberTicker value={data.summary.unmapped_hotspots ?? 0} />} caption="Unmatched talukas" delta="Review" icon={Layers} />
@@ -349,6 +432,28 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
         </Card>
       )}
 
+      <div className="gg-site-row gg-gis-controls">
+        <button type="button" aria-pressed={!showPins} onClick={() => { resetSelection(); setLayer('clusters') }}>
+          Incidents ({clusters.length})
+        </button>
+        <button type="button" aria-pressed={showPins} onClick={() => { resetSelection(); setLayer('pins') }}>
+          Issue pins ({pins.length})
+        </button>
+        <input type="search" aria-label={t('gis.areaFilter')} placeholder="Filter area, taluka or district"
+          value={area} onChange={e => { resetSelection(); setArea(e.target.value) }} />
+        <button type="button" onClick={() => { setPlace(null); fit() }}>Fit map</button>
+      </div>
+
+      <details className="gg-site-picker">
+        <summary className="cursor-pointer font-semibold">Find a public place on the map</summary>
+        <PublicPlaceSearch onSelect={result => {
+          resetSelection()
+          setArea('')
+          setPlace(result)
+        }} />
+        {place && <p role="status">Search result · {place.label} · {place.latitude.toFixed(5)}, {place.longitude.toFixed(5)}</p>}
+      </details>
+
       {/* Interactive Map + Detail Drawer */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card surface="canvas" className="lg:col-span-2" style={{ padding: 0, overflow: 'hidden' }}>
@@ -356,33 +461,51 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
             <div className="py-16 text-center">
               <p className="gg-state" data-state="loading" role="status">{t('gis.loading')}</p>
             </div>
-          ) : data && data.hotspots.length === 0 ? (
+          ) : !hasMap ? (
             <div className="py-16 px-6 text-center">
               <p className="type-body-sm m-0" style={{ color: 'var(--color-muted)' }}>{t('gis.empty')}</p>
             </div>
           ) : (
-            <div className="relative z-0 isolate" style={{ height: 'clamp(360px, 56dvh, 580px)', width: '100%' }}>
+            <div className={'relative z-0 isolate gg-map-stage' + (heat ? ' gg-heat' : '')}
+              style={{ height: expanded ? '85dvh' : 'clamp(390px, 60dvh, 640px)', width: '100%' }}>
               <div className="absolute inset-0 overflow-hidden">
                 <MapContainer
+                  ref={map}
                   center={NANDED_CENTER}
                   zoom={9}
+                  maxZoom={19}
                   scrollWheelZoom
                   style={{ height: '100%', width: '100%' }}
                 >
-                  <TileLayer
-                    attribution="&copy; OpenStreetMap contributors"
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  <TileLayer maxZoom={19}
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+                    url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
-                  {data?.hotspots.map((h) => {
+                  {place && <Marker position={[place.latitude, place.longitude]} title={place.label}
+                    icon={L.divIcon({ className: 'gg-search-target', iconSize: [24, 24], iconAnchor: [12, 12] })}>
+                    <Tooltip>Public place · {place.label}</Tooltip>
+                  </Marker>}
+                  {showPins ? pins.map(p => {
+                    const level = Object.hasOwn(PRIORITY_MARKER_STYLES, p.priority) ? p.priority as PriorityLevel : 'medium'
+                    const active = p.grievance_id === chosen?.grievance_id
+                    const dim = !heat && !active && selectedPriority !== null && selectedPriority !== level
+                    return <Marker key={p.grievance_id} position={[p.latitude, p.longitude]}
+                      title={p.category + ' · ' + p.area} zIndexOffset={active ? 1200 : 0}
+                      icon={heat ? heatDot(false) : priorityPinIcon(level, active ? 'active' : dim ? 'dim' : 'normal')}
+                      opacity={dim ? 0.25 : 1} eventHandlers={{ click: () => selectPin(p) }}>
+                      <Tooltip>{p.category} · {p.area}, {p.taluka}</Tooltip>
+                    </Marker>
+                  }) : clusters.map((h) => {
                     const markerPriority = hotspotPriority(h)
                     const markerStyle = PRIORITY_MARKER_STYLES[markerPriority]
-                    const isHighlighted = selectedPriority === markerPriority
-                    const isDimmed = selectedPriority !== null && !isHighlighted
+                    const isHighlighted = heat ? selectedDetail?.hotspot.cluster_id === h.cluster_id : selectedPriority === markerPriority
+                    const isDimmed = !heat && selectedPriority !== null && !isHighlighted
                     return (
                       <Marker
                         key={h.cluster_id}
+                        title={h.taluka + ' · ' + h.category + ' · ' + h.location_precision_label}
                         position={[h.latitude, h.longitude]}
-                        icon={priorityPinIcon(markerPriority, isHighlighted ? 'active' : isDimmed ? 'dim' : 'normal')}
+                        icon={heat ? heatDot(h.is_approximate) : priorityPinIcon(markerPriority, isHighlighted ? 'active' : isDimmed ? 'dim' : 'normal')}
                         opacity={isDimmed ? 0.22 : 1}
                         zIndexOffset={isHighlighted ? 1000 : 0}
                         eventHandlers={{
@@ -411,6 +534,25 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
                   })}
                 </MapContainer>
               </div>
+              <div className="gg-layer-switch">
+                <button type="button" aria-pressed={heat} onClick={() => setHeat(true)}>
+                  <Flame size={15} aria-hidden />Heatmap
+                </button>
+                <button type="button" aria-pressed={!heat} onClick={() => setHeat(false)}>
+                  <MapPin size={15} aria-hidden />Markers
+                </button>
+                <button type="button" onClick={() => setExpanded(v => !v)}
+                  aria-label={expanded ? 'Shrink map' : 'Expand map'}>
+                  {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+              </div>
+              {heat ? (
+                <div className="gg-heat-key">
+                  <strong>{showPins ? 'Report density' : mode === 'open_cases' ? 'Open cases' :
+                    mode === 'priority_weighted' ? 'Priority weight' : 'Recurrence'}</strong>
+                  <div>Low <span aria-hidden /> High</div>
+                </div>
+              ) : (
               <div
                 className="gg-map-priority-legend absolute bottom-10 left-3 z-[500] max-w-[calc(100%-1.5rem)] flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border px-2.5 py-2 text-[11px] font-semibold shadow-md"
                 aria-label="Priority legend: red critical, orange high, yellow medium, green low"
@@ -447,6 +589,7 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
                   </button>
                 )}
               </div>
+              )}
             </div>
           )}
           {/* Legend */}
@@ -455,14 +598,29 @@ export function GisHotspotDashboard({ scope, title, subtitle }: GisHotspotDashbo
             style={{ backgroundColor: 'var(--color-surface)', borderTop: '1px solid var(--color-hairline)', color: 'var(--color-muted)' }}
           >
             <span>{t('gis.legendTitle')}: {mode === 'open_cases' ? t('gis.modeOpenCases') : mode === 'priority_weighted' ? t('gis.modePriority') : t('gis.modeRecurrence')}</span>
-            <span>Pin color shows priority; click a legend item to highlight</span>
+            <span>{heat ? 'Zoom in to separate hotspots. Select a dot for details.' : 'Select a priority to highlight its pins.'}</span>
           </div>
         </Card>
 
         {/* Selected Hotspot Detail Panel */}
         <Card surface="canvas">
           <h3 className="type-heading-sm m-0 mb-3">{t('gis.detailTitle')}</h3>
-          {detailLoading ? (
+          {showPins ? (
+            <div className="grid gap-3">
+              {chosen && <div className="gg-site-picker">
+                <strong>{chosen.category}</strong>
+                <span>{chosen.area}, {chosen.taluka}, {chosen.district}</span>
+                <span className="tabular-nums">{chosen.latitude.toFixed(6)}, {chosen.longitude.toFixed(6)}</span>
+                <button type="button" onClick={() => navigate(grievanceTargetBase + '?search=' + encodeURIComponent(chosen.grievance_id))}>
+                  View {chosen.grievance_id}
+                </button>
+              </div>}
+              <div className="grid gap-2 max-h-80 overflow-auto gg-gis-controls">
+                {pins.map(p => <button type="button" key={p.grievance_id} aria-pressed={chosen?.grievance_id === p.grievance_id}
+                  onClick={() => selectPin(p)}>{p.area} · {p.category} · {p.grievance_id}</button>)}
+              </div>
+            </div>
+          ) : detailLoading ? (
             <p className="gg-state" data-state="loading" role="status">Loading hotspot details…</p>
           ) : !selectedDetail ? (
             <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>{t('gis.selectPrompt')}</p>

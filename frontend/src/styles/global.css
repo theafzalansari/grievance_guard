@@ -680,3 +680,60 @@ input:is([type="checkbox"], [type="radio"]) {
     transition: none !important;
   }
 }
+
+.gg-site-picker {
+  display: grid; gap: .65rem; padding: 1rem; font-size: .9rem;
+  border: 1px solid var(--color-hairline); border-radius: 1rem;
+  background: var(--color-canvas); color: var(--color-ink);
+}
+.gg-site-picker p { margin: 0; color: var(--color-muted) }
+.gg-site-row { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem }
+.gg-site-row input, .gg-site-picker button, .gg-gis-controls button {
+  display:inline-flex; align-items:center; justify-content:center; gap:.4rem;
+  min-height:44px; padding:.6rem .9rem; font-size:.85rem; border-radius:.6rem;
+  border:1px solid var(--color-hairline); background:var(--color-surface); color:var(--color-ink);
+}
+.gg-site-row input { flex:1 1 12rem; min-width:0 }
+.gg-site-picker button, .gg-gis-controls button { cursor:pointer; font-weight:600 }
+.gg-site-picker button:disabled { opacity:.55; cursor:default }
+.gg-site-picker button.gg-site-confirm, .gg-gis-controls button[aria-pressed="true"] {
+  background:var(--color-primary); color:var(--color-canvas)
+}
+
+details.gg-site-picker { display:block }
+details.gg-site-picker > .gg-site-row { margin-top:.75rem }
+details.gg-site-picker > button { width:100%; margin-top:.4rem }
+.gg-search-target { border:3px solid white; border-radius:50%; background:#2563eb; box-shadow:0 0 0 10px #2563eb40, 0 1px 6px #0005 }
+
+/* GIS density view keeps street labels, controls and attribution above the heat. */
+.gg-heat .leaflet-container { background: #273649; }
+.gg-heat .leaflet-tile-pane {
+  filter: invert(1) grayscale(.9) brightness(1.45) contrast(.8);
+  mix-blend-mode: screen;
+}
+.gg-heat-canvas { position: absolute; pointer-events: none; }
+.gg-map-stage .gg-layer-switch, .gg-map-stage .gg-heat-key {
+  position: absolute; z-index: 550; color: #f8fafc; background: rgb(15 22 32 / 92%);
+  border: 1px solid #ffffff29; box-shadow: 0 4px 18px #09121e36;
+  font-size: 12px; font-weight: 600;
+}
+.gg-layer-switch { top: 12px; right: 12px; display: flex; padding: 4px; border-radius: 28px; }
+.gg-layer-switch button {
+  display: flex; align-items: center; justify-content: center; min-width: 36px;
+  gap: 4px; min-height: 38px; padding: 0 9px; color: inherit; border-radius: 22px; cursor: pointer;
+}
+.gg-layer-switch button[aria-pressed=true] { color: #102332; background: #ecf7ff; }
+.gg-layer-switch button:focus-visible { outline: 3px solid #38bdf8; }
+.gg-heat-key { left: 14px; bottom: 32px; padding: 10px 14px; border-radius: 14px; pointer-events: none; }
+.gg-heat-key div { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 10px; }
+.gg-heat-key span {
+  width: 108px; height: 7px; border-radius: 5px;
+  background: linear-gradient(90deg,#1e84ff,#00e1ec,#1ce8a2,#cdeb2b,#ffc210,#ff5610,#db081c);
+}
+.gg-heat-dot::after {
+  content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  width: 7px; height: 7px; border-radius: 50%; background: white; border: 1px solid #152335;
+  box-shadow: 0 1px 4px #0008;
+}
+.gg-heat-estimate::after { background: transparent; border: 2px solid white; width: 10px; height: 10px; }
+.gg-heat-dot:is(:hover,:focus-visible)::after { width: 14px; height: 14px; }

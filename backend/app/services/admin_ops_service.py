@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.identity import operational_title
+
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -231,7 +233,7 @@ class AdminOpsService:
                 attention.append(
                     PriorityAttentionItem(
                         grievance_id=gid,
-                        title=str(g.get("title", "")),
+                        title=operational_title(g),
                         bucket=bucket,
                         status=str(g.get("status", "submitted")),
                         priority_score=g.get("priority_score"),

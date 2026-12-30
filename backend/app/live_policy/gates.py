@@ -38,7 +38,7 @@ def evaluate_record(policy: Snapshot, record: dict) -> Decision:
     extra_review = inherited.get("review", False) or (
         record.get("requires_human_review") and not previous.get("require_review")
     )
-    if record.get("is_sensitive") or record.get("identity_hiding_required"):
+    if record.get("identity_protected") or record.get("is_sensitive") or record.get("identity_hiding_required"):
         decision.identity_hiding = True
     if decision.identity_hiding or extra_review or blocked:
         decision.require_review = True

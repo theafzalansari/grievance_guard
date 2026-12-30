@@ -154,6 +154,9 @@ class GrievanceDocument(BaseModel):
     requires_human_review: bool = False
     routing_decision: str | None = None
     is_sensitive: bool = False
+    identity_protected: bool = False
+    identity_protection_enabled_at: datetime | None = None
+    identity_protection_policy_version: str | None = None
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False
     followed_cluster_id: str | None = None

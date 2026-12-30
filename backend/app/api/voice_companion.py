@@ -15,6 +15,7 @@ from app.ai.transcription_service import (
     inspect_wav,
     normalize_content_type,
 )
+from app.services import ai_scope
 from app.api.auth_deps import require_roles
 from app.core.config import Settings, get_settings
 from app.core.rate_limit import limiter
@@ -178,6 +179,8 @@ async def transcribe_voice_companion(
     except Exception as exc:
         _raise_for_groq_error(exc)
 
+    if ai_scope.blocked(transcript):
+        raise HTTPException(status_code=422, detail=ai_scope.refusal(detected))
     return VoiceTranscribeResponse(
         transcript=transcript,
         detected_language=detected,
@@ -249,6 +252,8 @@ async def synthesize_voice_companion_tts(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Online TTS is disabled.",
         )
+    if not ai_scope.civic_reply(payload.text):
+        raise HTTPException(status_code=422, detail=ai_scope.refusal(payload.language))
     try:
         audio_bytes = await tts_provider.synthesize_mp3(
             text=payload.text,

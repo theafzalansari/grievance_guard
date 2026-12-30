@@ -254,6 +254,10 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     expect(screen.getByText('Water Supply — Pipeline leakage')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'evidence.png' })).toBeInTheDocument()
 
+    const privacy = screen.getByRole('switch')
+    expect(privacy).not.toBeChecked()
+    await user.click(privacy)
+    expect(privacy).toBeChecked()
     // Confirm and submit
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: /Submit Grievance/i }))
@@ -265,6 +269,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     expect(createSpy).toHaveBeenCalledTimes(1)
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({
+        identity_protected: true,
         attachments: [
           expect.objectContaining({
             ...attachment,

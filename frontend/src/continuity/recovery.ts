@@ -10,6 +10,7 @@ import type {
 
 export type Answers = Record<string, string | number | boolean>
 export type Draft = {
+  identityProtected?: boolean
   step: 1 | 2 | 3
   language: GrievanceLanguage
   naturalComplaint: string
@@ -21,6 +22,7 @@ export type Draft = {
   district: string
   taluka: string
   locality: string
+  issuePin?: import("../services/gisService").IssuePin
   attachments: GrievanceAttachment[]
   evidenceImageFiles: File[]
   evidenceCaptureSources?: EvidenceCaptureSource[]

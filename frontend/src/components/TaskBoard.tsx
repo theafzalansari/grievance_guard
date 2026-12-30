@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { apiGet, apiPost } from '../services/apiClient'
+import { CommunityVerification } from './CommunityVerification'
 
 type Row = {
+  unlocks: string[]; still_waiting: string[]
   key: string; owner: string; deadline: string; status: string; blocked_by: string[]
   history: { source: string; requested: string; assigned: string; at: string; loop: boolean }[]
 }
@@ -13,21 +15,27 @@ export function TaskBoard({ id, officer }: { id: string; officer: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [draft, setDraft] = useState('')
+  const [notice, setNotice] = useState('')
   async function run(payload?: Record<string, unknown>) {
     setBusy(true)
     setError('')
     try {
-      setPlan(payload ? await apiPost<Plan, object>(path, { ...payload, revision: plan?.revision ?? 0 }) : await apiGet<Plan>(path))
+      const next = payload ? await apiPost<Plan, object>(path, { ...payload, revision: plan?.revision ?? 0 }) : await apiGet<Plan>(path)
+      const opened = next.tasks.filter(t => t.status === 'open' && plan?.tasks.some(p => p.key === t.key && p.status === 'blocked'))
+      setNotice(payload?.action === 'complete' ? (opened.length ? 'Ready to start now · ' + opened.map(t => t.key).join(', ') : 'Task completed') : '')
+      setPlan(next)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Refresh and retry')
     } finally { setBusy(false) }
   }
   return <section className="grid gap-3 type-body-sm">
+    <CommunityVerification id={id} staff />
     <div className="flex items-center justify-between">
       <strong>Department tasks</strong>
       <button type="button" className={control} disabled={busy} onClick={() => void run()}>{plan ? 'Refresh' : 'View tasks'}</button>
     </div>
     {error && <span role="alert">{error}</span>}
+    {notice && <strong role="status" className="text-[var(--color-primary)]">{notice}</strong>}
     {plan && !plan.tasks.length && (officer ? <>
       <label>One task per line · name | department ID | hours from now | prerequisites separated by commas
         <textarea className="block border rounded w-full p-2" rows={4} value={draft} onChange={e => setDraft(e.target.value)}
@@ -51,6 +59,14 @@ export function TaskBoard({ id, officer }: { id: string; officer: boolean }) {
       <strong>{t.key} · {t.owner} · {t.status.toUpperCase()}</strong>
       <span>Due {new Date(t.deadline).toLocaleString()}</span>
       {!!t.blocked_by.length && <span>Waiting for {t.blocked_by.join(', ')}</span>}
+      {t.status === 'open' && <div className="grid gap-1 rounded-lg p-3 bg-[var(--color-surface-soft)]">
+        <strong>Consequence of action</strong>
+        {t.unlocks?.length ? t.unlocks.map(name => <span key={name}>
+          Completing {t.key} unlocks <b>{name}</b> · {plan.tasks.find(row => row.key === name)?.owner}
+        </span>) : <span>No other task will start immediately.</span>}
+        {t.still_waiting?.map(name => <span key={name}>{name} will still need {plan.tasks.find(row => row.key === name)?.blocked_by.filter(k => k !== t.key).join(', ')}</span>)}
+        {plan.tasks.filter(row => row.status !== 'done').length === 1 && <span>This completes the task plan. Resolution still needs review.</span>}
+      </div>}
       {t.history.map((h, i) => <small key={i}>{new Date(h.at).toLocaleString()} · {h.source} → {h.requested}{h.loop && ' · Loop stopped → ' + h.assigned}</small>)}
       {t.status === 'review' && <div role="alert">Unchanged hand-off loop · Senior officer review required
         {officer && <button className={control} type="button" disabled={busy} onClick={() => void run({ action: 'resume', key: t.key })}>Resume as admin</button>}

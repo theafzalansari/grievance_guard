@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     sla_scheduler_interval_seconds: int = Field(default=300, ge=30, le=86400)
     cluster_similarity_threshold: float = Field(default=0.78, ge=0.3, le=0.99)
     duplicate_similarity_threshold: float = Field(default=0.82, ge=0.3, le=0.99)
+    gis_search_url: str | None = None
     cluster_time_window_days: int = Field(default=30, ge=1, le=365)
 
     # Phase 10: Authentication, RBAC & Session Security

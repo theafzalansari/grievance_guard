@@ -1,16 +1,20 @@
+import { IdentityBadge } from '../../components/IdentityProtection'
 import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Card, Modal, StatusBadge } from '../../components'
 import { OrderTracker, trackerStateForStatus } from '../../components/animated/OrderTracker'
 import { CitizenResolutionPanel } from '../../components/CitizenResolutionPanel'
 import { LinkedIncidentCard } from '../../components/LinkedIncidentCard'
+import { CommunityVerification } from '../../components/CommunityVerification'
 import {
   fetchCitizenGrievanceDetail,
   fetchCitizenGrievances,
   type CitizenGrievanceListResponse,
   type CitizenGrievanceSummary,
 } from '../../services/roleWorkspaceService'
+
+import { useAuth } from '../../contexts/AuthContext'
 
 const STATUSES = [
   '',
@@ -25,6 +29,14 @@ const STATUSES = [
 ] as const
 
 export function CitizenGrievancesPage() {
+  const { user } = useAuth()
+  return user ? <CitizenList key={user.user_id} /> : null
+}
+
+function CitizenList() {
+  const detailRequest = useRef<AbortController | null>(null)
+  const [viewing, setViewing] = useState('')
+  useEffect(() => () => detailRequest.current?.abort(), [])
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -43,35 +55,53 @@ export function CitizenGrievancesPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      if (searchInput === search) return
+      setData(null)
       setSearch(searchInput)
       setPage(1)
     }, 250)
     return () => clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, search])
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchCitizenGrievances({ search, status: statusFilter, page, page_size: 10 }, controller.signal)
-      .then((res) => {
-        setData(res)
-        setError(null)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        setError(err instanceof Error ? err.message : 'Unable to load your grievances')
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
+    setLoading(true)
+    setError(null)
+    const timer = setTimeout(() => {
+      void fetchCitizenGrievances({ search, status: statusFilter, page, page_size: 10 }, controller.signal)
+        .then((res) => {
+          if (controller.signal.aborted) return
+          setData(res)
+          setError(null)
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return
+          setError(err instanceof Error ? err.message : 'Unable to load your grievances')
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false)
+        })
+    }, 0)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
   }, [search, statusFilter, page, refreshTick])
 
   const handleView = async (grievanceId: string) => {
+    if (detailRequest.current) return
+    const controller = new AbortController()
+    detailRequest.current = controller
+    setViewing(grievanceId)
     try {
-      const detail = await fetchCitizenGrievanceDetail(grievanceId)
+      const detail = await fetchCitizenGrievanceDetail(grievanceId, controller.signal)
+      if (controller.signal.aborted) return
       setSelected(detail)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to load grievance details')
+    } finally {
+      detailRequest.current = null
+      setViewing('')
     }
   }
 
@@ -106,6 +136,8 @@ export function CitizenGrievancesPage() {
               <ThemedSelect
                 value={statusFilter}
                 onChange={(e) => {
+                  if (statusFilter === e.target.value) return
+                  setData(null)
                   setLoading(true)
                   setStatusFilter(e.target.value)
                   setPage(1)
@@ -127,9 +159,9 @@ export function CitizenGrievancesPage() {
               </ThemedSelect>
             </label>
           </div>
-          <Button variant="secondary" onClick={refresh}>
+          <Button variant="secondary" disabled={loading} onClick={refresh}>
             <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
-            Refresh
+            {loading && data ? 'Refreshing...' : error ? 'Retry' : 'Refresh'}
           </Button>
         </div>
       </Card>
@@ -141,7 +173,7 @@ export function CitizenGrievancesPage() {
       )}
 
       <Card surface="canvas" style={{ padding: 0, overflow: 'hidden' }}>
-        {loading ? (
+        {loading && !data ? (
           <p className="gg-state" data-state="loading" role="status">Loading your grievances…</p>
         ) : data && data.items.length === 0 ? (
           <p className="gg-state" data-state="empty">No grievances found.</p>
@@ -161,7 +193,7 @@ export function CitizenGrievancesPage() {
                 {data?.items.map((item) => (
                   <tr key={item.grievance_id} className="transition-colors hover:bg-[var(--color-surface-soft)]" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
                     <td className="px-5 py-3.5 type-body-xs font-mono whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {item.grievance_id}
+                      {item.grievance_id} {item.identity_protected && <IdentityBadge />}
                     </td>
                     <td className="px-4 py-3.5 max-w-[240px]">
                       <p className="type-body-sm m-0 truncate" style={{ color: 'var(--color-ink)', fontWeight: 500 }} title={item.title}>{item.title}</p>
@@ -176,9 +208,9 @@ export function CitizenGrievancesPage() {
                       <StatusBadge status={item.status} />
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap sticky right-0" style={{ backgroundColor: 'var(--color-canvas)' }}>
-                      <Button variant="secondary" onClick={() => handleView(item.grievance_id)}>
+                      <Button variant="secondary" disabled={Boolean(viewing)} onClick={() => handleView(item.grievance_id)}>
                         <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
-                        View
+                        {viewing === item.grievance_id ? 'Loading...' : 'View'}
                       </Button>
                     </td>
                   </tr>
@@ -188,6 +220,14 @@ export function CitizenGrievancesPage() {
           </div>
         )}
       </Card>
+
+      {data && data.total_pages > 1 && (
+        <nav aria-label="Grievance pages" className="flex items-center justify-between">
+          <Button disabled={loading || page <= 1} onClick={() => { setData(null); setPage(page - 1) }}>Previous</Button>
+          <span>Page {page} of {data.total_pages}</span>
+          <Button disabled={loading || page >= data.total_pages} onClick={() => { setData(null); setPage(page + 1) }}>Next</Button>
+        </nav>
+      )}
 
       <Modal
         open={Boolean(selected)}
@@ -230,6 +270,7 @@ export function CitizenGrievancesPage() {
                 </div>
               )}
             </dl>
+            <CommunityVerification key={selected.grievance_id} id={selected.grievance_id} />
             {selected.linked_incident && (
               <LinkedIncidentCard incident={selected.linked_incident} />
             )}

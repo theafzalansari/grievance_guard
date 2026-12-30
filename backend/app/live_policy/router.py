@@ -39,7 +39,7 @@ GATE_PROJECTION = {
     **{key: 1 for key in (
         "category_id", "location.taluka", "broad_location_taluka", "submission_date",
         "created_at", "answers", "answers_json", "requires_human_review", "is_sensitive",
-        "identity_hiding_required", "auto_resolution_allowed", "live_policy_safeguards",
+        "identity_protected", "identity_hiding_required", "auto_resolution_allowed", "live_policy_safeguards",
         "live_policy_decision.require_review", "live_policy_decision.automatic_resolution_eligible",
         "status", "attachments.id", "resolution_attachments.id", "resolution_note",
         "complaint_evidence.evidence_type", "resolution_evidence.evidence_type",

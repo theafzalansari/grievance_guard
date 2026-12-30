@@ -1,7 +1,7 @@
 import { apiDelete, apiGet, apiPost } from './apiClient'
 
 export type CopilotLanguageOption = 'auto' | 'English' | 'Hindi' | 'Marathi'
-export type CopilotRole = 'officer' | 'department_user'
+export type CopilotRole = 'officer' | 'department_user' | 'admin'
 
 export interface CopilotReference {
   type: 'grievance' | 'historical_case' | 'cluster' | 'sla' | 'department'

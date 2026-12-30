@@ -35,10 +35,25 @@ from app.services.grievance_service import (
     OwnershipError,
     _to_grievance_response,
 )
+from app.services.identity import protected, redact
+from app.services.community import Observation, verify
 from app.services.sla_service import SlaService
 
 router = APIRouter(prefix="/citizen", tags=["citizen"])
 require_citizen = require_roles("citizen")
+
+
+@router.get("/grievances/{gid}/community")
+async def community_summary(gid: str, citizen: UserPublicResponse = Depends(require_citizen),
+                            db: Any = Depends(get_database)):
+    return await verify(db, gid, citizen.user_id)
+
+
+@router.post("/grievances/{gid}/community")
+async def community_observation(gid: str, body: Observation,
+                                citizen: UserPublicResponse = Depends(require_citizen),
+                                db: Any = Depends(get_database)):
+    return await verify(db, gid, citizen.user_id, body)
 
 
 class CitizenOverviewResponse(BaseModel):
@@ -62,6 +77,7 @@ def _to_citizen_safe_grievance(doc: dict[str, Any]) -> dict[str, Any]:
     resp: GrievanceResponse = _to_grievance_response(doc)
     return {
         "grievance_id": resp.grievance_id,
+        "identity_protected": resp.identity_protected,
         "title": resp.title,
         "description": resp.description,
         "language": resp.language,
@@ -105,22 +121,33 @@ async def get_citizen_overview(
     database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
 ) -> CitizenOverviewResponse:
     repo = GrievanceRepository(database)
-    items, total = await repo.list_grievances(
-        submitted_by_user_id=citizen.user_id,
-        page=1,
-        page_size=100,
-    )
-    pending = sum(1 for d in items if d.get("status") in {"submitted", "triaged"})
-    in_progress = sum(1 for d in items if d.get("status") in {"in_review", "escalated"})
-    resolved = sum(1 for d in items if d.get("status") in {"resolved", "closed"})
-    recent = [_to_citizen_safe_grievance(d) for d in items[:5]]
+    counts, rows = await repo.citizen_overview(citizen.user_id)
+
     return CitizenOverviewResponse(
-        total_submitted=total,
-        pending_count=pending,
-        in_progress_count=in_progress,
-        resolved_count=resolved,
-        recent_grievances=recent,
+        total_submitted=sum(counts.values()),
+        pending_count=counts["submitted"] + counts["triaged"],
+        in_progress_count=counts["in_review"] + counts["escalated"] + counts["reopened"] + counts["pending_citizen_confirmation"],
+        resolved_count=counts["resolved"] + counts["closed"],
+        recent_grievances=[
+            {"grievance_id": row["grievance_id"], "title": row["title"],
+             "category": row["category"], "assigned_department": row.get("assigned_department"),
+             "status": row["status"], "updated_at": row["updated_at"],
+             "identity_protected": protected(row)}
+            for row in rows
+        ],
     )
+
+
+def _citizen_row(row: dict[str, Any], owner: str) -> dict[str, Any]:
+    hidden = protected(row)
+    return {
+        "grievance_id": row["grievance_id"],
+        "identity_protected": hidden,
+        "title": redact(row["title"], owner) if hidden else row["title"],
+        "category": row["category"],
+        "assigned_department": row.get("assigned_department"),
+        "status": row["status"],
+    }
 
 
 @router.get("/grievances", response_model=CitizenGrievanceListResponse)
@@ -137,12 +164,13 @@ async def list_my_grievances(
         search=search,
         status=status_filter,
         submitted_by_user_id=citizen.user_id,
+        citizen_summary=True,
         page=page,
         page_size=page_size,
     )
     total_pages = math.ceil(total / page_size) if total > 0 else 0
     return CitizenGrievanceListResponse(
-        items=[_to_citizen_safe_grievance(d) for d in items],
+        items=[_citizen_row(row, citizen.user_id) for row in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -158,7 +186,10 @@ async def get_my_grievance_detail(
     sla_service: SlaService = Depends(get_sla_service),
 ) -> dict[str, Any]:
     repo = GrievanceRepository(database)
-    doc = await repo.get_by_grievance_id(grievance_id)
+    if hasattr(repo, "get_by_grievance_id_for_citizen_detail"):
+        doc = await repo.get_by_grievance_id_for_citizen_detail(grievance_id)
+    else:
+        doc = await repo.get_by_grievance_id(grievance_id)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grievance not found.")
     if doc.get("submitted_by_user_id") != citizen.user_id:
@@ -181,7 +212,7 @@ async def get_my_grievance_detail(
     else:
         data["linked_incident"] = None
     try:
-        sla = await sla_service.get_grievance_sla(grievance_id)
+        sla = await sla_service.get_grievance_sla(grievance_id, doc=doc)
         data["sla"] = {
             "risk_classification": sla.risk_classification,
             "stage": doc.get("sla_stage", "duty"),
@@ -201,12 +232,15 @@ async def get_citizen_notifications(
     citizen: UserPublicResponse = Depends(require_citizen),
     database: AsyncDatabase[dict[str, Any]] = Depends(get_database),
 ) -> dict[str, Any]:
-    repo = GrievanceRepository(database)
-    items, _ = await repo.list_grievances(
-        submitted_by_user_id=citizen.user_id,
-        page=1,
-        page_size=20,
+    if not citizen.user_id:
+        raise HTTPException(status_code=403, detail="Missing citizen identity")
+    projection = dict.fromkeys((
+        "grievance_id", "title", "status", "assigned_department", "updated_at", "resolution_note",
+    ), 1)
+    cursor = database["grievances"].find(
+        {"submitted_by_user_id": citizen.user_id}, {"_id": 0, **projection}
     )
+    items = await cursor.sort("created_at", -1).limit(20).to_list(length=20)
     notifications = [
         {
             "grievance_id": d["grievance_id"],
@@ -312,4 +346,11 @@ async def submission_receipt(key: UUID, response: Response,
     doc = await database["grievances"].find_one({
         "_id": "submission:" + hashlib.sha256(scope.encode()).hexdigest(),
         "submitted_by_user_id": citizen.user_id})
-    return _to_grievance_response(doc) if doc else "absent"
+    if not doc:
+        return "absent"
+    receipt = _to_grievance_response(doc)
+    if receipt.followed_cluster_id:
+        service = ClusterService(cluster_repository=ClusterRepository(database),
+                                 grievance_repository=GrievanceRepository(database))
+        receipt.linked_incident = await service.get_linked_incident_summary(receipt.followed_cluster_id)
+    return receipt

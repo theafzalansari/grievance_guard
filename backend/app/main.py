@@ -14,6 +14,7 @@ from app.api.health import router as health_router
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
+from app.core.security_headers import SecurityHeaders
 from app.database.client import DatabaseUnavailableError, db_manager
 from app.database.grievance_repository import DuplicateGrievanceIdError, ReviewRequiredError
 from app.services.dataset_ingestion import run_startup_dataset_ingestion
@@ -55,9 +56,16 @@ async def lifespan(_app: FastAPI):
                 full_name=settings.initial_admin_name,
             )
     scheduler_task: asyncio.Task[None] | None = None
-    if connected and settings.sla_scheduler_enabled:
+    warmup = None
+    if connected:
         from app.api.sla import get_sla_service
 
+        # Load historical statistics without delaying application readiness.
+        warmup = asyncio.create_task(get_sla_service(
+            database=db_manager.database, settings=settings
+        )._load_predictor())
+
+    if connected and settings.sla_scheduler_enabled:
         async def _sla_scheduler_loop() -> None:
             while True:
                 try:
@@ -74,6 +82,9 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        if warmup is not None:
+            warmup.cancel()
+            await asyncio.gather(warmup, return_exceptions=True)
         if scheduler_task is not None:
             scheduler_task.cancel()
             try:
@@ -105,6 +116,8 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    application.add_middleware(SecurityHeaders)
 
     @application.exception_handler(DatabaseUnavailableError)
     async def database_unavailable_handler(
