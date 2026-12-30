@@ -60,7 +60,19 @@ class AuditRepository:
             .limit(page_size)
         )
         items = await cursor.to_list(length=page_size)
-        return items, int(total)
+        # Keep immutable attribution in storage. Remove citizen linkage before
+        # activity, workload and actor filters can use it as a lookup key.
+        from app.services.audit_service import sanitize_audit_metadata
+        result = []
+        for event in items:
+            item = {k: v for k, v in event.items() if k != "_id"}
+            if item.get("actor_type") == "citizen" or item.get("actor_role") == "citizen":
+                item["actor_id"] = None
+            for key in ("metadata", "action_metadata"):
+                if key in item:
+                    item[key] = sanitize_audit_metadata(item[key])
+            result.append(item)
+        return result, int(total)
 
     async def get_summary_stats(self) -> dict[str, Any]:
         """Compute aggregate counts by event_type and actor_type."""

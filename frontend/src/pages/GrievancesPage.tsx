@@ -1,3 +1,4 @@
+import { IdentityBadge } from '../components/IdentityProtection'
 import { FieldReview } from '../components/FieldReview'
 import { CaseQueue } from '../components/CaseQueue'
 import { LinkedIncidentCard } from '../components/LinkedIncidentCard'
@@ -691,7 +692,7 @@ export function GrievancesPage() {
                 </dt>
                 <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                   {selectedDetail.is_sensitive ? 'Sensitive · ' : 'Standard · '}
-                  {selectedDetail.identity_hiding_required ? 'Identity Protected' : 'Standard Privacy'}
+                  {selectedDetail.identity_protected || selectedDetail.identity_hiding_required ? <IdentityBadge /> : 'Standard Privacy'}
                 </dd>
               </div>
               {selectedDetail.potential_duplicates && selectedDetail.potential_duplicates.length > 0 && (

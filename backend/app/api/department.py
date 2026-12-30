@@ -83,7 +83,9 @@ async def get_department_overview(
 ) -> dict[str, Any]:
     dept_id = _resolve_department_scope(user, department_id)
     repo = GrievanceRepository(database)
-    items, total = await repo.list_grievances(department_id=dept_id, page=1, page_size=200)
+    items, total = await repo.list_grievances(
+        department_id=dept_id, page=1, page_size=200, department_summary=True
+    )
 
     newly_assigned = sum(1 for d in items if d.get("status") in {"submitted", "triaged"})
     pending_review = sum(1 for d in items if d.get("status") == "in_review")
@@ -365,7 +367,9 @@ async def get_department_reports(
 ) -> dict[str, Any]:
     dept_id = _resolve_department_scope(user, department_id)
     repo = GrievanceRepository(database)
-    items, total = await repo.list_grievances(department_id=dept_id, page=1, page_size=200)
+    items, total = await repo.list_grievances(
+        department_id=dept_id, page=1, page_size=200, department_summary=True
+    )
     sla_list = await sla_service.list_sla_grievances(department_id=dept_id, page=1, page_size=200)
 
     resolved_count = sum(1 for d in items if d.get("status") in {"resolved", "closed"})
@@ -419,7 +423,9 @@ async def get_department_activity(
     """Return audit activity events strictly scoped to grievances in this department."""
     dept_id = _resolve_department_scope(user, department_id)
     repo = GrievanceRepository(database)
-    dept_items, _ = await repo.list_grievances(department_id=dept_id, page=1, page_size=200)
+    dept_items, _ = await repo.list_grievances(
+        department_id=dept_id, page=1, page_size=200, department_summary=True
+    )
     dept_gids = [item["grievance_id"] for item in dept_items if "grievance_id" in item]
     if not dept_gids:
         return {"department_id": dept_id, "items": [], "total": 0}

@@ -343,7 +343,7 @@ export function HomepageFaqAssistant() {
               role: 'assistant',
               text: fallback.answer,
               language: fallback.detected_language,
-              source: 'predefined_fallback',
+              source: fallback.source,
               suggestions: fallback.suggested_questions,
             },
           ])

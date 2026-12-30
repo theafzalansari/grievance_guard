@@ -324,10 +324,17 @@ async def test_voice_companion_error_mappings_and_tts_fallback_status() -> None:
                 )
                 assert res.status_code == expected_code
 
+            unrelated = await client.post(
+                "/api/v1/voice-companion/tts",
+                json={"text": "in java give mi hello word", "language": "English"},
+                headers=headers,
+            )
+            assert unrelated.status_code == 422
+
             # Edge TTS failure returns 503 so frontend triggers SpeechSynthesis fallback
             tts_fail = await client.post(
                 "/api/v1/voice-companion/tts",
-                json={"text": "Hello citizen", "language": "English"},
+                json={"text": "Your grievance is under review.", "language": "English"},
                 headers=headers,
             )
             assert tts_fail.status_code == 503

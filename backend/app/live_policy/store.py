@@ -13,6 +13,7 @@ INPUTS = {
     key: 1 for key in (
         "grievance_id", "category_id", "location.taluka", "broad_location_taluka",
         "submission_date", "created_at", "answers", "answers_json", "requires_human_review",
+        "identity_protected", "identity_protection_enabled_at", "identity_protection_policy_version",
         "is_sensitive", "identity_hiding_required", "auto_resolution_allowed",
         "department_id", "assigned_department", "live_policy_decision", "live_policy_safeguards",
     )
@@ -100,6 +101,11 @@ class PolicyStore:
                 "requires_human_review": decision.require_review,
                 "auto_resolution_allowed": decision.automatic_resolution_eligible,
             }
+            if decision.identity_hiding or update["is_sensitive"]:
+                from app.services.identity import VERSION
+                update.update(identity_protected=True,
+                              identity_protection_enabled_at=record.get("identity_protection_enabled_at") or now,
+                              identity_protection_policy_version=record.get("identity_protection_policy_version") or VERSION)
             if not record.get("live_policy_safeguards"):
                 update["live_policy_safeguards"] = {
                     "review": bool(record.get("requires_human_review")),

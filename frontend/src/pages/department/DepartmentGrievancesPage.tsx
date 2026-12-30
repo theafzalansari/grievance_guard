@@ -1,3 +1,4 @@
+import { IdentityBadge } from '../../components/IdentityProtection'
 import { ThemedSelect } from '../../components/ThemedSelect'
 import { Eye, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
@@ -338,7 +339,7 @@ export function DepartmentGrievancesPage() {
                 {data?.items.map((item) => (
                   <tr key={item.grievance_id} className="transition-colors hover:bg-[var(--color-surface-soft)]" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
                     <td className="px-5 py-3.5 type-body-xs font-mono whitespace-nowrap" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      {item.grievance_id}
+                      {item.grievance_id} {item.identity_protected && <IdentityBadge />}
                     </td>
                     <td className="px-4 py-3.5 max-w-[260px]">
                       <p className="type-body-sm m-0 truncate" style={{ color: 'var(--color-ink)', fontWeight: 500 }} title={item.title}>{item.title}</p>
@@ -374,6 +375,7 @@ export function DepartmentGrievancesPage() {
         {selected && (
           <div className="flex flex-col gap-4">
             <form onSubmit={(e) => handleUpdate(e)} className="flex flex-col gap-4">
+              {selected.identity_protected && <IdentityBadge />}
               <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="department" />
               <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
                 {selected.description}

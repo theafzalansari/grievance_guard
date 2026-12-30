@@ -1,3 +1,4 @@
+import { IdentityBadge } from './IdentityProtection'
 import { Eye } from 'lucide-react'
 import type { Grievance } from '../services/grievanceService'
 import { PriorityBadge } from './PriorityBadge'
@@ -34,7 +35,7 @@ export function CaseQueue({ items, action, onOpen }: CaseQueueProps) {
                   <RecordIdentity title={item.title} meta={
                     <div className="flex flex-wrap gap-x-2">
                       <span className="font-mono">{item.grievance_id}</span>
-                      <span>{item.language}</span>
+                      {item.identity_protected && <IdentityBadge />}<span>{item.language}</span>
                       {date && <time dateTime={date}>{new Date(date).toLocaleDateString()}</time>}
                     </div>
                   } />

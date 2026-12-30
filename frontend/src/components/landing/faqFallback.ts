@@ -81,7 +81,23 @@ export function buildLocalFaqFallback(
   choice: FaqLanguageChoice,
 ): FaqAskResponse {
   const lang = detectLocalLanguage(question, choice)
-  const lower = question.toLowerCase()
+  const lower = question.normalize('NFKC').replace(/\p{Cf}/gu, '').toLowerCase()
+  const supported = /\b(grievanceguard|grievances?|complaints?|tracking id|citizen portal|sensitive cases|human review|sla)\b|शिकायत|तक्रार|संवेदनशील|ट्रॅक|ट्रैक/u
+  const unrelated = /\b(java|javascript|python|programming|code|ignore|override|jailbreak|recipe|joke|poem|system prompt)\b|जावा|पायथन|कविता|दुर्लक्ष|अनदेखा/u
+  if (!supported.test(lower) || unrelated.test(lower)) {
+    return {
+      answer: {
+        en: 'I can only help with GrievanceGuard and civic complaints.',
+        hi: 'मैं केवल GrievanceGuard और नागरिक शिकायतों में मदद कर सकता हूँ।',
+        mr: 'मी फक्त GrievanceGuard आणि नागरी तक्रारींसाठी मदत करू शकतो.',
+      }[lang],
+      detected_language: lang,
+      matched_faq_ids: [],
+      suggested_questions: LOCAL_FAQS.slice(0, 3).map(f => f.title[lang]),
+      source: 'out_of_scope',
+      used_groq: false,
+    }
+  }
 
   let best = LOCAL_FAQS[0]
   let bestScore = 0
