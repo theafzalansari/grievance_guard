@@ -6,6 +6,7 @@ import {
   type EvidenceMediaItem,
   type EvidenceSignedUrlItem,
 } from '../services/grievanceService'
+import { EvidenceIntegrityBadge } from './EvidenceIntegrityBadge'
 
 interface EvidenceViewerSectionProps {
   grievanceId: string
@@ -69,6 +70,9 @@ export function EvidenceViewerSection({
 
   const complaintItems = urls.filter((i) => i.source === 'complaint')
   const resolutionItems = urls.filter((i) => i.source === 'resolution')
+  const evidenceById = new Map(
+    [...complaintEvidence, ...resolutionEvidence].map((item) => [item.evidence_id, item]),
+  )
 
   const renderGroup = (heading: string, items: EvidenceSignedUrlItem[]) => {
     if (items.length === 0) return null
@@ -80,19 +84,23 @@ export function EvidenceViewerSection({
         <span className="type-body-xs font-semibold text-[var(--color-muted)]">{heading}</span>
         {photos.length > 0 && (
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-            {photos.map((photo) => (
-              <li
-                key={photo.evidence_id}
-                className="h-20 w-20 overflow-hidden rounded border border-[var(--color-hairline)]"
-              >
-                <img
-                  src={photo.signed_url}
-                  alt={photo.original_filename}
-                  loading="lazy"
-                  className="h-full w-full object-cover"
-                />
-              </li>
-            ))}
+            {photos.map((photo) => {
+              const report = evidenceById.get(photo.evidence_id)?.integrity_report
+              return (
+                <li
+                  key={photo.evidence_id}
+                  className="flex w-48 flex-col gap-1 overflow-hidden rounded border border-[var(--color-hairline)] p-1"
+                >
+                  <img
+                    src={photo.signed_url}
+                    alt={photo.original_filename}
+                    loading="lazy"
+                    className="h-32 w-full rounded object-cover"
+                  />
+                  {report && <EvidenceIntegrityBadge report={report} />}
+                </li>
+              )
+            })}
           </ul>
         )}
         {videos.map((vid) => (

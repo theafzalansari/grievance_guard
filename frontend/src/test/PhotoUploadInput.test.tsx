@@ -37,22 +37,19 @@ describe('PhotoUploadInput', () => {
     vi.restoreAllMocks()
   })
 
-  it('opens the Camera and Photos menu with the expected file input constraints', async () => {
+  it('offers live camera and gallery selection with the expected file input constraints', async () => {
     const user = userEvent.setup()
     renderPhotoInput()
 
     await user.click(screen.getByRole('button', { name: 'Add Photo' }))
     expect(screen.getByRole('menu')).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Camera' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Photos' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Camera')).toHaveAttribute(
-      'accept',
-      'image/jpeg,image/png,image/webp',
-    )
+    expect(screen.getByRole('menuitem', { name: 'Take Live Photo' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Choose from Gallery' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Camera')).toHaveAttribute('accept', 'image/*')
     expect(screen.getByLabelText('Camera')).toHaveAttribute('capture', 'environment')
     expect(screen.getByLabelText('Photos')).toHaveAttribute('multiple')
 
-    await user.click(screen.getByRole('menuitem', { name: 'Camera' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Take Live Photo' }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
@@ -62,7 +59,7 @@ describe('PhotoUploadInput', () => {
     renderPhotoInput()
 
     await user.click(screen.getByRole('button', { name: 'Add Photo' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Photos' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Choose from Gallery' }))
     choosePhotos([new File(['image'], 'evidence.jpg', { type: 'image/jpeg' })])
 
     expect(await screen.findByRole('img', { name: 'evidence.jpg' })).toBeInTheDocument()
@@ -81,7 +78,7 @@ describe('PhotoUploadInput', () => {
     renderPhotoInput(attachments)
 
     await user.click(screen.getByRole('button', { name: 'Add Photo' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Photos' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Choose from Gallery' }))
     choosePhotos([new File(['image'], 'extra.jpg', { type: 'image/jpeg' })])
 
     expect(await screen.findByRole('alert')).toHaveTextContent('up to 3 photos')
@@ -92,26 +89,23 @@ describe('PhotoUploadInput', () => {
     renderPhotoInput()
 
     await user.click(screen.getByRole('button', { name: 'Add Photo' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Photos' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Choose from Gallery' }))
     choosePhotos([new File(['not an image'], 'document.gif', { type: 'image/gif' })])
 
     expect(await screen.findByRole('alert')).toHaveTextContent('JPEG, PNG, or WebP')
   })
 
-  it('shows an error when compression cannot bring the image below one megabyte', async () => {
+  it('shows an error for a photo larger than 5 MB', async () => {
     const user = userEvent.setup()
-    vi.spyOn(imageAttachmentService, 'createImageAttachment').mockRejectedValue(
-      new imageAttachmentService.ImageAttachmentError('too_large'),
-    )
     renderPhotoInput()
 
     await user.click(screen.getByRole('button', { name: 'Add Photo' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Photos' }))
-    choosePhotos([new File(['image'], 'large.jpg', { type: 'image/jpeg' })])
+    await user.click(screen.getByRole('menuitem', { name: 'Choose from Gallery' }))
+    const oversized = new File(['image'], 'large.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(oversized, 'size', { value: imageAttachmentService.MAX_IMAGE_BYTES + 1 })
+    choosePhotos([oversized])
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'larger than 1 MB after compression',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('5 MB or smaller')
   })
 
   it('closes the menu on Escape and outside pointer interaction', async () => {

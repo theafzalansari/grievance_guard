@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import struct
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
+from PIL import Image, ImageDraw
 from httpx import ASGITransport, AsyncClient
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
@@ -38,7 +40,9 @@ from app.schemas.auth import UserPublicResponse  # noqa: E402
 from app.services.audit_service import AuditService  # noqa: E402
 from app.services.emailjs_service import EmailJSService  # noqa: E402
 from app.services.evidence_storage_service import (  # noqa: E402
+    MAX_EVIDENCE_IMAGE_BYTES,
     MAX_VIDEO_EVIDENCE_BYTES,
+    EvidenceValidationError,
     EvidenceStorageService,
     EvidenceStorageUnavailableError,
 )
@@ -49,13 +53,73 @@ from tests.test_phase14_resolution_dispute import _build_phase14_db  # noqa: E40
 
 
 def _make_valid_jpeg(payload: bytes = b"road-pothole-jpeg") -> bytes:
-    return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + payload + b"\xff\xd9"
+    output = io.BytesIO()
+    image = Image.new("RGB", (64, 64), color=(80, 120, 160))
+    draw = ImageDraw.Draw(image)
+    seed = hashlib.sha256(payload).digest()
+    for index in range(8):
+        x = 2 + seed[index] % 48
+        y = 2 + seed[index + 8] % 48
+        draw.rectangle((x, y, x + 8, y + 8), fill=(220, 80 + index, 40))
+    exif = Image.Exif()
+    now = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y:%m:%d %H:%M:%S")
+    exif[271] = "Test Camera"
+    exif[272] = "Test Camera Model"
+    exif[306] = now
+    exif[0x8769] = {36867: now, 36868: now}
+    image.save(output, format="JPEG", exif=exif)
+    raw = output.getvalue()
+    comment = b"\xff\xfe" + (len(payload) + 2).to_bytes(2, "big") + payload
+    return raw[:-2] + comment + raw[-2:]
 
 
 def _make_valid_png(width: int = 16, height: int = 16) -> bytes:
-    ihdr_data = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    ihdr = struct.pack(">I4s", len(ihdr_data), b"IHDR") + ihdr_data + b"\x00\x00\x00\x00"
-    return b"\x89PNG\r\n\x1a\n" + ihdr
+    output = io.BytesIO()
+    image = Image.new("RGB", (width, height), color=(80, 120, 160))
+    exif = Image.Exif()
+    now = datetime.now(timezone.utc).strftime("%Y:%m:%d %H:%M:%S")
+    exif[271] = "Test Camera"
+    exif[272] = "Test Camera Model"
+    exif[306] = now
+    exif[0x8769] = {36867: now, 36868: now}
+    image.save(output, format="PNG", exif=exif)
+    return output.getvalue()
+
+
+@pytest.mark.anyio
+async def test_multipart_image_storage_accepts_2_5mb_and_rejects_over_5mb() -> None:
+    service = EvidenceStorageService(
+        enabled=True,
+        supabase_url="https://mock.supabase.co",
+        secret_key="sb_secret_mock_only",
+    )
+    jpeg = _make_valid_jpeg()
+
+    async def prepare_image(image_bytes: bytes):
+        stream = io.BytesIO(image_bytes)
+
+        async def read(size: int = -1) -> bytes:
+            return stream.read(size)
+
+        upload = SimpleNamespace(
+            filename="camera.jpg",
+            content_type="image/jpeg",
+            read=read,
+        )
+        return await service.prepare_upload(
+            upload=upload,
+            grievance_id="GG-2026-000001",
+            evidence_scope="complaint",
+        )
+
+    large_photo = jpeg + bytes(2_500_000 - len(jpeg))
+    prepared = await prepare_image(large_photo)
+    assert prepared.size_bytes == 2_500_000
+    prepared.close()
+
+    oversized_photo = jpeg + bytes(MAX_EVIDENCE_IMAGE_BYTES + 1 - len(jpeg))
+    with pytest.raises(EvidenceValidationError, match="Uploaded image exceeds the 5 MB limit"):
+        await prepare_image(oversized_photo)
 
 
 def _make_mp4_bytes(duration_seconds: float, *, major_brand: bytes = b"isom") -> bytes:

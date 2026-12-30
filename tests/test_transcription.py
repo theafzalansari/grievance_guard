@@ -38,6 +38,7 @@ from app.ai.transcription_service import (  # noqa: E402
 from app.ai.transcription_schemas import GeminiTranscriptionPayload  # noqa: E402
 from app.api.ai_intake import get_transcription_service  # noqa: E402
 from app.main import app  # noqa: E402
+from app.voice.groq_client import GroqClient, GroqUnavailableError  # noqa: E402
 
 URL = "/api/v1/ai/intake/transcribe"
 WAV_HEADERS = {"Content-Type": "audio/wav"}
@@ -84,6 +85,7 @@ def gemini_reply(**overrides: object) -> MagicMock:
 def build_client(
     reply: MagicMock | None = None,
     side_effect: Exception | None = None,
+    groq_client: GroqClient | None = None,
     **service_overrides: object,
 ) -> tuple[TestClient, AsyncMock]:
     """Wire the endpoint to a GeminiClient whose SDK call is mocked."""
@@ -100,7 +102,7 @@ def build_client(
     }
     kwargs.update(service_overrides)
     app.dependency_overrides[get_transcription_service] = lambda: TranscriptionService(
-        gemini_client=gemini, **kwargs  # type: ignore[arg-type]
+        gemini_client=gemini, groq_client=groq_client, **kwargs  # type: ignore[arg-type]
     )
     return TestClient(app), generate
 
@@ -363,6 +365,61 @@ def test_gemini_failures_map_to_http_statuses(error: Exception, expected_status:
         resp = client.post(URL, content=make_wav(), headers=WAV_HEADERS)
     assert resp.status_code == expected_status
     assert isinstance(resp.json()["detail"], str)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        GeminiAuthError("AI service authentication failed."),
+        GeminiUnavailableError("AI service is temporarily unavailable."),
+    ],
+)
+def test_gemini_auth_or_unavailable_falls_back_to_groq(error: Exception) -> None:
+    audio_bytes = make_wav()
+    groq = MagicMock(spec=GroqClient)
+    groq.is_configured = True
+    groq.transcribe_audio = AsyncMock(
+        return_value=("आमच्या भागात पाणी येत नाही.", "Marathi")
+    )
+    client, generate = build_client(side_effect=error, groq_client=groq)
+
+    response = client.post(
+        f"{URL}?language=Marathi", content=audio_bytes, headers=WAV_HEADERS
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "success": True,
+        "transcript": "आमच्या भागात पाणी येत नाही.",
+        "detected_language": "Marathi",
+        "duration_seconds": pytest.approx(2.0, abs=0.05),
+        "requires_user_review": True,
+    }
+    generate.assert_awaited_once()
+    groq.transcribe_audio.assert_awaited_once_with(
+        audio_bytes=audio_bytes,
+        content_type="audio/wav",
+        language_hint="Marathi",
+    )
+
+
+def test_failed_gemini_and_groq_fallback_returns_clean_503() -> None:
+    groq = MagicMock(spec=GroqClient)
+    groq.is_configured = True
+    groq.transcribe_audio = AsyncMock(
+        side_effect=GroqUnavailableError("Voice service is temporarily unavailable.")
+    )
+    client, _ = build_client(
+        side_effect=GeminiUnavailableError("AI service is temporarily unavailable."),
+        groq_client=groq,
+    )
+
+    response = client.post(URL, content=make_wav(), headers=WAV_HEADERS)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Unable to reach the voice service. Please type your complaint."
+    }
 
 
 def test_missing_api_key_end_to_end_returns_503() -> None:

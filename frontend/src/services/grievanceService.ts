@@ -21,6 +21,57 @@ export type AIImageDetectionStatus = 'completed' | 'skipped' | 'unavailable'
 export type AIImageDetectionVerdict = 'suspicious' | 'no_strong_signals' | 'uncertain'
 
 export type EvidenceMediaType = 'image' | 'video'
+export type EvidenceCaptureSource = 'live_camera' | 'gallery_upload'
+
+export interface EvidenceCameraChecks {
+  format_valid: boolean
+  has_camera_make_model: boolean
+  has_camera_settings: boolean
+  has_capture_time: boolean
+  within_5_hours: boolean
+  no_editing_software: boolean
+  not_duplicate: boolean
+}
+
+export interface EvidenceIntegrityReport {
+  status?: 'verified_camera' | 'rejected'
+  is_real_camera?: boolean
+  captured_at?: string | null
+  uploaded_at?: string
+  camera_make?: string | null
+  camera_model?: string | null
+  is_duplicate?: boolean
+  checks?: EvidenceCameraChecks
+  reasons?: string[]
+  trust_level: 'high' | 'medium' | 'suspicious' | 'low'
+  trust_score: number
+  age_hours: number | null
+  max_age_hours: number
+  original_time: string | null
+  modified_time: string | null
+  server_received_at: string
+  source_flags: string[]
+  phash: string
+  sha256: string
+  recycled_match: boolean
+  capture_source: EvidenceCaptureSource
+  max_age_policy?: {
+    auto_approval_blocked?: boolean
+    review_label?: string | null
+  }
+}
+
+export interface EvidencePrecheckResponse {
+  status: 'verified_camera' | 'rejected'
+  is_real_camera: boolean
+  captured_at: string | null
+  uploaded_at: string
+  camera_make?: string | null
+  camera_model?: string | null
+  is_duplicate: boolean
+  checks: EvidenceCameraChecks
+  reasons: string[]
+}
 
 export interface EvidenceMediaItem {
   evidence_id: string
@@ -32,6 +83,7 @@ export interface EvidenceMediaItem {
   evidence_type: EvidenceMediaType
   duration_seconds?: number | null
   sha256?: string | null
+  integrity_report?: EvidenceIntegrityReport | null
   uploaded_at: string
 }
 
@@ -298,6 +350,21 @@ export async function createGrievance(
   )
 }
 
+export async function precheckEvidencePhoto(
+  file: File,
+  signal?: AbortSignal,
+  captureSource: EvidenceCaptureSource = 'gallery_upload',
+): Promise<EvidencePrecheckResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('capture_source', captureSource)
+  return apiPostFormData<EvidencePrecheckResponse>(
+    '/api/v1/grievances/evidence/precheck',
+    formData,
+    { signal, timeoutMs: 30000 },
+  )
+}
+
 export async function updateGrievanceStatus(
   grievanceId: string,
   status: GrievanceStatus,
@@ -344,13 +411,14 @@ export async function assignOfficerGrievance(
 
 export async function createGrievanceWithEvidence(
   payload: GrievanceCreatePayload,
-  files: { images?: File[]; video?: File | null },
+  files: { images?: File[]; video?: File | null; captureSources?: EvidenceCaptureSource[] },
   options: { idempotencyKey: string; signal?: AbortSignal; onProgress?: (percent: number) => void },
 ): Promise<Grievance> {
   const formData = new FormData()
   formData.append('payload_json', JSON.stringify(payload))
-  for (const img of files.images ?? []) {
+  for (const [index, img] of (files.images ?? []).entries()) {
     formData.append('images', img)
+    formData.append('capture_source', files.captureSources?.[index] ?? 'gallery_upload')
   }
   if (files.video) {
     formData.append('video', files.video)
@@ -376,13 +444,19 @@ export async function proposeGrievanceResolution(
 
 export async function proposeGrievanceResolutionWithEvidence(
   grievanceId: string,
-  payload: { resolution_remarks: string; images?: File[]; video?: File | null },
+  payload: {
+    resolution_remarks: string
+    images?: File[]
+    video?: File | null
+    captureSources?: EvidenceCaptureSource[]
+  },
   options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {},
 ): Promise<Grievance> {
   const formData = new FormData()
   formData.append('resolution_remarks', payload.resolution_remarks)
-  for (const img of payload.images ?? []) {
+  for (const [index, img] of (payload.images ?? []).entries()) {
     formData.append('images', img)
+    formData.append('capture_source', payload.captureSources?.[index] ?? 'gallery_upload')
   }
   if (payload.video) {
     formData.append('video', payload.video)

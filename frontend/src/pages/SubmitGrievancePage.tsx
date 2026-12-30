@@ -28,6 +28,7 @@ import {
   VoiceInputButton,
 } from '../components'
 import { EvidenceUploadInput } from '../components/EvidenceUploadInput'
+import { EvidenceIntegrityBadge } from '../components/EvidenceIntegrityBadge'
 import { LinkedIncidentCard } from '../components/LinkedIncidentCard'
 import { INTAKE_COPY, LANGUAGE_OPTIONS } from '../data/intakeCopy'
 import { useReferenceData } from '../hooks/useReferenceData'
@@ -40,10 +41,15 @@ import type { SelectedVideoEvidence } from '../services/evidenceMedia'
 import {
   createGrievance,
   createGrievanceWithEvidence,
+  type EvidenceCaptureSource,
   type Grievance,
   type GrievanceAttachment,
   type GrievanceLanguage,
 } from '../services/grievanceService'
+import {
+  createOriginalImageAttachment,
+  MAX_LEGACY_IMAGE_BYTES,
+} from '../services/imageAttachment'
 import { fetchHealthStatus } from '../services/healthService'
 import type { CategoryReference } from '../services/referenceService'
 import { appendTranscript, type TranscribeResponse } from '../services/transcriptionService'
@@ -85,6 +91,8 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const [description, setDescription] = useState('')
   const [attachments, setAttachments] = useState<GrievanceAttachment[]>([])
   const [evidenceImageFiles, setEvidenceImageFiles] = useState<File[]>([])
+  const [evidenceCaptureSources, setEvidenceCaptureSources] = useState<EvidenceCaptureSource[]>([])
+  const [evidencePrecheckBlocked, setEvidencePrecheckBlocked] = useState(false)
   const [selectedVideo, setSelectedVideo] = useState<SelectedVideoEvidence | null>(null)
   const [evidenceStorageEnabled, setEvidenceStorageEnabled] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
@@ -136,11 +144,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     const video = selectedVideo && { ...selectedVideo, previewUrl: undefined }
     return {
       step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
-      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles,
+      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles, evidenceCaptureSources,
       selectedVideo: video, answers_json: answers, followChoice, followedClusterId,
     }
   }, [step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
-      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles,
+      selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles, evidenceCaptureSources,
       selectedVideo, answers, followChoice, followedClusterId])
 
   useEffect(() => {
@@ -165,6 +173,9 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
         setLocality(d.locality)
         setAttachments(d.attachments)
         setEvidenceImageFiles(d.evidenceImageFiles)
+        setEvidenceCaptureSources(
+          d.evidenceCaptureSources ?? d.evidenceImageFiles.map(() => 'gallery_upload'),
+        )
         setFollowChoice(d.followChoice)
         setFollowedClusterId(d.followedClusterId)
         setAnswers(d.answers_json)
@@ -461,6 +472,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   }
 
   const handleNextToStep2 = () => {
+    if (evidencePrecheckBlocked) return
     if (validateStep1()) {
       handleApplyClarificationsToDescription()
       setStep(2)
@@ -519,7 +531,17 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
         },
       }
       const useMultipart =
-        selectedVideo !== null || (evidenceStorageEnabled && evidenceImageFiles.length > 0)
+        selectedVideo !== null ||
+        (evidenceStorageEnabled && evidenceImageFiles.length > 0) ||
+        evidenceImageFiles.some((file) => file.size > MAX_LEGACY_IMAGE_BYTES)
+      const submissionAttachments = !useMultipart && attachments.length
+        ? await Promise.all(
+            attachments.map((attachment, index) => {
+              const file = evidenceImageFiles[index]
+              return file ? createOriginalImageAttachment(file, attachment) : attachment
+            }),
+          )
+        : attachments
       if (gateway) {
         if (checking || !policy || policy.missing_fields.length || policy.invalid_fields.length) {
           setSubmitError('Complete the current policy questions first.')
@@ -528,13 +550,15 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
         const multipart = useMultipart
         const token = await enqueue(owner, draft, {
           ...basePayload, department_id: policy.department_id, assigned_department: policy.assigned_department,
-          ...(!multipart && attachments.length ? { attachments } : {}),
+          ...(!multipart && submissionAttachments.length ? { attachments: submissionAttachments } : {}),
         }, policy.version, multipart)
         setPending(true)
         await resume(token)
         return
       }
-      const payload = !useMultipart && attachments.length ? { ...basePayload, attachments } : basePayload
+      const payload = !useMultipart && submissionAttachments.length
+        ? { ...basePayload, attachments: submissionAttachments }
+        : basePayload
       const body = JSON.stringify(payload)
       const files = useMultipart ? [...evidenceImageFiles, ...(selectedVideo ? [selectedVideo.file] : [])] : []
       // Only retry an unchanged confirmed draft. File instances are immutable.
@@ -546,7 +570,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       const created = useMultipart
         ? await createGrievanceWithEvidence(
             payload,
-            { images: evidenceImageFiles, video: selectedVideo?.file ?? null },
+            {
+              images: evidenceImageFiles,
+              video: selectedVideo?.file ?? null,
+              captureSources: evidenceCaptureSources,
+            },
             { idempotencyKey, onProgress: (pct) => setUploadProgress(pct) },
           )
         : await createGrievance(payload, idempotencyKey)
@@ -584,6 +612,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     setDescription('')
     setAttachments([])
     setEvidenceImageFiles([])
+    setEvidenceCaptureSources([])
     if (selectedVideo?.previewUrl) {
       try {
         URL.revokeObjectURL(selectedVideo.previewUrl)
@@ -732,6 +761,29 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       </dd>
                     </div>
                   </dl>
+
+                  {(submittedGrievance.complaint_evidence?.some((item) => item.integrity_report) ||
+                    submittedGrievance.attachments?.some((item) => item.integrity_report)) && (
+                    <section aria-label="Uploaded evidence integrity" className="flex flex-col gap-2">
+                      <h2 className="type-heading-sm m-0">Evidence integrity review</h2>
+                      {submittedGrievance.attachments?.map((item) =>
+                        item.integrity_report ? (
+                          <EvidenceIntegrityBadge
+                            key={item.id}
+                            report={item.integrity_report}
+                          />
+                        ) : null,
+                      )}
+                      {submittedGrievance.complaint_evidence?.map((item) =>
+                        item.integrity_report ? (
+                          <EvidenceIntegrityBadge
+                            key={item.evidence_id}
+                            report={item.integrity_report}
+                          />
+                        ) : null,
+                      )}
+                    </section>
+                  )}
 
                   {/* Next Steps */}
                   {submittedGrievance.follow_cluster_status === 'linked' &&
@@ -1322,13 +1374,18 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             <EvidenceUploadInput
                               attachments={attachments}
                               imageFiles={evidenceImageFiles}
+                              captureSources={evidenceCaptureSources}
                               video={selectedVideo}
                               language={language}
                               uploadProgress={uploadProgress}
+                              uploadError={submitError}
                               disabled={submitting}
-                              onChange={({ attachments: nextAtts, imageFiles: nextFiles, video: nextVid }) => {
+                              precheckEnabled
+                              onIntegrityBlockingChange={setEvidencePrecheckBlocked}
+                              onChange={({ attachments: nextAtts, imageFiles: nextFiles, captureSources: nextCaptureSources, video: nextVid }) => {
                                 setAttachments(nextAtts)
                                 setEvidenceImageFiles(nextFiles)
+                                setEvidenceCaptureSources(nextCaptureSources)
                                 setSelectedVideo(nextVid)
                               }}
                             />
@@ -1347,7 +1404,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       </div>
 
                       <div className="flex justify-end pt-2">
-                        <Button variant="primary" onClick={handleNextToStep2}>
+                        <Button
+                          variant="primary"
+                          onClick={handleNextToStep2}
+                          disabled={submitting || evidencePrecheckBlocked}
+                        >
                           <span>Continue</span>
                           <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                         </Button>

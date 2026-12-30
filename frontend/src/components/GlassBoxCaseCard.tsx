@@ -10,6 +10,7 @@ import {
 } from '../services/explainabilityService'
 import { ChainOfThought, type ChainOfThoughtStep } from './animated/ChainOfThought'
 import { PriorityBadge } from './PriorityBadge'
+import { EvidenceIntegrityBadge } from './EvidenceIntegrityBadge'
 
 interface GlassBoxCaseCardProps {
   grievanceId: string
@@ -246,6 +247,18 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
           </a>
         )}
       </div>
+
+      {(data.evidence_integrity ?? []).length > 0 && (
+        <section aria-label="Officer evidence integrity review" className="flex flex-col gap-2">
+          <h3 className="type-heading-sm m-0">Evidence integrity review</h3>
+          {(data.evidence_integrity ?? []).map((item) => (
+            <div key={item.evidence_id} className="flex flex-col gap-1">
+              <span className="type-body-xs font-medium">{item.original_filename}</span>
+              <EvidenceIntegrityBadge report={item.integrity_report} />
+            </div>
+          ))}
+        </section>
+      )}
 
       <TaskBoard key={`tasks-${grievanceId}`} id={grievanceId} officer={scope === 'officer'} />
       <DecisionTimeline

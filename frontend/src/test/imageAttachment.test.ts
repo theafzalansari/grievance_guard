@@ -3,6 +3,7 @@ import {
   createImageAttachment,
   ImageAttachmentError,
   MAX_IMAGE_BYTES,
+  MAX_PREVIEW_IMAGE_BYTES,
 } from '../services/imageAttachment'
 
 afterEach(() => {
@@ -19,7 +20,7 @@ describe('createImageAttachment', () => {
     })
   })
 
-  it('resizes large images to at most 1280px and returns compressed JPEG base64', async () => {
+  it('accepts a 2.5 MB source and resizes its preview to at most 1280px', async () => {
     class MockImage {
       naturalWidth = 2560
       naturalHeight = 1280
@@ -53,11 +54,12 @@ describe('createImageAttachment', () => {
     })
 
     const file = new File(['large source'], 'evidence.png', { type: 'image/png' })
+    Object.defineProperty(file, 'size', { value: 2_500_000 })
     const attachment = await createImageAttachment(file)
 
     expect(attachment.mime_type).toBe('image/jpeg')
     expect(attachment.filename).toBe('evidence.jpg')
-    expect(attachment.size_bytes).toBeLessThanOrEqual(MAX_IMAGE_BYTES)
+    expect(attachment.size_bytes).toBeLessThanOrEqual(MAX_PREVIEW_IMAGE_BYTES)
     expect(attachment.data_base64).toBe(btoa('compressed image'))
     expect(drawImage).toHaveBeenCalledWith(expect.any(MockImage), 0, 0, 1280, 640)
   })
@@ -89,13 +91,22 @@ describe('createImageAttachment', () => {
       drawImage: vi.fn(),
     } as unknown as CanvasRenderingContext2D)
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
-      callback(new Blob([new Uint8Array(MAX_IMAGE_BYTES + 1)], { type: 'image/jpeg' }))
+      callback(new Blob([new Uint8Array(MAX_PREVIEW_IMAGE_BYTES + 1)], { type: 'image/jpeg' }))
     })
 
     const file = new File(['large source'], 'evidence.png', { type: 'image/png' })
 
     const error = await createImageAttachment(file).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(ImageAttachmentError)
-    expect(error).toMatchObject({ code: 'too_large' })
+    expect(error).toMatchObject({ code: 'preview_too_large' })
+  })
+
+  it('rejects an original image larger than 5 MB before decoding it', async () => {
+    const file = new File(['large source'], 'evidence.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(file, 'size', { value: MAX_IMAGE_BYTES + 1 })
+
+    await expect(createImageAttachment(file)).rejects.toMatchObject({
+      code: 'too_large',
+    })
   })
 })
