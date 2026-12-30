@@ -321,3 +321,72 @@ async def test_officer_assignment_reassignment_rbac_noop_and_notifications() -> 
         assert notifs[0]["event_type"] == "OFFICER_ASSIGNED"
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.anyio
+async def test_confirmed_sites_and_fallback_by_department():
+    from app.core.config import Settings
+    from app.services.gis_service import GisService
+    from app.services.grievance_service import GrievanceService
+    from app.database.grievance_repository import GrievanceRepository
+    from app.database.reference_repository import ReferenceRepository
+    from app.schemas.grievance import GrievanceCreateRequest
+    from tests.test_grievances import _sample_payload
+    from pydantic import ValidationError
+
+    db = InMemoryDatabase()
+    service = GrievanceService(GrievanceRepository(db), ReferenceRepository(db))
+    pin = {"latitude": 19.221234, "longitude": 77.667891}
+    with pytest.raises(ValidationError):
+        GrievanceCreateRequest(**_sample_payload(issue_pin={"latitude": 91, "longitude": 12}))
+
+    async def create(**changes):
+        request = GrievanceCreateRequest(**_sample_payload(issue_pin=pin, **changes))
+        response = await service.create_grievance(request, submitted_by_user_id="owner")
+        assert "issue_pin" not in response.model_dump()
+        return response.grievance_id
+
+    source = await create()
+    standalone = await create()
+    hidden = await create(identity_protected=True)
+    assert not (await db["grievances"].find_one({"grievance_id": hidden})).get("issue_pin")
+    await db["incident_clusters"].insert_one(dict(cluster_id="one", grievance_ids=[source],
+        category="Water Supply", location={"taluka": "Unknown", "district": "Unknown"},
+        updated_at=datetime.now(timezone.utc)))
+    gis = GisService(database=db, settings=Settings())
+    officer = _make_user(user_id="off", role="officer")
+    data = await gis.list_hotspots(user=officer)
+    assert {p.grievance_id for p in data.report_pins} == {source, standalone}
+    assert data.hotspots[0].latitude == pin["latitude"]
+    assert not data.hotspots[0].is_approximate
+    other = _make_user(user_id="dept", role="department_user", dept_id="D999")
+    assert not (await gis.list_hotspots(user=other)).report_pins
+    await db["grievances"].find_one_and_update({"grievance_id": source}, {"$set": {"is_sensitive": True}})
+    assert [p.grievance_id for p in (await gis.list_hotspots(user=officer)).report_pins] == [standalone]
+
+
+@pytest.mark.anyio
+async def test_public_place_search_local_and_cached(monkeypatch):
+    import httpx
+    from app.api import gis
+    from app.core.config import Settings
+    calls = []
+
+    async def search(self, url, **kwargs):
+        calls.append(kwargs["params"])
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"features": [{
+            "properties": {"name": "Market Square", "city": "Pune", "countrycode": "IN"},
+            "geometry": {"coordinates": [73.85, 18.51]}
+        }]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", search)
+    monkeypatch.setattr(gis, "_next_request", 0)
+    monkeypatch.setattr(gis, "_search_cache", {})
+    user = _make_user(user_id="user", role="citizen")
+    settings = Settings(gis_search_url="https://example.invalid/api/")
+    assert (await gis.find_public_area("haveli", user, settings))[0]["approximate"]
+    assert not calls
+    for query in ["Market Square", "market square"]:
+        result = await gis.find_public_area(query, user, settings)
+        assert result == [{"label": "Market Square, Pune", "latitude": 18.51, "longitude": 73.85}]
+    assert len(calls) == 1

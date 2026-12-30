@@ -189,6 +189,30 @@ class GrievanceRepository:
         return bool(master and master.get("sensitive") is False
                     and master.get("identity_hiding") is False)
 
+    async def nearby_candidates(self, category_id, department_id, cutoff, now, location):
+        query = {
+            "category_id": category_id, "department_id": department_id,
+            "submission_date": {"$gte": cutoff, "$lte": now},
+            "status": {"$in": ["submitted", "triaged", "in_review", "escalated",
+                               "reopened", "pending_citizen_confirmation"]},
+            "is_sensitive": False, "identity_hiding_required": False,
+            "privacy_uncertain": {"$ne": True},
+            "identity_protected": {"$ne": True}, "file_independently": {"$ne": True},
+        }
+        for key in ("district", "taluka"):
+            # Match punctuation/space variants before the bounded top-N sort.
+            parts = re.split(r"[\s.,_/-]+", location[key].strip(" .,/_-"))
+            pattern = r"[\s.,_/-]*" + r"[\s.,_/-]+".join(map(re.escape, parts)) + r"[\s.,_/-]*"
+            query[f"location.{key}"] = {"$regex": f"^{pattern}$", "$options": "i"}
+        projection = dict.fromkeys((
+            "grievance_id", "title", "description", "location", "subcategory", "department_id", "category_id", "status",
+            "submission_date", "embedding", "embedding_model", "broad_location_locality",
+            "live_policy_decision.sensitive", "live_policy_decision.identity_hiding",
+            "followed_cluster_id", "identity_protection_enabled_at", "untrusted_action_denied",
+        ), 1)
+        cursor = self._collection.find(query, projection).sort("submission_date", DESCENDING)
+        return await cursor.limit(64).to_list(length=64)
+
     async def matching_candidates(
         self, anchor: dict[str, Any], start: datetime | None, end: datetime | None,
     ) -> list[dict[str, Any]]:
@@ -208,6 +232,7 @@ class GrievanceRepository:
         projection = {field: 1 for field in (
             "grievance_id", "title", "description", "location", "category_id", "category",
             "submission_date", "created_at", "status", "is_sensitive", "identity_hiding_required",
+            "identity_protected", "file_independently", "privacy_uncertain", "department_id", "subcategory",
         )}
         cursor = self._collection.find(query, projection).sort("submission_date", DESCENDING)
         return await cursor.limit(100).to_list(length=100)
@@ -234,6 +259,7 @@ class GrievanceRepository:
         page_size: int = 20,
         citizen_summary: bool = False,
         department_summary: bool = False,
+        matching_only: bool = False,
     ) -> tuple[list[dict[str, Any]], int]:
         """Return paginated grievances matching MongoDB query filters and total count."""
         query: dict[str, Any] = {}
@@ -273,6 +299,16 @@ class GrievanceRepository:
             query["submission_date"] = date_filter
 
         skip = (page - 1) * page_size
+        if matching_only:
+            fields = dict.fromkeys(("grievance_id", "category_id", "category", "subcategory",
+                                    "title", "description", "location", "department_id", "status",
+                                    "is_sensitive", "identity_hiding_required", "identity_protected",
+                                    "file_independently", "privacy_uncertain", "submission_date", "created_at"), 1)
+            rows = self._collection.find(query, fields).sort("created_at", DESCENDING)
+            items, total = await asyncio.gather(
+                rows.skip(skip).limit(page_size).to_list(length=page_size),
+                self._collection.count_documents(query))
+            return items, total
         if citizen_summary:
             if not submitted_by_user_id:
                 raise ValueError("Citizen summaries require an owner")

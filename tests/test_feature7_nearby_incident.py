@@ -90,6 +90,8 @@ def _matches_dotted_query(doc: dict[str, Any], query: dict[str, Any]) -> bool:
                 return False
             continue
 
+        if isinstance(expected, dict) and "$ne" in expected and actual == expected["$ne"]:
+            return False
         probe_doc = {"__k__": actual} if found else {}
         if not _matches_query(probe_doc, {"__k__": expected}):
             return False
@@ -98,6 +100,22 @@ def _matches_dotted_query(doc: dict[str, Any], query: dict[str, Any]) -> bool:
 
 class Feature7InMemoryCollection(InMemoryCollection):
     """Extends InMemoryCollection with dotted-path queries, $regex, and atomic $addToSet."""
+
+    async def aggregate(self, pipeline):
+        ids = pipeline[0]["$match"]["grievance_ids"]["$in"]
+        async def cursor():
+            for row in self._docs:
+                members = set(row["grievance_ids"]).intersection(ids)
+                if members:
+                    yield dict(row, members=members, count=len(row["grievance_ids"]))
+        return cursor()
+
+    async def update_one(self, query, changes, session=None):
+        result = await self.find_one_and_update(query, changes)
+        return SimpleNamespace(matched_count=int(result is not None))
+
+    async def insert_one(self, document, session=None):
+        return await super().insert_one(document)
 
     def _rewrite_filter(self, filter_doc: dict[str, Any] | None) -> dict[str, Any] | None:
         if not filter_doc:
@@ -111,11 +129,14 @@ class Feature7InMemoryCollection(InMemoryCollection):
         return {"_id": {"$in": matched_ids}}
 
     def find(self, filter_doc: dict[str, Any] | None = None, *args: Any, **kwargs: Any) -> Any:
+        if args:
+            self.last_projection = args[0]
         return super().find(self._rewrite_filter(filter_doc), *args, **kwargs)
 
     async def find_one(
         self, filter_doc: dict[str, Any] | None = None, *args: Any, **kwargs: Any
     ) -> dict[str, Any] | None:
+        kwargs.pop("session", None)
         return await super().find_one(self._rewrite_filter(filter_doc), *args, **kwargs)
 
     async def count_documents(
@@ -129,6 +150,7 @@ class Feature7InMemoryCollection(InMemoryCollection):
         update_doc: dict[str, Any],
         upsert: bool = False,
         return_document: Any = None,
+        session=None,
     ) -> dict[str, Any] | None:
         if "_id" in filter_doc and "$inc" in update_doc:
             return await super().find_one_and_update(
@@ -154,6 +176,17 @@ class Feature7Database(RichInMemoryDatabase):
 
     def __init__(self) -> None:
         super().__init__()
+        from contextlib import asynccontextmanager
+        lock = asyncio.Lock()
+
+        @asynccontextmanager
+        async def start_session():
+            async def transact(callback):
+                async with lock:
+                    return await callback(None)
+            yield SimpleNamespace(with_transaction=transact)
+
+        self.client = SimpleNamespace(start_session=start_session)
         self._collections["grievances"] = Feature7InMemoryCollection()
         self._collections["counters"] = Feature7InMemoryCollection()
         self._collections["incident_clusters"] = Feature7InMemoryCollection()
@@ -316,6 +349,7 @@ def test_find_nearby_incident_detection_and_exclusions() -> None:
     # 1. Similar active/monitoring incident detected with 1 query embedding call (stored member vec reused)
     match = asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Water pipeline leaking near Ward 4",
             district="nanded",
             taluka="NANDED",
@@ -323,7 +357,7 @@ def test_find_nearby_incident_detection_and_exclusions() -> None:
         )
     )
     assert match is not None
-    assert match.cluster_id == "CLU-2026-000001"
+    assert match.cluster_id != "CLU-2026-000001"
     assert match.status == "monitoring"
     assert match.similarity_score >= 0.82
     assert len(embedder.calls) == 1
@@ -332,11 +366,13 @@ def test_find_nearby_incident_detection_and_exclusions() -> None:
     embedder.calls.clear()
     assert asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Water pipe burst", district="Nanded", taluka="Kinwat", category_id="C003"
         )
     ) is None
     assert asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Water pipe burst", district="Pune", taluka="Nanded", category_id="C003"
         )
     ) is None
@@ -345,6 +381,7 @@ def test_find_nearby_incident_detection_and_exclusions() -> None:
     # 3. Different category -> zero embedding calls
     assert asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Water pipe burst", district="Nanded", taluka="Nanded", category_id="C999"
         )
     ) is None
@@ -353,6 +390,7 @@ def test_find_nearby_incident_detection_and_exclusions() -> None:
     # 4. Missing location -> zero embedding calls
     assert asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Water pipe burst", district="", taluka="Nanded", category_id="C003"
         )
     ) is None
@@ -361,6 +399,7 @@ def test_find_nearby_incident_detection_and_exclusions() -> None:
     # 5. Low similarity rejection
     low = asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Completely unrelated civic issue",
             district="Nanded",
             taluka="Nanded",
@@ -380,6 +419,7 @@ def test_find_nearby_incident_excludes_sensitive_and_caps_member_embeddings() ->
     svc = _make_cluster_service(db, embedder)
     assert asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Sensitive concern", district="Nanded", taluka="Nanded", category_id="C003"
         )
     ) is None
@@ -396,6 +436,7 @@ def test_find_nearby_incident_excludes_sensitive_and_caps_member_embeddings() ->
     embedder.calls.clear()
     res = asyncio.run(
         svc.find_nearby_incident(
+            owner="cit", village_or_city="Ward 4",
             text="Water leak", district="Nanded", taluka="Nanded", category_id="C003"
         )
     )
@@ -436,7 +477,7 @@ def test_ai_intake_endpoint_returns_nearby_and_survives_gemini_embedding_failure
             "suggested_department_name": "Water Supply Department",
             "district": "Pune",
             "taluka": "Haveli",
-            "village_or_city": "Kothrud",
+            "village_or_city": "Ward 4",
             "relevant_entities": ["water pipe"],
             "missing_information": [],
             "clarification_questions": [],
@@ -453,6 +494,9 @@ def test_ai_intake_endpoint_returns_nearby_and_survives_gemini_embedding_failure
         )
     )
 
+    from app.api.auth_deps import get_optional_current_user
+    app.dependency_overrides[get_optional_current_user] = lambda: SimpleNamespace(
+        role="citizen", user_id="cit", full_name="Example", phone=None)
     settings = Settings(gemini_api_key="AIzaFakeTestKey123", rag_enabled=True)
     app.dependency_overrides[get_database] = lambda: db
     app.dependency_overrides[get_settings] = lambda: settings
@@ -475,7 +519,9 @@ def test_ai_intake_endpoint_returns_nearby_and_survives_gemini_embedding_failure
             )
         assert resp.status_code == 200
         body = resp.json()
-        assert body["nearby_incident"]["cluster_id"] == "CLU-2026-000020"
+        assert body["nearby_incident"]["cluster_id"] != "CLU-2026-000020"
+        assert "GG-" not in json.dumps(body["nearby_incident"])
+        assert "similarity_score" not in body["nearby_incident"]
         assert body["nearby_incident"]["district"] == "Pune"
         assert body["nearby_incident"]["taluka"] == "Haveli"
 
@@ -527,6 +573,9 @@ def test_follow_incident_file_anyway_stale_and_linking_failures() -> None:
         cluster_service=cluster_service,
     )
 
+    suggestion = asyncio.run(cluster_service.find_nearby_incident(
+        text="Water leak", owner="cit", district="Pune", taluka="Haveli",
+        village_or_city="Ward 4", category_id="C003"))
     # 1. Follow valid incident -> independent grievance ID + linked_incident summary
     followed = asyncio.run(
         grievance_service.create_grievance(
@@ -535,9 +584,9 @@ def test_follow_incident_file_anyway_stale_and_linking_failures() -> None:
                 description="Water pipeline leaking continuously near main gate.",
                 language="English",
                 category_id="C003",
-                follow_cluster_id="CLU-2026-000030",
-                location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Kothrud"},
-            )
+                follow_cluster_id=suggestion.cluster_id,
+                location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Ward 4"},
+            ), submitted_by_user_id="cit"
         )
     )
     assert followed.grievance_id.startswith("GG-")
@@ -565,18 +614,18 @@ def test_follow_incident_file_anyway_stale_and_linking_failures() -> None:
             },
         )
     )
-    assert second_link.linked is True
+    assert second_link.linked is False  # a raw cluster ID cannot authorize another link
     assert cluster_doc["grievance_ids"].count(followed.grievance_id) == 1
 
     # 2. File Anyway (follow_cluster_id=None) -> independent grievance ID, no forced linking
     file_anyway = asyncio.run(
         grievance_service.create_grievance(
             GrievanceCreateRequest(
-                title="Another water pipe leak",
+                title="Another water pipe leak", file_independently=True,
                 description="Water leaking near bus stop.",
                 language="English",
                 category_id="C003",
-                location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Kothrud"},
+                location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Ward 4"},
             )
         )
     )
@@ -586,10 +635,11 @@ def test_follow_incident_file_anyway_stale_and_linking_failures() -> None:
     assert file_anyway.grievance_id not in cluster_doc_after["grievance_ids"]
 
     # 3. Stale/resolved/invalid cluster or mismatched final complaint -> grievance preserved with fallback
+    from uuid import uuid4
     for req_kwargs in (
         {"follow_cluster_id": "CLU-9999-MISSING", "title": "Water leak missing cluster"},
         {"follow_cluster_id": "CLU-2026-000031", "title": "Water leak resolved cluster"},
-        {"follow_cluster_id": "CLU-2026-000030", "title": "Pothole on road", "description": "Deep pothole damaging road near junction."},
+        {"follow_cluster_id": suggestion.cluster_id, "title": "Pothole on road", "description": "Deep pothole damaging road near junction."},
     ):
         fallback = asyncio.run(
             grievance_service.create_grievance(
@@ -599,8 +649,8 @@ def test_follow_incident_file_anyway_stale_and_linking_failures() -> None:
                     language="English",
                     category_id="C003",
                     follow_cluster_id=req_kwargs["follow_cluster_id"],
-                    location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Kothrud"},
-                )
+                    location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Ward 4"},
+                ), submitted_by_user_id="cit", idempotency_key=uuid4()
             )
         )
         assert fallback.grievance_id.startswith("GG-")
@@ -624,9 +674,9 @@ def test_follow_incident_file_anyway_stale_and_linking_failures() -> None:
                 description="Water pipeline leaking near clinic.",
                 language="English",
                 category_id="C003",
-                follow_cluster_id="CLU-2026-000030",
-                location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Kothrud"},
-            )
+                follow_cluster_id=suggestion.cluster_id,
+                location={"district": "Pune", "taluka": "Haveli", "village_or_city": "Ward 4"},
+            ), submitted_by_user_id="cit", idempotency_key=uuid4()
         )
     )
     assert survived.grievance_id.startswith("GG-")
@@ -682,6 +732,9 @@ async def test_citizen_tracking_linked_incident_privacy_and_no_autoclose() -> No
                 json={"full_name": "Cit Seven", "email": "cit7@example.com", "password": "Password123!"},
             )
             csrf = cit.cookies.get("gg_csrf_token") or ""
+            suggestion = await cluster_service.find_nearby_incident(
+                owner=db["users"]._docs[-1]["user_id"], text="Water leak", district="Pune",
+                taluka="Haveli", village_or_city="Ward 4", category_id="C003")
             created = await cit.post(
                 "/api/v1/grievances",
                 json={
@@ -689,8 +742,8 @@ async def test_citizen_tracking_linked_incident_privacy_and_no_autoclose() -> No
                     "description": "Leaking water pipe outside my street.",
                     "language": "English",
                     "category_id": "C003",
-                    "follow_cluster_id": "CLU-2026-000040",
-                    "location": {"district": "Pune", "taluka": "Haveli", "village_or_city": "Kothrud"},
+                    "follow_cluster_id": suggestion.cluster_id,
+                    "location": {"district": "Pune", "taluka": "Haveli", "village_or_city": "Ward 4"},
                 },
                 headers={"X-CSRF-Token": csrf},
             )
@@ -714,5 +767,123 @@ async def test_citizen_tracking_linked_incident_privacy_and_no_autoclose() -> No
             assert "GG-2026-000040" not in serialized
             assert "Other citizen" not in serialized
             assert "9876543210" not in serialized
+    finally:
+        app.dependency_overrides.clear()
+
+@pytest.mark.anyio
+async def test_singleton_multilingual_location_and_projection_guards():
+    db = Feature7Database()
+    member = _seed_grievance(db, "GG-source", embedding=[1., 0., 0.])
+    member.update(attachments=["A" * 2_000_000], resolution_history=[{"video": "private"}])
+    member["location"]["village_or_city"] = " MG Rd. "
+    service = _make_cluster_service(db, FakeEmbeddingService(default_vector=[1., 0., 0.]))
+
+    async def check(text="Water pipeline leak", place="mg   road", owner="one"):
+        return await service.find_nearby_incident(
+            owner=owner, text=text, district="Nanded", taluka="Nanded",
+            village_or_city=place, category_id="C003")
+
+    for description in ("पाण्याच्या पाइपमधून गळती", "पानी की पाइप में रिसाव", "Burst pipe"):
+        match = await check(description)
+        assert match.related_count == 1
+        assert "GG-source" not in match.model_dump_json()
+        assert member["title"] not in match.model_dump_json()
+    projection = db["grievances"].last_projection
+    assert not set(projection).intersection({"attachments", "resolution_history", "complaint_evidence", "video"})
+    assert all(projection.values())
+    assert not await check("Contaminated water")
+    member["title"] = "Water leak on Market Road"
+    assert not await check("Water leak on College Rd.")
+    assert await check("Water leak on Market Rd.")
+    assert not await check(place="Other Rd")
+    assert not await check(place="")
+    assert not await check(owner=None)
+    for key, value in (("is_sensitive", None), ("identity_protected", True),
+                       ("identity_hiding_required", None), ("department_id", "D001"),
+                       ("status", "resolved"), ("file_independently", True)):
+        original = member.get(key)
+        member[key] = value
+        assert not await check()
+        member[key] = original
+
+
+@pytest.mark.anyio
+async def test_concurrent_singleton_follow_retry_and_progress():
+    from uuid import uuid4
+    from pymongo.errors import DuplicateKeyError
+
+    class Tickets(Feature7InMemoryCollection):
+        async def insert_one(self, document, session=None):
+            await asyncio.sleep(0)
+            if any(row["_id"] == document["_id"] for row in self._docs):
+                raise DuplicateKeyError("duplicate submission")
+            self._docs.append(dict(document))
+            return SimpleNamespace(inserted_id=document["_id"])
+
+    db = Feature7Database()
+    db._collections["grievances"] = Tickets()
+    _seed_grievance(db, "GG-source", embedding=[1., 0., 0.])
+    clusters = _make_cluster_service(db, FakeEmbeddingService(default_vector=[1., 0., 0.]))
+    actions, notices = AsyncMock(), AsyncMock()
+    service = GrievanceService(GrievanceRepository(db), ReferenceRepository(db),
+                               cluster_service=clusters, action_dispatcher=actions, notification_service=notices)
+    loc = dict(district="Nanded", taluka="Nanded", village_or_city="Ward 4")
+    suggestions = {u: await clusters.find_nearby_incident(
+        owner=u, text="Water leak", category_id="C003", **loc) for u in ("one", "two")}
+    keys = {u: uuid4() for u in suggestions}
+
+    async def submit(user, key=None, reference=None):
+        return await service.create_grievance(GrievanceCreateRequest(
+            title="Water pipeline leakage", description="Water leaking at the public tap.",
+            category_id="C003", language="English", location=loc,
+            follow_cluster_id=reference or suggestions[user].cluster_id),
+            submitted_by_user_id=user, idempotency_key=key or keys[user])
+
+    results = await asyncio.gather(submit("one"), submit("two"), submit("one"))
+    assert results[0].grievance_id == results[2].grievance_id
+    assert len(db["incident_clusters"]._docs) == 1
+    incident = db["incident_clusters"]._docs[0]
+    assert len(set(incident["grievance_ids"])) == len(incident["grievance_ids"]) == 3
+    assert (await submit("one")).linked_incident.affected_grievances_count == 3
+    assert notices.notify_grievance_submitted.await_count == 2
+    assert notices.notify_lifecycle_event.await_count == 2
+    assert all(c.kwargs["event_type"] != "DEPARTMENT_ASSIGNED" for c in actions.dispatch.await_args_list)
+    bad = await submit("two", uuid4(), suggestions["one"].cluster_id)
+    assert bad.follow_cluster_status == "failed" and not bad.followed_cluster_id
+    clusters._notifications = NotificationService(database=db, settings=Settings(emailjs_enabled=False))
+    for _ in range(2):
+        await clusters.update_cluster(incident["cluster_id"], ClusterUpdateRequest(status="monitoring"))
+    assert len(db["notifications"]._docs) == 2
+    await clusters.update_cluster(incident["cluster_id"], ClusterUpdateRequest(status="resolved"))
+    assert (await submit("one", uuid4())).follow_cluster_status == "failed"
+    assert len(incident["grievance_ids"]) == 3
+
+
+def test_manual_nearby_review_vishnupuri():
+    from app.api.auth_deps import get_current_user
+    from app.api.clusters import get_cluster_service
+    db = Feature7Database()
+    source = _seed_grievance(db, "GG-private", category_id="C001",
+                             title="Potholes in Vishnupuri", description="Large potholes near the college.",
+                             embedding=[1., 0., 0.])
+    source.update(subcategory="Potholes / damaged roads", department_id="D001")
+    source["location"]["village_or_city"] = "Vishnu Puri"
+    clusters = _make_cluster_service(db, FakeEmbeddingService(default_vector=[1., 0., 0.]))
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(role="citizen", user_id="viewer")
+    app.dependency_overrides[get_cluster_service] = lambda: clusters
+    try:
+        client = TestClient(app)
+        path = "/api/v1/grievances/nearby"
+        body = dict(title="Road potholes", description="Please repair the potholes by the college",
+                    category_id="C001", location=dict(district="nanded", taluka="nanded", village_or_city="vishnupuri"))
+        result = client.post(path, json=body)
+        assert result.status_code == 200, result.text
+        assert result.json()["related_count"] == 1
+        assert "GG-private" not in result.text and "college" not in result.text
+        assert client.post(path, json=dict(body, title="Broken streetlights",
+            description="The street lights are broken")).json() is None
+        body["location"]["village_or_city"] = "Other area"
+        assert client.post(path, json=body).json() is None
+        assert client.post(path, json=dict(body, department_id="D001")).status_code == 422
     finally:
         app.dependency_overrides.clear()

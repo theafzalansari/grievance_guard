@@ -238,7 +238,8 @@ async def analyze_citizen_intake(
     )
 
     if (
-        response.relevance_status == "relevant"
+        viewer and viewer.role == "citizen"
+        and response.relevance_status == "relevant"
         and not response.is_sensitive_category
         and not response.identity_hiding_required
         and not response.requires_clarification
@@ -270,6 +271,7 @@ async def analyze_citizen_intake(
                 )
 
                 response.nearby_incident = await cluster_service.find_nearby_incident(
+                    owner=viewer.user_id, village_or_city=location.village_or_city,
                     text=f"{fields.title} {fields.description}",
                     district=location.district,
                     taluka=location.taluka,

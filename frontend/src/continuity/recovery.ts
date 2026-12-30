@@ -16,6 +16,7 @@ export type Draft = {
   district: string
   taluka: string
   locality: string
+  issuePin?: import("../services/gisService").IssuePin
   attachments: GrievanceAttachment[]
   evidenceImageFiles: File[]
   selectedVideo: Omit<SelectedVideoEvidence, 'previewUrl'> | null

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LanguageProvider } from '../contexts/LanguageContext'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
 import { CitizenTrackPage } from '../pages/citizen/CitizenTrackPage'
+import * as authContext from '../contexts/AuthContext'
 import * as aiIntakeService from '../services/aiIntakeService'
 import * as grievanceService from '../services/grievanceService'
 import * as referenceService from '../services/referenceService'
@@ -91,7 +92,10 @@ function mockAnalyzeResponse(withNearby = true): aiIntakeService.IntakeAnalyzeRe
           category: 'Water Supply',
           district: 'Pune',
           taluka: 'Haveli',
-          similarity_score: 0.91,
+          summary: 'Pipeline leakage',
+          department: 'Water Department',
+          related_count: 3,
+          reported_at: '2026-01-01T00:00:00Z',
           status: 'active',
         }
       : null,
@@ -118,7 +122,61 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     })
   })
 
-  it('displays nearby incident card, supports Follow/Clear/File Anyway, and invalidates on edits', async () => {
+  it('checks the edited locality at Step 2 and lets the citizen join before review', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(authContext, 'useOptionalAuth').mockReturnValue({
+      user: { role: 'citizen', user_id: 'viewer' },
+    } as ReturnType<typeof authContext.useOptionalAuth>)
+    const response = mockAnalyzeResponse(false)
+    vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockResolvedValue(response)
+    const check = vi.spyOn(aiIntakeService, 'checkNearbyForReview').mockResolvedValue(
+      mockAnalyzeResponse().nearby_incident ?? null)
+    render(<MemoryRouter><SubmitGrievancePage /></MemoryRouter>)
+    await user.type(screen.getByPlaceholderText(/No water supply in our area/i), 'Water leakage at the college')
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+    await user.click(screen.getByRole('button', { name: /Continue/i }))
+    const field = await screen.findByDisplayValue('Kothrud')
+    await user.clear(field)
+    await user.type(field, 'Vishnupuri')
+    expect(check).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({
+      location: expect.objectContaining({ village_or_city: 'Vishnupuri' }),
+    }), expect.any(AbortSignal))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Vishnupuri')
+    expect(screen.getByRole('button', { name: 'Raise New Grievance' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Join Existing Grievance' }))
+    expect(screen.getByText('Review Your Submission')).toBeInTheDocument()
+    expect(screen.getByText(/Following Nearby Incident/i)).toBeInTheDocument()
+  })
+
+  it('cancels analysis on edits and never searches while typing', async () => {
+    const user = userEvent.setup()
+    const analysis = vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI')
+      .mockImplementation(() => new Promise(() => {}))
+    render(<MemoryRouter><SubmitGrievancePage /></MemoryRouter>)
+    const field = screen.getByPlaceholderText(/No water supply in our area/i)
+    await user.type(field, 'Water pipeline leak on Main Road')
+    expect(analysis).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+    await user.type(field, ' East')
+    expect(analysis.mock.calls[0][1]?.aborted).toBe(true)
+    expect(analysis).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('dismisses a suggestion without submitting', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockResolvedValue(mockAnalyzeResponse(true))
+    render(<MemoryRouter><SubmitGrievancePage /></MemoryRouter>)
+    await user.type(screen.getByPlaceholderText(/No water supply in our area/i), 'Water pipeline leak on Main Road')
+    await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('Water pipeline leak in Ward 4')).toBeInTheDocument()
+  })
+
+  it('displays nearby incident card, supports Follow/Clear/Raise New Grievance, and invalidates on edits', async () => {
     const user = userEvent.setup()
     vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockResolvedValue(mockAnalyzeResponse(true))
 
@@ -136,16 +194,19 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/A similar issue was reported nearby\. Follow this incident instead of filing a duplicate\?/i),
+        screen.getByText(/Someone has already reported a similar issue/i),
       ).toBeInTheDocument()
     })
 
+    expect(screen.getByRole('dialog', { name: 'A similar grievance already exists nearby' })).toBeInTheDocument()
+    expect(screen.getByText('Pipeline leakage')).toBeInTheDocument()
+    expect(screen.queryByText('CLU-2026-000101')).not.toBeInTheDocument()
     // Privacy check: card shows safe fields only
     expect(screen.getByText('Haveli, Pune')).toBeInTheDocument()
-    expect(screen.getByText('active')).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeInTheDocument()
 
-    // Select Follow, Clear Selection, then File Anyway
-    await user.click(screen.getByRole('button', { name: /Follow This Incident/i }))
+    // Select Follow, Clear Selection, then Raise New Grievance
+    await user.click(screen.getByRole('button', { name: /Follow This Grievance/i }))
     expect(
       screen.getByText(/Following Nearby Incident \(Independent Grievance ID Still Issued\)/i),
     ).toBeInTheDocument()
@@ -155,18 +216,18 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
       screen.queryByText(/Following Nearby Incident/i),
     ).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /File Anyway/i }))
+    await user.click(screen.getByRole('button', { name: /Raise New Grievance/i }))
     expect(screen.getByText(/Filing Independently/i)).toBeInTheDocument()
 
     // Editing title invalidates stale suggestion
     const titleInput = screen.getByDisplayValue('Water pipeline leak in Ward 4')
     await user.type(titleInput, ' edited')
     expect(
-      screen.queryByText(/A similar issue was reported nearby/i),
+      screen.queryByText(/Someone has already reported a similar issue/i),
     ).not.toBeInTheDocument()
   })
 
-  it('submits Follow This Incident with follow_cluster_id and displays independent ID and linked card', async () => {
+  it('submits Follow This Grievance with follow_cluster_id and displays independent ID and linked card', async () => {
     const user = userEvent.setup()
     vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockResolvedValue(mockAnalyzeResponse(true))
     const createSpy = vi.spyOn(grievanceService, 'createGrievance').mockResolvedValue({
@@ -213,9 +274,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     )
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Follow This Incident/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Follow This Grievance/i })).toBeInTheDocument()
     })
-    await user.click(screen.getByRole('button', { name: /Follow This Incident/i }))
+    await user.click(screen.getByRole('button', { name: /Follow This Grievance/i }))
 
     await user.click(screen.getByRole('button', { name: /Continue/i }))
     await waitFor(() => {
@@ -235,7 +296,7 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     })
   })
 
-  it('submits File Anyway without follow_cluster_id and shows fallback message when linking fails', async () => {
+  it('submits Raise New Grievance without follow_cluster_id and shows fallback message when linking fails', async () => {
     const user = userEvent.setup()
     vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockResolvedValue(mockAnalyzeResponse(true))
     const createSpy = vi
@@ -292,9 +353,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     )
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /File Anyway/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Raise New Grievance/i })).toBeInTheDocument()
     })
-    await user.click(screen.getByRole('button', { name: /File Anyway/i }))
+    await user.click(screen.getByRole('button', { name: /Raise New Grievance/i }))
     await user.click(screen.getByRole('button', { name: /Continue/i }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Review Complaint/i })).toBeEnabled()
@@ -305,6 +366,7 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
 
     await waitFor(() => {
       expect(createSpy.mock.calls[0][0].follow_cluster_id).toBeUndefined()
+      expect(createSpy.mock.calls[0][0].file_independently).toBe(true)
       expect(screen.getByText('GG-2026-000778')).toBeInTheDocument()
     })
 
@@ -316,9 +378,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     )
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Follow This Incident/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Follow This Grievance/i })).toBeInTheDocument()
     })
-    await user.click(screen.getByRole('button', { name: /Follow This Incident/i }))
+    await user.click(screen.getByRole('button', { name: /Follow This Grievance/i }))
     await user.click(screen.getByRole('button', { name: /Continue/i }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Review Complaint/i })).toBeEnabled()

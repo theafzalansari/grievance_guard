@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.ai.gemini_client import GeminiClient
 from app.api.ai_intake import _get_singleton_embedding_service
 from app.api.auth_deps import require_officer_route_access
 from app.core.config import Settings, get_settings
@@ -43,17 +44,20 @@ def get_cluster_service(
     """Provide a ClusterService wired to Cluster, Grievance, Audit, and Phase 6 RAG."""
     embedding_service = None
     retriever = None
-    if settings.rag_enabled and settings.gemini_api_key:
+    if not GeminiClient._is_placeholder_key(settings.gemini_api_key):
         embedding_service = _get_singleton_embedding_service(
             settings.gemini_api_key,
             settings.rag_embedding_timeout_seconds,
         )
+    if settings.rag_enabled and embedding_service:
         retriever = MongoPrecedentRetriever(
             database=database,
             embedding_service=embedding_service,
         )
 
+    from app.services.notification_service import NotificationService
     return ClusterService(
+        notifications=NotificationService(database=database, settings=settings),
         cluster_repository=ClusterRepository(database),
         grievance_repository=GrievanceRepository(database),
         embedding_service=embedding_service,

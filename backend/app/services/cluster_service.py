@@ -3,7 +3,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import hmac
 import logging
+
+from app.services.nearby import REFERENCE_LENGTH, compatible_issue, same_place, normalize, reference
+from app.live_policy.store import PolicyStore
+from app.live_policy.engine import Case, evaluate
+from app.rag.embeddings import EMBEDDING_MODEL
 import math
 import re
 from dataclasses import dataclass
@@ -42,7 +49,9 @@ class ClusterMembershipError(ValueError):
 
 
 def _eligible_for_matching(doc: dict[str, Any]) -> bool:
-    return doc.get("is_sensitive") is False and doc.get("identity_hiding_required") is False
+    return (doc.get("is_sensitive") is False and doc.get("identity_hiding_required") is False
+            and not doc.get("identity_protected") and not doc.get("file_independently")
+            and not doc.get("privacy_uncertain"))
 
 
 def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
@@ -158,7 +167,9 @@ class ClusterService:
         cluster_similarity_threshold: float = 0.78,
         duplicate_similarity_threshold: float = 0.82,
         time_window_days: int = 30,
+        notifications=None,
     ) -> None:
+        self._notifications = notifications
         self._cluster_repo = cluster_repository
         self._grievance_repo = grievance_repository
         self._embedding_service = embedding_service
@@ -337,7 +348,7 @@ class ClusterService:
             page = 1
             while True:
                 batch, total = await self._grievance_repo.list_grievances(
-                    exact_id=grievance_id, page=page, page_size=200
+                    exact_id=grievance_id, page=page, page_size=200, matching_only=True
                 )
                 for item in batch:
                     if not grievance_id or item["grievance_id"] == grievance_id:
@@ -382,7 +393,12 @@ class ClusterService:
                     continue
                 if not self._same_category(anchor, candidate):
                     continue
-                if not self._same_location(anchor, candidate):
+                if anchor.get("department_id") != candidate.get("department_id"):
+                    continue
+                if not same_place(anchor.get("location", {}), candidate.get("location", {})):
+                    continue
+                if not compatible_issue(f"{anchor.get('title')} {anchor.get('description')}",
+                                        f"{candidate.get('title')} {candidate.get('description')}"):
                     continue
                 if not self._within_time_window(anchor, candidate):
                     continue
@@ -532,6 +548,8 @@ class ClusterService:
         if grievance is None:
             raise GrievanceNotFoundError(f"Grievance '{payload.grievance_id}' not found.")
 
+        if not _eligible_for_matching(grievance):
+            raise ClusterMembershipError("This grievance requires independent handling.")
         existing_active = await self._cluster_repo.find_active_cluster_for_grievance(
             payload.grievance_id
         )
@@ -577,7 +595,13 @@ class ClusterService:
 
         updates = payload.model_dump(exclude_unset=True)
         updates["updated_at"] = datetime.now(timezone.utc)
-        updated = await self._cluster_repo.update_cluster(cluster_id, updates)
+        changed = updates.get("status") and updates["status"] != existing["status"]
+        updated = await self._cluster_repo.update_cluster(cluster_id, updates, existing["status"] if changed else None)
+        if changed and updated and self._notifications:
+            try:
+                await self._notifications.notify_incident_progress(cluster_id, updated["status"], updated["updated_at"])
+            except Exception as exc:
+                logger.warning("Incident progress notification unavailable (%s)", type(exc).__name__)
         if updated is None:
             raise ClusterNotFoundError(f"Incident cluster '{cluster_id}' not found.")
 
@@ -590,150 +614,106 @@ class ClusterService:
                 metadata={"updated_fields": list(updates.keys())},
             )
         return _to_cluster_response(updated)
-    async def _collect_eligible_nearby_members(
-        self,
-        *,
-        clusters: list[dict[str, Any]],
-        district: str,
-        taluka: str,
-        category_id: str,
-        exclude_grievance_id: str | None = None,
-    ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-        """Load active, non-sensitive, non-expired cluster members matching location/category."""
-        cutoff = datetime.now(timezone.utc) - timedelta(days=self._time_window_days)
-        norm_district = district.strip().casefold()
-        norm_taluka = taluka.strip().casefold()
-        eligible_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
 
-        for cluster in clusters:
-            if cluster.get("status") not in {"active", "monitoring"}:
-                continue
-            member_ids = [
-                gid
-                for gid in (cluster.get("grievance_ids") or [])
-                if gid != exclude_grievance_id
-            ]
-            if not member_ids:
-                continue
+    async def _nearby_vector(self, text):
+        if isinstance(self._embedding_service, GeminiEmbeddingService):
+            return await self._embedding_service.embed_nearby(text)
+        return await self._get_or_compute_embedding(text)
 
-            members: list[dict[str, Any] | None] = []
-            for grievance_id in member_ids:
-                members.append(
-                    await self._grievance_repo.get_by_grievance_id(grievance_id)
-                )
-
-            if any(
-                member is None
-                or member.get("is_sensitive") is not False
-                or member.get("identity_hiding_required") is not False
-                for member in members
-            ):
-                continue
-
-            for member in members:
-                assert member is not None
-                if member.get("status") in {"resolved", "closed"}:
-                    continue
-
-                location = member.get("location") or {}
-                if (
-                    str(location.get("district") or "").strip().casefold() != norm_district
-                    or str(location.get("taluka") or "").strip().casefold() != norm_taluka
-                    or member.get("category_id") != category_id
-                ):
-                    continue
-
-                submitted = _as_utc(member.get("submission_date")) or _as_utc(
-                    member.get("created_at")
-                )
-                if submitted is None or submitted < cutoff:
-                    continue
-
-                eligible_pairs.append((cluster, member))
-
-        return eligible_pairs
-
-    async def find_nearby_incident(
-        self,
-        *,
-        text: str,
-        district: str,
-        taluka: str,
-        category_id: str,
-    ) -> NearbyIncidentSuggestion | None:
-        """Find a privacy-safe similar active incident."""
-        if not all(value.strip() for value in (text, district, taluka, category_id)):
+    async def _nearby(self, owner, text, location, category_id, selected=None, report=None):
+        if not owner or not text.strip() or not category_id or not same_place(location, location):
             return None
+        now = datetime.now(timezone.utc)
+        snapshot = await PolicyStore(self._cluster_repo.database).active()
+        decision = evaluate(snapshot, Case(category_id=category_id, taluka=location["taluka"],
+                                           submitted_on=now.date()))
+        category = snapshot.categories[category_id]
+        if decision.sensitive or decision.identity_hiding or not category.subcategory:
+            return None
+        if report and (report.get("privacy_uncertain") or report.get("identity_protection_enabled_at")):
+            return None
+        if report and (report.get("department_id") != decision.department_id
+                       or report.get("untrusted_action_denied")
+                       or report.get("policy_version", snapshot.version) != snapshot.version):
+            return None
+        cutoff = now - timedelta(days=self._time_window_days)
+        candidates = await self._grievance_repo.nearby_candidates(
+            category_id, decision.department_id, cutoff, now, location)
+        eligible = []
+        for row in candidates:
+            if report and row["grievance_id"] == report["grievance_id"]:
+                continue
+            previous = row.get("live_policy_decision") or {}
+            if (row.get("identity_protection_enabled_at") or row.get("untrusted_action_denied")
+                    or previous.get("sensitive") or previous.get("identity_hiding")):
+                continue
+            loc = dict(row["location"])
+            if row.get("broad_location_locality"):
+                loc.setdefault("locality", row["broad_location_locality"])
+            if not same_place(location, loc):
+                continue
+            if row.get("subcategory") and normalize(row["subcategory"]) != normalize(category.subcategory):
+                continue
+            other = f"{row['title']} {row['description']}"
+            if compatible_issue(text, other):
+                eligible.append((row, other))
+        memberships = await self._cluster_repo.nearby_memberships([r["grievance_id"] for r, _ in eligible])
+        # Identical reports can be recognized even during an embedding outage.
+        normalized = normalize(text)
+        eligible.sort(key=lambda pair: normalize(pair[1]) != normalized)
+        best, query, remaining = None, None, 3
+        for row, other in eligible:
+            gid = row["grievance_id"]
+            cluster = memberships.get(gid)
+            if cluster and (cluster["status"] not in ("active", "monitoring")
+                            or cluster.get("category_id") != category_id
+                            or (_as_utc(cluster.get("created_at")) or now) < cutoff
+                            or any(normalize(cluster["location"].get(k)) != normalize(location[k])
+                                   for k in ("district", "taluka"))):
+                continue
+            cid = cluster["cluster_id"] if cluster else None
+            if row.get("followed_cluster_id") and row["followed_cluster_id"] != cid:
+                continue
+            def token(target):
+                return reference(owner, gid, target, snapshot.version, decision.department_id, category_id, selected)
+            # A standalone anchor may have acquired a cluster during this citizen's review.
+            if selected and not any(hmac.compare_digest(selected, token(c)) for c in (cid, None)):
+                continue
+            if normalized and normalized == normalize(other):
+                return 1.0, row, cluster, decision, category, token(cid)
+            if query is None:
+                query = await self._nearby_vector(text)
+                if not query:
+                    return None
+            vector = row.get("embedding")
+            if (not vector or len(vector) != len(query)
+                    or row.get("embedding_model", EMBEDDING_MODEL) != EMBEDDING_MODEL):
+                if not remaining:
+                    continue
+                remaining -= 1
+                vector = await self._nearby_vector(other)
+            if not vector or len(vector) != len(query):
+                continue
+            score = _cosine_similarity(query, vector)
+            if score >= self._duplicate_threshold and (not best or score > best[0]):
+                best = score, row, cluster, decision, category, token(cid)
+        return best
 
+    async def find_nearby_incident(self, *, text, district, taluka, category_id,
+                                   village_or_city=None, owner=None):
+        location = dict(district=district, taluka=taluka, village_or_city=village_or_city)
         try:
-            clusters = await self._cluster_repo.find_nearby_active_clusters(
-                district=district,
-                taluka=taluka,
-                category_id=category_id,
-                time_window_days=self._time_window_days,
-            )
-            if not clusters:
-                return None
-
-            eligible_pairs = await self._collect_eligible_nearby_members(
-                clusters=clusters,
-                district=district,
-                taluka=taluka,
-                category_id=category_id,
-            )
-            if not eligible_pairs:
-                return None
-
-            query_vector = await self._get_or_compute_embedding(text)
-            if not query_vector:
-                return None
-
-            best_match: NearbyIncidentSuggestion | None = None
-            best_score = self._duplicate_threshold
-            remaining_embedding_calls = 3
-
-            for cluster, member in eligible_pairs:
-                raw_member_vec = member.get("embedding")
-                member_vector = (
-                    raw_member_vec
-                    if isinstance(raw_member_vec, list)
-                    and len(raw_member_vec) == len(query_vector)
-                    else None
-                )
-                if not member_vector:
-                    if remaining_embedding_calls <= 0:
-                        continue
-                    remaining_embedding_calls -= 1
-                    member_text = (
-                        f"{member.get('title', '')} "
-                        f"{member.get('description', '')}"
-                    ).strip()
-                    member_vector = await self._get_or_compute_embedding(member_text)
-
-                if not member_vector:
-                    continue
-
-                score = _cosine_similarity(query_vector, member_vector)
-                if score >= best_score:
-                    best_score = score
-                    cluster_loc = cluster.get("location") or {}
-                    best_match = NearbyIncidentSuggestion(
-                        cluster_id=str(cluster["cluster_id"]),
-                        category=str(cluster["category"]),
-                        district=str(cluster_loc.get("district") or district).strip(),
-                        taluka=str(cluster_loc.get("taluka") or taluka).strip(),
-                        similarity_score=round(score, 4),
-                        status=cluster["status"],
-                    )
-
-            return best_match
-
+            match = await asyncio.wait_for(self._nearby(owner, text, location, category_id), 4)
+            if match:
+                score, row, cluster, decision, category, token = match
+                return NearbyIncidentSuggestion(
+                    cluster_id=token, category=category.category, summary=category.subcategory,
+                    district=district, taluka=taluka, department=decision.department_name,
+                    reported_at=row["submission_date"], related_count=cluster["count"] if cluster else 1,
+                    similarity_score=score, status=cluster["status"] if cluster else "active")
         except Exception as exc:
-            logger.warning(
-                "Nearby incident search skipped (%s).",
-                type(exc).__name__,
-            )
-            return None
+            logger.warning("Nearby search skipped (%s)", type(exc).__name__)
+        return None
 
     async def get_linked_incident_summary(
         self,
@@ -756,169 +736,27 @@ class ClusterService:
         category_doc: dict[str, Any] | None = None,
     ) -> FollowIncidentLinkResult:
         """Revalidate eligibility server-side and atomically link a grievance to an incident cluster."""
-        cleaned_cluster_id = cluster_id.strip()
-        grievance_id = str(grievance_doc.get("grievance_id") or "").strip()
-        if not cleaned_cluster_id or not grievance_id:
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="Invalid incident or grievance reference.",
-            )
-
-        # Reject sensitive, identity-protected, or uncertain-sensitivity grievances.
-        if (
-            grievance_doc.get("is_sensitive") is not False
-            or grievance_doc.get("identity_hiding_required") is not False
-        ):
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="Sensitive or identity-protected grievances cannot be linked to public incidents.",
-            )
-        if category_doc is not None and (
-            category_doc.get("sensitive") is not False
-            or category_doc.get("identity_hiding") is not False
-        ):
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="Category policy requires independent officer handling.",
-            )
-
-        category_id = str(grievance_doc.get("category_id") or "").strip()
-        loc = grievance_doc.get("location") or {}
-        district = str(loc.get("district") or "").strip()
-        taluka = str(loc.get("taluka") or "").strip()
-        if not category_id or not district or not taluka:
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="Complete category and location details are required to link an incident.",
-            )
-
-        cluster = await self._cluster_repo.get_by_cluster_id(cleaned_cluster_id)
-        if cluster is None:
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="The selected nearby incident no longer exists.",
-            )
-        if cluster.get("status") not in {"active", "monitoring"}:
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="The selected nearby incident is no longer active.",
-            )
-        if str(cluster.get("category_id") or "").strip() != category_id:
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="Your submitted category does not match the selected incident.",
-            )
-
-        cluster_loc = cluster.get("location") or {}
-        if (
-            str(cluster_loc.get("district") or "").strip().casefold() != district.casefold()
-            or str(cluster_loc.get("taluka") or "").strip().casefold() != taluka.casefold()
-        ):
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="Your submitted location does not match the selected incident area.",
-            )
-
-        cutoff = datetime.now(timezone.utc) - timedelta(days=self._time_window_days)
-        cluster_created = _as_utc(cluster.get("created_at"))
-        eligible_pairs = await self._collect_eligible_nearby_members(
-            clusters=[cluster],
-            district=district,
-            taluka=taluka,
-            category_id=category_id,
-            exclude_grievance_id=grievance_id,
-        )
-        if not eligible_pairs or (cluster_created is not None and cluster_created < cutoff):
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="The selected nearby incident has expired or has no eligible active records.",
-            )
-
-        # Prevent duplicate/conflicting active cluster membership.
-        existing_active = await self._cluster_repo.find_active_cluster_for_grievance(
-            grievance_id
-        )
-        if existing_active is not None:
-            if existing_active.get("cluster_id") == cleaned_cluster_id:
-                return FollowIncidentLinkResult(
-                    linked=True,
-                    cluster_id=cleaned_cluster_id,
-                    summary=build_linked_incident_summary(existing_active),
-                )
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="This grievance is already linked to another active incident.",
-            )
-
-        # Verify semantic similarity against final submitted complaint when embedding service is active.
-        if self._embedding_service is not None:
-            submitted_text = (
-                f"{grievance_doc.get('title', '')} {grievance_doc.get('description', '')}"
-            ).strip()
-            query_vector = await self._get_or_compute_embedding(submitted_text)
-            if not query_vector:
-                return FollowIncidentLinkResult(
-                    linked=False,
-                    reason="Unable to verify semantic similarity with the selected incident right now.",
-                )
-
-            best_score = 0.0
-            compared = False
-            remaining_embedding_calls = 3
-            for _cls, member in eligible_pairs:
-                raw_member_vec = member.get("embedding")
-                member_vector = (
-                    raw_member_vec
-                    if isinstance(raw_member_vec, list)
-                    and len(raw_member_vec) == len(query_vector)
-                    else None
-                )
-                if not member_vector:
-                    if remaining_embedding_calls <= 0:
-                        continue
-                    remaining_embedding_calls -= 1
-                    member_text = (
-                        f"{member.get('title', '')} {member.get('description', '')}"
-                    ).strip()
-                    member_vector = await self._get_or_compute_embedding(member_text)
-                if not member_vector:
-                    continue
-                compared = True
-                best_score = max(best_score, _cosine_similarity(query_vector, member_vector))
-
-            if not compared or best_score < self._duplicate_threshold:
-                return FollowIncidentLinkResult(
-                    linked=False,
-                    reason="Your final complaint details differ from the selected nearby incident.",
-                )
-
-        now = datetime.now(timezone.utc)
-        updated_cluster = await self._cluster_repo.add_grievance_atomically(
-            cluster_id=cleaned_cluster_id,
-            grievance_id=grievance_id,
-            updated_at=now,
-        )
-        if updated_cluster is None:
-            return FollowIncidentLinkResult(
-                linked=False,
-                reason="The selected nearby incident could not be linked.",
-            )
-
-        if self._audit is not None:
-            await self._audit.record_event(
-                event_type="GRIEVANCE_FOLLOWED_INCIDENT",
-                actor_type="citizen",
-                actor_id=grievance_doc.get("submitted_by_user_id"),
-                entity_type="cluster",
-                entity_id=cleaned_cluster_id,
-                metadata={
-                    "grievance_id": grievance_id,
-                    "category_id": category_id,
-                },
-            )
-
-        return FollowIncidentLinkResult(
-            linked=True,
-            cluster_id=cleaned_cluster_id,
-            summary=build_linked_incident_summary(updated_cluster),
-        )
+        doc = grievance_doc
+        denied = FollowIncidentLinkResult(False, reason="The suggestion expired or no longer matches.")
+        if (len(cluster_id) != REFERENCE_LENGTH or not cluster_id.isascii() or not doc.get("submitted_by_user_id")
+                or doc.get("is_sensitive") is not False or doc.get("identity_hiding_required") is not False
+                or doc.get("status") in {"closed", "resolved"}
+                or doc.get("identity_protected") or not category_doc
+                or category_doc.get("sensitive") is not False or category_doc.get("identity_hiding") is not False):
+            return denied
+        match = await asyncio.wait_for(self._nearby(
+            doc["submitted_by_user_id"], f"{doc['title']} {doc['description']}",
+            doc["location"], doc["category_id"], cluster_id, doc), 4)
+        if not match:
+            return denied
+        score, member, cluster, decision, category, _ = match
+        current = await self._cluster_repo.follow(member, doc, cluster, decision, score, category.category)
+        if self._audit:
+            try:
+                await self._audit.record_event(
+                    event_type="GRIEVANCE_FOLLOWED_INCIDENT", actor_type="citizen",
+                    actor_id=doc["submitted_by_user_id"], entity_type="grievance",
+                    entity_id=doc["grievance_id"], action_result="linked")
+            except Exception:
+                logger.warning("Incident link audit unavailable")
+        return FollowIncidentLinkResult(True, current["cluster_id"], build_linked_incident_summary(current))

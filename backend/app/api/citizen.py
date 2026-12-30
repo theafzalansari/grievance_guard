@@ -332,4 +332,11 @@ async def submission_receipt(key: UUID, response: Response,
     doc = await database["grievances"].find_one({
         "_id": "submission:" + hashlib.sha256(scope.encode()).hexdigest(),
         "submitted_by_user_id": citizen.user_id})
-    return _to_grievance_response(doc) if doc else "absent"
+    if not doc:
+        return "absent"
+    receipt = _to_grievance_response(doc)
+    if receipt.followed_cluster_id:
+        service = ClusterService(cluster_repository=ClusterRepository(database),
+                                 grievance_repository=GrievanceRepository(database))
+        receipt.linked_incident = await service.get_linked_incident_summary(receipt.followed_cluster_id)
+    return receipt

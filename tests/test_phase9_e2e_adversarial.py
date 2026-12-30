@@ -206,8 +206,8 @@ async def test_phase9_full_grievance_lifecycle_e2e() -> None:
             sub2 = await client.post("/api/v1/grievances", json=payload)
             assert sub2.status_code == 201
             g2 = sub2.json()
-            assert len(g2["potential_duplicates"]) >= 1
-            assert g2["potential_duplicates"][0]["grievance_id"] == gid1
+            assert g2["potential_duplicates"] == []  # Citizen responses cannot disclose other IDs.
+            assert g2["grievance_id"] != gid1
 
             # 4. Run Incident Clustering
             det = await client.post("/api/v1/clusters/detect", json={})

@@ -21,6 +21,9 @@ from app.models.grievance import (
 from app.schemas.cluster import DuplicateCandidate, LinkedIncidentSummary
 
 
+from app.schemas.gis import IssuePin
+
+
 class LocationSchema(BaseModel):
     """Validated broad civic location payload."""
 
@@ -37,6 +40,15 @@ class LocationSchema(BaseModel):
         if not cleaned:
             raise ValueError("Location field must not be blank.")
         return cleaned
+
+
+class NearbyReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    title: str = Field(min_length=3, max_length=240)
+    description: str = Field(min_length=10, max_length=5000)
+    category_id: str = Field(min_length=1, max_length=32)
+    location: LocationSchema
 
 
 class GrievanceCreateRequest(BaseModel):
@@ -67,6 +79,8 @@ class GrievanceCreateRequest(BaseModel):
     analysis_token: str | None = Field(default=None, max_length=2048)
     trace_id: str | None = Field(default=None, max_length=128)
     ai_provenance: dict[str, Any] | None = Field(default=None)
+    issue_pin: IssuePin | None = None
+    file_independently: bool = False
     follow_cluster_id: str | None = Field(default=None, max_length=64)
     is_sensitive: bool = False
     identity_protected: bool = Field(default=False, strict=True)

@@ -21,6 +21,10 @@ from app.api.auth_deps import (
 )
 from app.core.rate_limit import limiter
 from app.api.clusters import get_cluster_service
+from app.schemas.cluster import NearbyIncidentSuggestion
+from app.schemas.grievance import NearbyReviewRequest
+from app.services.cluster_service import ClusterService
+from app.services.input_safety import directive
 from app.api.sla import get_sla_service
 from app.core.config import Settings, get_settings
 from app.database.action_repository import ActionRepository
@@ -190,6 +194,23 @@ def _public_tracking_response(record: GrievanceResponse) -> GrievanceResponse:
             "sla_prediction": None,
             "latest_sla_alert_at": None,
         }
+    )
+
+
+@router.post("/nearby", response_model=NearbyIncidentSuggestion | None)
+@limiter.limit("15/minute")
+async def check_nearby_before_review(
+    request: Request,
+    payload: NearbyReviewRequest,
+    citizen: UserPublicResponse = Depends(require_roles("citizen")),
+    service: ClusterService = Depends(get_cluster_service),
+):
+    """Use the final form values even when AI intake was skipped or edited."""
+    if directive(payload.title) or directive(payload.description):
+        return None
+    return await service.find_nearby_incident(
+        text=f"{payload.title} {payload.description}", owner=citizen.user_id,
+        category_id=payload.category_id, **payload.location.model_dump(),
     )
 
 

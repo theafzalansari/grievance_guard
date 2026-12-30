@@ -22,6 +22,7 @@ NotificationEventType = Literal[
     "GRIEVANCE_REOPENED",
     "NEW_GRIEVANCE_ASSIGNED",
     "INCIDENT_LINKED",
+    "INCIDENT_PROGRESS",
 ]
 
 EmailDeliveryStatus = Literal["pending", "sent", "failed", "not_applicable"]
