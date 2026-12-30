@@ -381,3 +381,62 @@ async def test_phase14_dispute_reopens_escalates_preserves_history_and_blocks_du
             assert prop2.json()["resolution_history"][1]["outcome"] == "pending"
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.anyio
+async def test_sla_policy_lookup_falls_back_to_district_wide_officer() -> None:
+    """Supervisor lookup must fall back to district-wide officers (department_id=None)."""
+    from app.api.sla import get_sla_service
+
+    class _QueryUsersCollection(InMemoryCollection):
+        async def find_one(self, query, projection=None, **kwargs):
+            matched = []
+            for doc in self._docs:
+                ok = True
+                for k, v in query.items():
+                    if isinstance(v, dict) and "$ne" in v:
+                        if doc.get(k) == v["$ne"]:
+                            ok = False
+                            break
+                    elif isinstance(v, dict) and "$in" in v:
+                        if doc.get(k) not in v["$in"]:
+                            ok = False
+                            break
+                    elif doc.get(k) != v:
+                        ok = False
+                        break
+                if ok:
+                    matched.append(dict(doc))
+            if kwargs.get("sort") and matched:
+                field, direction = kwargs["sort"][0]
+                matched.sort(key=lambda d: str(d.get(field, "")), reverse=(direction < 0))
+            return matched[0] if matched else None
+
+    db = _build_phase14_db()
+    db._collections["users"] = _QueryUsersCollection(
+        [
+            {"user_id": "USR-OFF-GLOBAL", "role": "officer", "is_active": True, "department_id": None},
+            {"user_id": "USR-ADM-01", "role": "admin", "is_active": True},
+        ]
+    )
+    sla_service = get_sla_service(database=db, settings=_test_settings())
+    case = {
+        "grievance_id": "GG-2026-000033",
+        "category_id": "C001",
+        "department_id": "D001",
+        "location": {"district": "Nashik", "taluka": "Dindori", "village_or_city": "Dindori"},
+        "assigned_staff_user_id": "USR-DEPT-01",
+        "submission_date": "2026-12-20T00:00:00+00:00",
+    }
+
+    resolved = await sla_service._continuity.lookup(case)
+    assert resolved["owners"]["supervisor"] == "USR-OFF-GLOBAL"
+    assert resolved["owners"]["senior"] == "USR-ADM-01"
+
+    # Department-scoped officer wins when present
+    db._collections["users"]._docs.append(
+        {"user_id": "USR-OFF-D001", "role": "officer", "is_active": True, "department_id": "D001"}
+    )
+    resolved_dept = await sla_service._continuity.lookup(case)
+    assert resolved_dept["owners"]["supervisor"] == "USR-OFF-D001"
+

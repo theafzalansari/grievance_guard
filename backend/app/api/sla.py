@@ -46,10 +46,23 @@ def get_sla_service(
         decision = evaluate_record(await PolicyStore(database).active(), case)
         owners = {}
         for stage, role in (("supervisor", "officer"), ("senior", "admin")):
-            query = {"role": role, "is_active": True, "user_id": {"$ne": case.get("assigned_staff_user_id")}}
+            base_query = {"role": role, "is_active": True, "user_id": {"$ne": case.get("assigned_staff_user_id")}}
+            user = None
             if stage == "supervisor":
-                query["department_id"] = decision.department_id
-            user = await database["users"].find_one(query, {"user_id": 1}, sort=[("user_id", 1)])
+                # Prefer a department-scoped officer; fall back to district-wide officers (department_id null/empty).
+                user = await database["users"].find_one(
+                    {**base_query, "department_id": decision.department_id},
+                    {"user_id": 1},
+                    sort=[("user_id", 1)],
+                )
+                if user is None:
+                    user = await database["users"].find_one(
+                        {**base_query, "department_id": {"$in": [None, ""]}},
+                        {"user_id": 1},
+                        sort=[("user_id", 1)],
+                    )
+            else:
+                user = await database["users"].find_one(base_query, {"user_id": 1}, sort=[("user_id", 1)])
             owners[stage] = user["user_id"] if user else None
         return dict(version=decision.policy_version, sla_days=decision.sla_days,
                     escalation_hours=decision.escalation_hours, assignee=decision.assignee, owners=owners)
