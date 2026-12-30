@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.identity import operational_title
+
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
@@ -273,7 +275,7 @@ class GisService:
             summaries.append(
                 GisGrievanceSummary(
                     grievance_id=gid,
-                    title=str(gdoc.get("title", "")),
+                    title=operational_title(gdoc),
                     category=str(gdoc.get("category", "")),
                     status=str(gdoc.get("status", "submitted")),
                     priority=str(gdoc.get("priority", "medium")),

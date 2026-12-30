@@ -1,5 +1,6 @@
 """Deterministic SLA intelligence and idempotent escalation service."""
 
+from app.services.identity import operational_title
 import logging
 import math
 import uuid
@@ -252,7 +253,7 @@ class SlaService:
             )
             return SlaGrievanceDetail(
                 grievance_id=doc["grievance_id"],
-                title=doc["title"],
+                title=operational_title(doc),
                 category_id=category_id,
                 category=doc["category"],
                 department_id=doc.get("department_id"),
@@ -281,7 +282,7 @@ class SlaService:
         if submitted_at is None or (sla_days is None and not deadline):
             return SlaGrievanceDetail(
                 grievance_id=doc["grievance_id"],
-                title=doc["title"],
+                title=operational_title(doc),
                 category_id=category_id,
                 category=doc["category"],
                 department_id=doc.get("department_id"),
@@ -330,7 +331,7 @@ class SlaService:
 
         return SlaGrievanceDetail(
             grievance_id=doc["grievance_id"],
-            title=doc["title"],
+            title=operational_title(doc),
             category_id=category_id,
             category=doc["category"],
             department_id=doc.get("department_id"),

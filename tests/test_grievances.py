@@ -54,7 +54,11 @@ class InMemoryCursor:
         for item in self._items:
             yield item
 
-    def sort(self, field: str, direction: int) -> "InMemoryCursor":
+    def sort(self, field: str | list, direction: int = 1) -> "InMemoryCursor":
+        if isinstance(field, list):
+            for key, order in reversed(field):
+                self.sort(key, order)
+            return self
         reverse = direction < 0
         self._items.sort(key=lambda doc: doc[field], reverse=reverse)
         return self

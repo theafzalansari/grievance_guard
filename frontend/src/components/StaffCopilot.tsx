@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ApiError } from '../services/apiClient'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import {
@@ -147,6 +148,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     if (!open || !isAllowedRole || !user?.role) return
@@ -201,8 +203,10 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
 
   const submitMessage = async (rawPrompt: string, options?: { isRetry?: boolean }) => {
     const trimmed = rawPrompt.trim()
-    if (!trimmed || loading) return
+    if (!trimmed || loading || submittingRef.current) return
 
+    submittingRef.current = true
+    const isRetry = trimmed === lastFailedPrompt
     setError(null)
     setLastFailedPrompt(null)
     if (!options?.isRetry) {
@@ -213,6 +217,7 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
       }
       setMessages((prev) => [...prev, userMsg])
     }
+    if (!isRetry) setMessages((prev) => [...prev, userMsg])
     setInput('')
     setLoading(true)
 
@@ -236,9 +241,19 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
       }
       setMessages((prev) => [...prev, assistantMsg])
     } catch (err) {
-      setLastFailedPrompt(trimmed)
-      setError(err instanceof Error ? err.message : 'Unable to reach AI Staff Copilot.')
+      const message = err instanceof Error ? err.message : 'Unable to reach AI Staff Copilot.'
+      const isForbidden =
+        (err instanceof ApiError && err.status === 403) ||
+        message.includes('AI Staff Copilot is restricted')
+      if (isForbidden) {
+        await auth?.refreshUser?.()
+        setLastFailedPrompt(null)
+      } else {
+        setLastFailedPrompt(trimmed)
+      }
+      setError(message)
     } finally {
+      submittingRef.current = false
       setLoading(false)
     }
   }
@@ -485,8 +500,9 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                       <button
                         key={s.id}
                         type="button"
+                        disabled={loading}
                         onClick={() => submitMessage(s.prompt)}
-                        className="rounded-full px-3 py-1.5 text-left type-body-xs cursor-pointer transition-colors"
+                        className="rounded-full px-3 py-1.5 text-left type-body-xs cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         style={{
                           backgroundColor: 'var(--color-surface)',
                           border: '1px solid var(--color-hairline)',
@@ -641,6 +657,8 @@ export function StaffCopilot({ activeGrievanceId }: StaffCopilotProps) {
                   {lastFailedPrompt && (
                     <button
                       type="button"
+                      onClick={() => submitMessage(lastFailedPrompt)}
+                      className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-3 py-1 type-body-xs cursor-pointer"
                       onClick={() => submitMessage(lastFailedPrompt, { isRetry: true })}
                       className="inline-flex items-center gap-1 rounded-full px-3 py-1 type-body-xs cursor-pointer"
                       style={{

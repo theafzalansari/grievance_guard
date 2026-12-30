@@ -69,6 +69,7 @@ class GrievanceCreateRequest(BaseModel):
     ai_provenance: dict[str, Any] | None = Field(default=None)
     follow_cluster_id: str | None = Field(default=None, max_length=64)
     is_sensitive: bool = False
+    identity_protected: bool = Field(default=False, strict=True)
     identity_hiding_required: bool = False
     auto_resolution_allowed: bool = False
 
@@ -240,6 +241,7 @@ class GrievanceResponse(BaseModel):
     follow_cluster_status: Literal["linked", "failed"] | None = None
     follow_cluster_message: str | None = None
     linked_incident: LinkedIncidentSummary | None = None
+    identity_protected: bool = False
     submitted_by_user_id: str | None = None
     assigned_staff_user_id: str | None = None
     assignment_history: list[dict[str, Any]] = Field(default_factory=list)

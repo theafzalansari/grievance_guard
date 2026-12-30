@@ -1,6 +1,8 @@
 """MongoDB repository for grievance persistence, querying, and updates."""
 
+import asyncio
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
@@ -59,6 +61,28 @@ class GrievanceRepository:
     async def get_by_grievance_id(self, grievance_id: str) -> dict[str, Any] | None:
         """Fetch a single grievance by its human-readable grievance_id."""
         return await self._collection.find_one({"grievance_id": grievance_id})
+
+    async def get_by_grievance_id_for_sla(self, grievance_id: str) -> dict[str, Any] | None:
+        """Fetch only fields needed for SLA evaluation, omitting heavy blobs and vectors."""
+        return await self._collection.find_one(
+            {"grievance_id": grievance_id},
+            {
+                "attachments": 0,
+                "resolution_attachments": 0,
+                "resolution_history": 0,
+                "embedding": 0,
+            },
+        )
+
+    async def get_by_grievance_id_for_citizen_detail(self, grievance_id: str) -> dict[str, Any] | None:
+        """Fetch citizen detail fields while excluding duplicate history attachments and vectors."""
+        return await self._collection.find_one(
+            {"grievance_id": grievance_id},
+            {
+                "embedding": 0,
+                "resolution_history.attachments": 0,
+            },
+        )
 
     async def _guard_status(
         self, grievance_id: str, updates: dict[str, Any], actor: UserPublicResponse | None
@@ -208,6 +232,8 @@ class GrievanceRepository:
         submitted_by_user_id: str | None = None,
         page: int = 1,
         page_size: int = 20,
+        citizen_summary: bool = False,
+        department_summary: bool = False,
     ) -> tuple[list[dict[str, Any]], int]:
         """Return paginated grievances matching MongoDB query filters and total count."""
         query: dict[str, Any] = {}
@@ -246,8 +272,33 @@ class GrievanceRepository:
                 date_filter["$lte"] = date_to
             query["submission_date"] = date_filter
 
-        total = await self._collection.count_documents(query)
         skip = (page - 1) * page_size
+        if citizen_summary:
+            if not submitted_by_user_id:
+                raise ValueError("Citizen summaries require an owner")
+            projection = dict.fromkeys((
+                "grievance_id", "title", "category", "assigned_department", "status",
+                "identity_protected", "identity_hiding_required", "is_sensitive",
+            ), 1)
+            cursor = self._collection.find(query, {"_id": 0, **projection})
+            cursor = cursor.sort([("created_at", DESCENDING), ("_id", DESCENDING)])
+            rows, count = await asyncio.gather(
+                cursor.skip(skip).limit(page_size).to_list(length=page_size),
+                self._collection.count_documents(query),
+            )
+            return rows, count
+
+        if department_summary:
+            if not department_id:
+                raise ValueError("Department summaries require a department")
+            cursor = self._collection.find(query, {"_id": 0, "grievance_id": 1, "status": 1, "category": 1})
+            cursor = cursor.sort("created_at", DESCENDING).skip(skip).limit(page_size)
+            rows, count = await asyncio.gather(
+                cursor.to_list(length=page_size), self._collection.count_documents(query)
+            )
+            return rows, count
+
+        total = await self._collection.count_documents(query)
         sort_spec: list[tuple[str, int]] | str = (
             [("priority_score", DESCENDING), ("created_at", DESCENDING)]
             if sort_by == "priority_score"
@@ -266,6 +317,22 @@ class GrievanceRepository:
         cursor = cursor.skip(skip).limit(page_size)
         items = await cursor.to_list(length=page_size)
         return items, int(total)
+
+    async def citizen_overview(self, owner: str) -> tuple[Counter[str], list[dict[str, Any]]]:
+        """Count all owned cases without fetching evidence or resolution histories."""
+        query = {"submitted_by_user_id": owner}
+        fields = ("grievance_id", "title", "category", "assigned_department", "status", "updated_at")
+        projection = dict.fromkeys((*fields, "identity_protected", "identity_hiding_required", "is_sensitive"), 1)
+
+        async def counts():
+            totals = Counter()
+            async for record in self._collection.find(query, {"_id": 0, "status": 1}):
+                totals[record["status"]] += 1
+            return totals
+
+        cursor = self._collection.find(query, {"_id": 0, **projection}).sort("updated_at", DESCENDING).limit(5)
+        totals, rows = await asyncio.gather(counts(), cursor.to_list(length=5))
+        return totals, rows
 
     async def get_status_counts(self) -> dict[str, int]:
         """Count operational grievances grouped by lifecycle bucket in a single projected query."""
@@ -293,7 +360,11 @@ class GrievanceRepository:
 
     async def list_recent(self, limit: int = 5) -> list[dict[str, Any]]:
         """Return the most recent operational grievances sorted by created_at desc."""
-        cursor = self._collection.find({}).sort("created_at", DESCENDING).limit(limit)
+        projection = dict.fromkeys((
+            "attachments", "complaint_evidence", "resolution_attachments", "resolution_evidence",
+            "resolution_history", "progress_notes", "assignment_history", "resolution_image_check",
+        ), 0)
+        cursor = self._collection.find({}, projection).sort("created_at", DESCENDING).limit(limit)
         return await cursor.to_list(length=limit)
 
     async def list_open_for_sla_check(self, limit: int = 500) -> list[dict[str, Any]]:

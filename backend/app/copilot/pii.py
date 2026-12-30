@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.services.identity import protected, operational_title
 import re
 from typing import Any
 
@@ -35,6 +36,10 @@ def sanitize_grievance_for_llm(
     sla_status: str | None = None,
 ) -> dict[str, Any]:
     """Extract only safe operational fields from a grievance document for LLM grounding."""
+    if protected(doc):
+        doc = {**doc, "title": operational_title(doc), "description": "", "complaint_text": "",
+               "location": {}, "broad_location_taluka": None, "broad_location_locality": None,
+               "resolution_note": None, "subcategory": None, "priority_explanation": None}
     loc = doc.get("location") if isinstance(doc.get("location"), dict) else {}
     taluka = doc.get("broad_location_taluka") or loc.get("taluka")
     district = loc.get("district")

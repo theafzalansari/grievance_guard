@@ -138,6 +138,7 @@ export interface Grievance {
   requires_human_review?: boolean
   routing_decision?: string | null
   is_sensitive: boolean
+  identity_protected?: boolean
   identity_hiding_required: boolean
   auto_resolution_allowed: boolean
   potential_duplicates?: DuplicateCandidate[]
@@ -223,6 +224,7 @@ export interface GrievanceListResponse {
 }
 
 export interface GrievanceCreatePayload {
+  identity_protected?: boolean
   title: string
   description: string
   complaint_text?: string | null

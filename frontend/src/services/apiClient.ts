@@ -135,7 +135,11 @@ async function fetchWithTimeout(
   }
 }
 
-export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function apiGet<T>(
+  path: string,
+  signal?: AbortSignal,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<T> {
   const response = await fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
@@ -145,6 +149,7 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
       },
     },
     signal,
+    timeoutMs,
   )
 
   if (!response.ok) {

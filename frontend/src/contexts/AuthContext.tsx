@@ -20,6 +20,16 @@ import {
   type UserProfile,
 } from '../services/authService'
 
+const AUTH_SYNC_STORAGE_KEY = 'gg_auth_sync'
+
+function notifyAuthSync(): void {
+  try {
+    localStorage.setItem(AUTH_SYNC_STORAGE_KEY, String(Date.now()))
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
+}
+
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
 
 interface AuthContextValue {
@@ -66,7 +76,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = new AbortController()
     void restoreSession(controller.signal)
-    return () => controller.abort()
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === AUTH_SYNC_STORAGE_KEY) {
+        void restoreSession()
+      }
+    }
+    window.addEventListener('storage', handleStorage)
+    return () => {
+      controller.abort()
+      window.removeEventListener('storage', handleStorage)
+    }
   }, [restoreSession])
 
   const login = useCallback(async (payload: LoginPayload): Promise<UserProfile> => {
@@ -74,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user)
     setStatus('authenticated')
     setSessionExpired(false)
+    notifyAuthSync()
     return res.user
   }, [])
 
@@ -82,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user)
     setStatus('authenticated')
     setSessionExpired(false)
+    notifyAuthSync()
     return res.user
   }, [])
 
@@ -91,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(res.user)
       setStatus('authenticated')
       setSessionExpired(false)
+      notifyAuthSync()
       return res.user
     },
     [],
@@ -103,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setStatus('unauthenticated')
       setSessionExpired(false)
+      notifyAuthSync()
       if (user) await signOutContinuity(user.user_id)
     }
   }, [user])

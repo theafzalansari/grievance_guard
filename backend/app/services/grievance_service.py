@@ -69,6 +69,8 @@ if TYPE_CHECKING:
     from app.services.notification_service import NotificationService
     from app.services.sla_service import SlaService
 
+from app.services.identity import VERSION, clean_history, protected, redact
+
 logger = logging.getLogger(__name__)
 
 
@@ -94,6 +96,17 @@ class OwnershipError(PermissionError):
 
 def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
     """Map a MongoDB document into a public/operational GrievanceResponse."""
+    if protected(doc):
+        doc = dict(doc)
+        for field in ("assignment_history", "resolution_history", "progress_notes"):
+            doc[field] = clean_history(doc.get(field) or [], doc.get("submitted_by_user_id"))
+        doc["potential_duplicates"] = []
+        for key in ("title", "description", "complaint_text", "dispute_explanation", "dispute_reason"):
+            doc[key] = redact(doc.get(key), doc.get("submitted_by_user_id"))
+        doc["attachments"] = [dict(a, filename="evidence", id=f"attachment-{n}")
+                              for n, a in enumerate(doc.get("attachments") or [])]
+        doc["complaint_evidence"] = [dict(a, original_filename="evidence")
+                                     for a in doc.get("complaint_evidence") or []]
     location_data = doc.get("location", {})
     created_at = doc["created_at"]
     submission_date = doc.get("submission_date", created_at)
@@ -134,7 +147,8 @@ def _to_grievance_response(doc: dict[str, Any]) -> GrievanceResponse:
         updated_at=doc["updated_at"],
         potential_duplicates=doc.get("potential_duplicates", []),
         followed_cluster_id=doc.get("followed_cluster_id"),
-        submitted_by_user_id=doc.get("submitted_by_user_id"),
+        identity_protected=protected(doc),
+        submitted_by_user_id=None if protected(doc) else doc.get("submitted_by_user_id"),
         assigned_staff_user_id=doc.get("assigned_staff_user_id"),
         assignment_history=doc.get("assignment_history", []),
         progress_notes=doc.get("progress_notes", []),
@@ -495,6 +509,7 @@ class GrievanceService:
         payload: GrievanceCreateRequest,
         *,
         submitted_by_user_id: str | None = None,
+        submitter_name: str | None = None,
         idempotency_key: uuid.UUID | None = None,
         image_uploads: list[Any] | None = None,
         video_upload: Any | None = None,
@@ -518,6 +533,8 @@ class GrievanceService:
                     await upload.seek(0)
                 parts.append([upload.filename, upload.content_type, content.hexdigest()])
             body = payload.model_dump(mode="json")
+            if not payload.identity_protected:
+                body.pop("identity_protected")
             if not payload.policy_version and not payload.answers_json and not payload.expected_owner:
                 for field in ("answers_json", "policy_version", "expected_owner"):
                     body.pop(field)
@@ -658,6 +675,25 @@ class GrievanceService:
                     routing_decision = "standard_submission"
 
         now = datetime.now(timezone.utc)
+        if payload.identity_protected or is_sensitive or identity_hiding_required or (decision and decision.identity_hiding):
+            identity_hiding_required = requires_human_review = True
+            auto_resolution_allowed = False
+            if initial_status in ("submitted", "triaged") and payload.identity_protected:
+                initial_status, routing_decision = "in_review", "mandatory_human_review"
+
+            def clean(value):
+                return redact(value, submitted_by_user_id, submitter_name)
+
+            payload = payload.model_copy(update={
+                "title": clean(payload.title), "description": clean(payload.description),
+                "location": payload.location.model_copy(update={
+                    key: clean(value) for key, value in payload.location.model_dump().items()
+                }),
+                "attachments": [a.model_copy(update={"filename": "evidence", "id": f"attachment-{n}"})
+                                for n, a in enumerate(payload.attachments)],
+                "trace_id": None, "ai_provenance": None,
+            })
+            complaint_text_for_hash = clean(complaint_text_for_hash)
         if denied:
             payload = payload.model_copy(update={"trace_id": None, "ai_provenance": None})
         if decision and decision.require_review:
@@ -721,7 +757,8 @@ class GrievanceService:
             description=payload.description,
             complaint_text=complaint_text_for_hash,
             attachments=payload.attachments,
-            complaint_evidence=uploaded_evidence_items,
+            complaint_evidence=([item.model_copy(update={"original_filename": "evidence"})
+                                 for item in uploaded_evidence_items] if identity_hiding_required else uploaded_evidence_items),
             complaint_image_detection=complaint_image_detection,
             language=payload.language,
             category_id=resolved_cat_id,
@@ -743,6 +780,9 @@ class GrievanceService:
             requires_human_review=requires_human_review,
             routing_decision=routing_decision,
             is_sensitive=is_sensitive,
+            identity_protected=identity_hiding_required,
+            identity_protection_enabled_at=now if identity_hiding_required else None,
+            identity_protection_policy_version=VERSION if identity_hiding_required else None,
             identity_hiding_required=identity_hiding_required,
             auto_resolution_allowed=auto_resolution_allowed,
             submission_date=now,
@@ -1042,12 +1082,14 @@ class GrievanceService:
             response = response.model_copy(update=updates_for_response)
         return response
 
-    async def get_grievance(self, grievance_id: str) -> GrievanceResponse:
+    async def get_grievance(self, grievance_id: str, *, viewer: UserPublicResponse | None = None) -> GrievanceResponse:
         """Retrieve a single grievance by grievance_id or raise GrievanceNotFoundError."""
         doc = await self._repository.get_by_grievance_id(grievance_id)
         if doc is None:
             raise GrievanceNotFoundError(f"Grievance '{grievance_id}' not found.")
         response = _to_grievance_response(doc)
+        if viewer and viewer.role == "citizen" and viewer.user_id == doc.get("submitted_by_user_id"):
+            response.submitted_by_user_id = viewer.user_id
         followed_cid = doc.get("followed_cluster_id")
         if followed_cid and self._cluster is not None:
             try:
@@ -1197,6 +1239,12 @@ class GrievanceService:
             updates["priority_explanation"] = priority_eval.model_dump(mode="json")
 
         updates["updated_at"] = datetime.now(timezone.utc)
+        if protected(existing) or protected(updates):
+            updates.update(identity_protected=True, identity_hiding_required=True,
+                           requires_human_review=True, auto_resolution_allowed=False)
+            if not existing.get("identity_protection_enabled_at"):
+                updates.update(identity_protection_enabled_at=updates["updated_at"],
+                               identity_protection_policy_version=VERSION)
 
         if existing.get("live_policy_decision"):
             updated = await self._repository.update_policy_fields(existing, updates)
@@ -1354,7 +1402,7 @@ class GrievanceService:
             from app.live_policy.store import PolicyStore
             try:
                 active = evaluate_record(await PolicyStore(db).active(), existing)
-                image_allowed = not active.identity_hiding and active.evidence_mode != "officer_note"
+                image_allowed = image_allowed and not active.identity_hiding and active.evidence_mode != "officer_note"
             except PolicyError:
                 image_allowed = False
 
@@ -1559,7 +1607,7 @@ class GrievanceService:
         if history:
             latest = dict(history[-1])
             latest["outcome"] = "confirmed"
-            latest["citizen_feedback"] = payload.feedback
+            latest["citizen_feedback"] = redact(payload.feedback, citizen.full_name, citizen.user_id) if protected(existing) else payload.feedback
             latest["responded_at"] = now.isoformat()
             history[-1] = latest
 
@@ -1624,6 +1672,9 @@ class GrievanceService:
         now = datetime.now(timezone.utc)
         history = list(existing.get("resolution_history") or [])
         attempt_number = len(history) if history else 1
+        if protected(existing):
+            payload = payload.model_copy(update={k: redact(v, citizen.full_name, citizen.user_id)
+                                                  for k, v in payload.model_dump().items() if isinstance(v, str)})
         if history:
             latest = dict(history[-1])
             latest["outcome"] = "disputed"
@@ -1977,7 +2028,7 @@ class GrievanceService:
                     source=source,  # type: ignore[arg-type]
                     evidence_type=item["evidence_type"],
                     mime_type=item["mime_type"],
-                    original_filename=str(item.get("original_filename") or "evidence"),
+                    original_filename="evidence" if protected(existing) else str(item.get("original_filename") or "evidence"),
                     size_bytes=int(item["size_bytes"]),
                     duration_seconds=item.get("duration_seconds"),
                     signed_url=signed_url,

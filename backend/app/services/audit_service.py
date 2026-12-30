@@ -36,7 +36,7 @@ _FORBIDDEN_METADATA_KEYS = frozenset(
         "aadhaar",
         "dispute_reason",
         "full_name",
-        "citizen_name",
+        "citizen_name", "citizen_id", "recipient_user_id", "citizen_email", "citizen_phone",
         "submitted_by_user_id",
         "assigned_staff_user_id",
         "actor_id",
@@ -97,7 +97,7 @@ def _to_audit_response(doc: dict[str, Any]) -> AuditEventResponse:
         correlation_id=doc.get("correlation_id"),
         trace_id=doc.get("trace_id"),
         action_result=doc.get("action_result"),
-        action_metadata=doc.get("action_metadata", {}),
+        action_metadata=sanitize_audit_metadata(doc.get("action_metadata")),
     )
 
 

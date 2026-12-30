@@ -1,3 +1,4 @@
+import { IdentityBadge } from '../../components/IdentityProtection'
 import { AlertCircle, Clock, Search } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -101,6 +102,7 @@ export function CitizenTrackPage() {
                 {record.grievance_id}
               </p>
               <h3 className="type-heading-sm m-0 mt-0.5">{record.title}</h3>
+              {record.identity_protected && <IdentityBadge />}
             </div>
             <StatusBadge status={record.status} label={formatStatusLabel(record.status, t)} />
           </div>

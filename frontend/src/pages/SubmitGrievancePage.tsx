@@ -1,3 +1,4 @@
+import { IdentityBadge, IdentityChoice } from '../components/IdentityProtection'
 import { ThemedSelect } from '../components/ThemedSelect'
 import {
   AlertCircle,
@@ -94,6 +95,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const [district, setDistrict] = useState('')
   const [taluka, setTaluka] = useState('')
   const [locality, setLocality] = useState('')
+  const [identityProtected, setIdentityProtected] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
 
   // AI-assisted intake state (in-memory only)
@@ -135,11 +137,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const draft = useMemo<Draft>(() => {
     const video = selectedVideo && { ...selectedVideo, previewUrl: undefined }
     return {
-      step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
+      identityProtected, step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
       selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles,
       selectedVideo: video, answers_json: answers, followChoice, followedClusterId,
     }
-  }, [step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
+  }, [identityProtected, step, language, naturalComplaint, originalText, title, description, selectedCategoryName,
       selectedCategoryId, district, taluka, locality, attachments, evidenceImageFiles,
       selectedVideo, answers, followChoice, followedClusterId])
 
@@ -153,6 +155,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       if (saved) {
         const d = saved.draft
         setStep(d.step)
+        setIdentityProtected(Boolean(d.identityProtected))
         setLanguage(d.language)
         setNaturalComplaint(d.naturalComplaint)
         setOriginalText(d.originalText)
@@ -499,6 +502,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
           ? analysisToken
           : undefined
       const basePayload = {
+        ...(identityProtected ? { identity_protected: true } : {}),
         title: title.trim(),
         description: description.trim(),
         complaint_text: originalText ?? description.trim(),
@@ -638,7 +642,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
                         Your grievance has been received and recorded with status{' '}
                         <strong style={{ color: 'var(--color-ink)' }}>
-                          {submittedGrievance.status}
+                          {submittedGrievance.status} {submittedGrievance.identity_protected && <IdentityBadge lang={uiLang} />}
                         </strong>
                         . Keep your grievance ID below for future reference.
                       </p>
@@ -890,6 +894,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
 
                 {/* Form Card */}
                 <Card surface="canvas" style={{ borderRadius: 'var(--radius-md)', padding: 'var(--space-xl)' }}>
+                  {(step === 1 || step === 3) && (
+                    <IdentityChoice lang={uiLang} checked={identityProtected} onChange={setIdentityProtected}
+                      locked={step === 3 && Boolean(policy?.sensitive || policy?.identity_hiding ||
+                        selectedCategoryRecord?.sensitive || selectedCategoryRecord?.identity_hiding)} />
+                  )}
                   {step === 1 && (
                     <div className="flex flex-col gap-6">
                       {/* Language Selection */}
@@ -993,14 +1002,14 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
 
                         <VoiceInputButton
                           language={language}
-                          disabled={analyzing}
+                          disabled={analyzing || identityProtected}
                           onTranscript={handleVoiceTranscript}
                         />
 
                         <div className="flex flex-wrap items-center gap-3">
                           <Button
                             variant="primary"
-                            disabled={analyzing}
+                            disabled={analyzing || identityProtected}
                             onClick={handleAnalyzeWithAI}
                           >
                             <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -1756,17 +1765,19 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         const isSensitive = policy ? policy.sensitive : categoryMatchesEval
                           ? evalResult.is_sensitive
                           : Boolean(selectedCategoryRecord?.sensitive)
-                        const identityHiding = policy ? policy.identity_hiding : categoryMatchesEval
+                        const identityHiding = identityProtected || isSensitive || (policy ? policy.identity_hiding : categoryMatchesEval
                           ? evalResult.identity_hiding_required
-                          : Boolean(selectedCategoryRecord?.identity_hiding)
-                        const requiresReview = policy ? policy.requires_human_review : categoryMatchesEval
+                          : Boolean(selectedCategoryRecord?.identity_hiding))
+                        const requiresReview = identityHiding || (policy ? policy.requires_human_review : categoryMatchesEval
                           ? evalResult.requires_human_review
                           : isSensitive ||
                             identityHiding ||
-                            selectedCategoryRecord?.auto_resolution_allowed === false
+                            selectedCategoryRecord?.auto_resolution_allowed === false)
 
                         const reasons =
-                          categoryMatchesEval && evalResult.policy_reasons.length > 0
+                          identityProtected
+                            ? [{ en: 'An authorized officer will review this protected grievance.', hi: 'अधिकृत अधिकारी इस सुरक्षित शिकायत की समीक्षा करेंगे।', mr: 'अधिकृत अधिकारी या संरक्षित तक्रारीचे पुनरावलोकन करतील.' }[uiLang]]
+                            : categoryMatchesEval && evalResult.policy_reasons.length > 0
                             ? evalResult.policy_reasons
                             : [
                                 requiresReview
@@ -1813,7 +1824,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                               </p>
                             )}
 
-                            {identityHiding && (
+                            {identityHiding && !identityProtected && (
                               <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                                 Privacy protection: Identity protection applies to this category,
                                 and personal details are restricted from public records.

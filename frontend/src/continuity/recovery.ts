@@ -4,6 +4,7 @@ import type { Grievance, GrievanceAttachment, GrievanceCreatePayload, GrievanceL
 
 export type Answers = Record<string, string | number | boolean>
 export type Draft = {
+  identityProtected?: boolean
   step: 1 | 2 | 3
   language: GrievanceLanguage
   naturalComplaint: string

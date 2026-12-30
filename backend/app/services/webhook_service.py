@@ -48,7 +48,9 @@ _SENSITIVE_PAYLOAD_KEYS: frozenset[str] = frozenset(
         "secret",
         "token",
         "raw_text",
-        "submitted_by_user_id",
+        "submitted_by_user_id", "citizen_id", "citizen_name", "full_name", "name",
+        "recipient_user_id", "actor_id", "user_id", "title", "attachments",
+        "citizen_email", "citizen_phone", "complaint_evidence", "dispute_explanation",
     }
 )
 
@@ -61,6 +63,8 @@ def sanitize_webhook_payload(data: dict[str, Any]) -> dict[str, Any]:
             continue
         if isinstance(v, dict):
             clean[k] = sanitize_webhook_payload(v)
+        elif isinstance(v, list):
+            clean[k] = [sanitize_webhook_payload({"value": item})["value"] for item in v]
         elif isinstance(v, datetime):
             clean[k] = v.isoformat()
         else:

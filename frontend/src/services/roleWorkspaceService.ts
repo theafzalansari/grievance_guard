@@ -13,6 +13,7 @@ import type {
 import type { SlaGrievanceListResponse } from './slaService'
 
 export interface CitizenGrievanceSummary {
+  identity_protected?: boolean
   grievance_id: string
   title: string
   description: string
@@ -73,11 +74,14 @@ export interface CitizenOverviewResponse {
   pending_count: number
   in_progress_count: number
   resolved_count: number
-  recent_grievances: CitizenGrievanceSummary[]
+  recent_grievances: Pick<CitizenGrievanceSummary,
+    'grievance_id' | 'title' | 'category' | 'assigned_department' | 'status' | 'updated_at' | 'identity_protected'
+  >[]
 }
 
 export interface CitizenGrievanceListResponse {
-  items: CitizenGrievanceSummary[]
+  items: Pick<CitizenGrievanceSummary,
+    'grievance_id' | 'identity_protected' | 'title' | 'category' | 'assigned_department' | 'status'>[]
   total: number
   page: number
   page_size: number
@@ -135,7 +139,11 @@ export async function fetchCitizenGrievanceDetail(
   grievanceId: string,
   signal?: AbortSignal,
 ): Promise<CitizenGrievanceSummary> {
-  return apiGet<CitizenGrievanceSummary>(`/api/v1/citizen/grievances/${encodeURIComponent(grievanceId)}`, signal)
+  return apiGet<CitizenGrievanceSummary>(
+    `/api/v1/citizen/grievances/${encodeURIComponent(grievanceId)}`,
+    signal,
+    30000,
+  )
 }
 
 export async function fetchCitizenNotifications(
