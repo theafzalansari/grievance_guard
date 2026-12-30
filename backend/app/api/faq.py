@@ -48,7 +48,10 @@ def _extract_rate_limit_key(request: Request, settings: Settings) -> str:
     token = request.cookies.get("gg_access_token")
     if token:
         try:
-            payload = decode_access_token(token, resolve_auth_secret(settings.auth_secret_key))
+            payload = decode_access_token(
+                token,
+                secret=resolve_auth_secret(settings.auth_secret_key),
+            )
             sub = str(payload.get("sub") or "").strip()
             if sub:
                 return f"faq:{client_ip}:{sub}"

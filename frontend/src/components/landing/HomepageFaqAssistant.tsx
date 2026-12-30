@@ -752,7 +752,7 @@ export function HomepageFaqAssistant() {
                   <button
                     type="button"
                     onClick={() => void submitQuestion(lastFailedQuestion, { isRetry: true })}
-                    className="rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer bg-transparent border border-current"
+                    className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer bg-transparent border border-current"
                   >
                     {copy.retry}
                   </button>

@@ -253,9 +253,15 @@ class GrievanceRepository:
             if sort_by == "priority_score"
             else "created_at"
         )
+        list_projection = {
+            "attachments": 0,
+            "resolution_attachments": 0,
+            "resolution_history": 0,
+        }
         cursor = (
-            self._collection.find(query)
-            .sort(sort_spec, DESCENDING) if isinstance(sort_spec, str) else self._collection.find(query).sort(sort_spec)
+            self._collection.find(query, list_projection).sort(sort_spec, DESCENDING)
+            if isinstance(sort_spec, str)
+            else self._collection.find(query, list_projection).sort(sort_spec)
         )
         cursor = cursor.skip(skip).limit(page_size)
         items = await cursor.to_list(length=page_size)

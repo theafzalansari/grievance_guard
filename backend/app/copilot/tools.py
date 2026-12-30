@@ -640,7 +640,9 @@ class CopilotToolkit:
         self, user: UserPublicResponse
     ) -> tuple[dict[str, Any], list[CopilotReference]]:
         dept_id = self._require_dept_id(user)
-        staff_docs = await self._auth_repo.list_users(department_id=dept_id, limit=50)
+        staff_docs, _, _ = await self._auth_repo.list_users(
+            department_id=dept_id, page=1, page_size=50
+        )
         docs, _ = await self._grievance_repo.list_grievances(
             department_id=dept_id, page=1, page_size=200
         )

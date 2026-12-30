@@ -421,7 +421,7 @@ export function GrievancesPage() {
         {grievances.state === 'loading' && (
           <div className="px-6 py-8 flex flex-col gap-3" aria-label="Loading grievances">
             {[0, 1, 2, 3].map((row) => (
-              <div key={row} className="h-10 w-full animate-pulse rounded bg-[var(--color-surface)]" />
+              <div key={row} className="h-10 w-full animate-pulse rounded bg-[var(--color-hairline)]" />
             ))}
           </div>
         )}

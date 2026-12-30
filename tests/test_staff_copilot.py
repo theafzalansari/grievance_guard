@@ -183,6 +183,12 @@ async def test_toolkit_rbac_prevents_cross_role_access() -> None:
     with pytest.raises(ToolAuthorizationError):
         await toolkit.execute_tool(user=dept_user, tool_name="get_my_workload")
 
+    workload_data, _ = await toolkit.execute_tool(
+        user=dept_user, tool_name="get_department_officer_workload"
+    )
+    assert workload_data["department_id"] == "D002"
+    assert "staff_workload" in workload_data
+
     sanitized = sanitize_grievance_for_llm(
         (await db["grievances"].find_one({"grievance_id": "GG-2026-000901"})) or {}
     )
