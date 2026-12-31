@@ -15,7 +15,7 @@ it('exercises the local demo controls with the Python scenario generator', async
   await click('connect')
   await click('connect')
   expect(result()).toContain('Confirmed')
-  expect(result()).toContain('Saved cases Â· 1')
+  expect(result()).toContain('Saved cases · 1')
   click('silent')
   expect(document.body.textContent).toContain('Human attention required')
   click('restart')
