@@ -146,8 +146,7 @@ export function PhotoUploadInput({
         )}
       </div>
       <p className="m-0 type-body-xs text-[var(--color-muted)]">
-        Only fresh photos clicked within the last 5 hours are accepted for fast verification.
-        Screenshots, WhatsApp forwards, and downloaded images will be flagged or rejected.
+        {copy.photoAgeGuidance}
       </p>
 
       <input

@@ -172,7 +172,7 @@ def test_ist_naive_and_offset_camera_timestamps_are_verified() -> None:
     )
     assert naive_report["status"] == "verified_camera"
     assert naive_report["is_real_camera"] is True
-    assert naive_report["checks"]["within_5_hours"] is True
+    assert naive_report["checks"]["within_age_limit"] is True
     assert naive_report["captured_at"] == captured_ist.astimezone(timezone.utc).isoformat()
 
     offset_report = service.inspect_image(
@@ -189,7 +189,7 @@ def test_ist_naive_and_offset_camera_timestamps_are_verified() -> None:
     assert offset_report["is_real_camera"] is True
     assert offset_report["captured_at"] == naive_report["captured_at"]
 
-    stale_ist = uploaded_utc.astimezone(IST) - timedelta(hours=6)
+    stale_ist = uploaded_utc.astimezone(IST) - timedelta(days=5, seconds=1)
     stale_report = service.inspect_image(
         make_image(captured_at=stale_ist),
         filename="ist-stale.jpg",
@@ -197,7 +197,7 @@ def test_ist_naive_and_offset_camera_timestamps_are_verified() -> None:
         server_received_at=uploaded_utc,
     )
     assert stale_report["status"] == "rejected"
-    assert "Photo was captured more than 5 hours ago." in stale_report["reasons"]
+    assert "Photo was captured more than 5 days ago." in stale_report["reasons"]
 
     future_ist = uploaded_utc.astimezone(IST) + timedelta(minutes=30)
     future_report = service.inspect_image(
@@ -245,23 +245,30 @@ def test_camera_jpeg_with_editing_software_is_rejected() -> None:
 
 
 def test_stale_camera_jpeg_and_future_timestamp_are_rejected() -> None:
-    stale_time = SERVER_RECEIVED_AT - timedelta(hours=6)
+    # Check the unrounded UTC delta at both sides of the inclusive limit.
+    for age in (timedelta(hours=6), timedelta(days=5)):
+        allowed = inspect(make_image(captured_at=SERVER_RECEIVED_AT - age))
+        assert allowed["max_age_hours"] == 120
+        assert allowed["checks"]["within_age_limit"] is True
+        assert allowed["status"] == "verified_camera"
+
+    stale_time = SERVER_RECEIVED_AT - timedelta(days=5, seconds=1)
     stale_bytes = make_image(captured_at=stale_time, modified_at=stale_time)
     report = inspect(stale_bytes, "old-camera.jpg")
     assert report["status"] == "rejected"
     assert report["is_real_camera"] is False
-    assert report["checks"]["within_5_hours"] is False
-    assert "Photo was captured more than 5 hours ago." in report["reasons"]
+    assert report["checks"]["within_age_limit"] is False
+    assert "Photo was captured more than 5 days ago." in report["reasons"]
     _assert_no_guessed_labels(report)
 
     strict = EvidenceIntegrityService(strict_reject_stale=True)
-    with pytest.raises(EvidenceImageError, match="5 hours"):
+    with pytest.raises(EvidenceImageError, match="5 days"):
         inspect(stale_bytes, "old-camera.jpg", service=strict)
 
     future_time = SERVER_RECEIVED_AT + timedelta(minutes=20)
     future_report = inspect(make_image(captured_at=future_time), "future.jpg")
     assert future_report["status"] == "rejected"
-    assert future_report["checks"]["within_5_hours"] is False
+    assert future_report["checks"]["within_age_limit"] is False
     assert "Photo timestamp is in the future." in future_report["reasons"]
 
 
@@ -309,8 +316,8 @@ def test_legacy_base64_attachments_are_stamped_and_strict_mode_rejects_stale() -
     assert inspected[0].integrity_report["sha256"] == hashlib.sha256(fresh_bytes).hexdigest()
 
     stale_bytes = make_image(
-        captured_at=received_at - timedelta(hours=6),
-        modified_at=received_at - timedelta(hours=6),
+        captured_at=received_at - timedelta(days=5, seconds=1),
+        modified_at=received_at - timedelta(days=5, seconds=1),
     )
     stale = attachment.model_copy(
         update={
@@ -368,7 +375,7 @@ async def test_precheck_endpoint_requires_auth_and_returns_strict_schema() -> No
     app.dependency_overrides[get_database] = lambda: None
     app.dependency_overrides[get_grievance_service] = lambda: service
 
-    captured = datetime.now(timezone.utc) - timedelta(hours=1)
+    captured = datetime.now(timezone.utc) - timedelta(days=4)
     image_bytes = make_image(captured_at=captured, modified_at=captured)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         unauthorized = await client.post(

@@ -28,7 +28,7 @@ const VERIFIED_RESPONSE: grievanceService.EvidencePrecheckResponse = {
     has_camera_make_model: true,
     has_camera_settings: true,
     has_capture_time: true,
-    within_5_hours: true,
+    within_age_limit: true,
     no_editing_software: true,
     not_duplicate: true,
   },
@@ -48,7 +48,7 @@ const REJECTED_RESPONSE: grievanceService.EvidencePrecheckResponse = {
     has_camera_make_model: false,
     has_camera_settings: false,
     has_capture_time: false,
-    within_5_hours: false,
+    within_age_limit: false,
     no_editing_software: true,
     not_duplicate: true,
   },
@@ -63,7 +63,7 @@ const REJECTED_INTEGRITY_REPORT: grievanceService.EvidenceIntegrityReport = {
   trust_level: 'suspicious',
   trust_score: 0,
   age_hours: null,
-  max_age_hours: 5,
+  max_age_hours: 120,
   original_time: null,
   modified_time: null,
   server_received_at: '2026-12-30T12:00:00+00:00',
@@ -222,6 +222,7 @@ describe('Evidence integrity UI (strict camera verification)', () => {
     }))
 
     render(<LanguageProvider><PrecheckHarness /></LanguageProvider>)
+    expect(screen.getByText(/taken in the last 5 days/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add Photo' }))
     await user.click(screen.getByRole('menuitem', { name: 'Photos' }))
     const selectedFile = new File(

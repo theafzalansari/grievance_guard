@@ -28,7 +28,7 @@ export interface EvidenceCameraChecks {
   has_camera_make_model: boolean
   has_camera_settings: boolean
   has_capture_time: boolean
-  within_5_hours: boolean
+  within_age_limit: boolean
   no_editing_software: boolean
   not_duplicate: boolean
 }

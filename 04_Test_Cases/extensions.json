@@ -42,7 +42,7 @@
       "04_Test_Cases/tests/test_evidence_integrity.py",
       "04_Test_Cases/tests/test_before_after_image_check.py"
     ],
-    "expected": "Compare photo pairs, flag reuse and crops, surface metadata gaps and keep the decision with people."
+    "expected": "Check the five-day capture window, compare photo pairs, flag reuse and crops, surface metadata gaps and keep the decision with people."
   },
   {
     "id": "05",

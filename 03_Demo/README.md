@@ -45,7 +45,7 @@ Open **Department tasks → View tasks → Use burst pipe template** on a new ca
 
 ### 04 · Field verification and anti-spoofing
 
-With `FIELD_DEMO_ENABLED=true` and eligible synthetic evidence, choose **Review first evidence pair**. Compare a changed pair with a repeated or cropped photo. Inspect matched signals, location differences and missing metadata. The [local tests](../04_Test_Cases/tests/test_field_verification_ext4.py) generate deterministic sample images. [Model tests](../04_Test_Cases/tests/test_before_after_image_check.py) use simulated responses. Evidence needs a human decision.
+With `FIELD_DEMO_ENABLED=true` and eligible synthetic evidence, choose **Review first evidence pair**. Compare a changed pair with a repeated or cropped photo. A valid original is eligible through 120 hours after capture. One second later it fails the age check. Inspect matched signals, location differences and missing metadata. The [local tests](../04_Test_Cases/tests/test_field_verification_ext4.py) generate deterministic sample images. [Model tests](../04_Test_Cases/tests/test_before_after_image_check.py) use simulated responses. Evidence needs a human decision.
 
 ### 05 · Silent citizens and poor connectivity
 

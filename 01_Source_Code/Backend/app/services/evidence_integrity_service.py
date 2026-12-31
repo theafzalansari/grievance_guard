@@ -14,9 +14,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import imagehash
 from PIL import Image, UnidentifiedImageError
 
+from app.core.config import DEFAULT_EVIDENCE_AGE_HOURS
+
 logger = logging.getLogger(__name__)
 
-MAX_IMAGE_AGE_HOURS = 5
 MAX_FUTURE_SKEW_MINUTES = 5
 CaptureSource = Literal["live_camera", "gallery_upload"]
 
@@ -258,7 +259,7 @@ class EvidenceIntegrityService:
     def __init__(
         self,
         *,
-        max_age_hours: float = MAX_IMAGE_AGE_HOURS,
+        max_age_hours: float = DEFAULT_EVIDENCE_AGE_HOURS,
         max_future_skew_minutes: float = MAX_FUTURE_SKEW_MINUTES,
         strict_reject_stale: bool = False,
         local_timezone: str | tzinfo | None = None,
@@ -341,18 +342,13 @@ class EvidenceIntegrityService:
         has_capture_time = captured_dt is not None
 
         age_hours: float | None = None
-        within_5_hours = False
+        within_age_limit = False
         future_timestamp = False
         if captured_dt is not None:
             delta = received - captured_dt
             age_hours = round(delta.total_seconds() / 3600, 2)
-            if delta < -timedelta(minutes=self.max_future_skew_minutes):
-                future_timestamp = True
-                within_5_hours = False
-            elif delta > timedelta(hours=self.max_age_hours):
-                within_5_hours = False
-            else:
-                within_5_hours = True
+            future_timestamp = delta < -timedelta(minutes=self.max_future_skew_minutes)
+            within_age_limit = not future_timestamp and delta <= timedelta(hours=self.max_age_hours)
 
         no_editing_software = not _is_editing_software_present(exif_data)
         not_duplicate = not duplicate_detected
@@ -362,7 +358,7 @@ class EvidenceIntegrityService:
             "has_camera_make_model": has_camera_make_model,
             "has_camera_settings": has_camera_settings,
             "has_capture_time": has_capture_time,
-            "within_5_hours": within_5_hours,
+            "within_age_limit": within_age_limit,
             "no_editing_software": no_editing_software,
             "not_duplicate": not_duplicate,
         }
@@ -380,8 +376,12 @@ class EvidenceIntegrityService:
             reasons.append("Original camera capture time is missing.")
         elif future_timestamp:
             reasons.append("Photo timestamp is in the future.")
-        elif not within_5_hours:
-            reasons.append("Photo was captured more than 5 hours ago.")
+        elif not within_age_limit:
+            amount, unit = (self.max_age_hours, "hour")
+            if amount % 24 == 0:
+                amount, unit = amount / 24, "day"
+            limit = f"{amount:g} {unit}" + ("" if amount == 1 else "s")
+            reasons.append(f"Photo was captured more than {limit} ago.")
         if not not_duplicate:
             reasons.append("This image has already been uploaded before.")
 

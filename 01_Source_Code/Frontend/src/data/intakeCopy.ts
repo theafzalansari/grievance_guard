@@ -27,6 +27,7 @@ export interface IntakeLocalizedCopy {
   invalidPhotoTypeError: string
   tooManyPhotosError: string
   photoTooLargeError: string
+  photoAgeGuidance: string
   photoProcessingError: string
   titleLabel: string
   titlePlaceholder: string
@@ -58,6 +59,7 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     invalidPhotoTypeError: 'फक्त JPEG, PNG किंवा WebP फोटो जोडता येतात.',
     tooManyPhotosError: 'जास्तीत जास्त ३ फोटो जोडता येतात.',
     photoTooLargeError: 'फोटोचा आकार ५ MB किंवा त्यापेक्षा कमी असावा.',
+    photoAgeGuidance: 'पडताळणीसाठी गेल्या ५ दिवसांत कॅमेऱ्याने घेतलेला मूळ फोटो वापरा. फोटो काढल्याची तारीख आणि वेळ आवश्यक आहे.',
     photoProcessingError: 'फोटो प्रक्रिया करता आली नाही. पुन्हा प्रयत्न करा.',
     titleLabel: 'तक्रारीचा विषय (शीर्षक)',
     titlePlaceholder: 'उदा. प्रभाग ४ मधील पाणीपुरवठा पाईपलाईन गळती',
@@ -87,6 +89,7 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     invalidPhotoTypeError: 'केवल JPEG, PNG या WebP फ़ोटो जोड़े जा सकते हैं।',
     tooManyPhotosError: 'अधिकतम ३ फ़ोटो जोड़े जा सकते हैं।',
     photoTooLargeError: 'फ़ोटो का आकार 5 MB या उससे कम होना चाहिए।',
+    photoAgeGuidance: 'सत्यापन के लिए पिछले ५ दिनों में कैमरे से ली गई मूल फ़ोटो का उपयोग करें। फ़ोटो लेने की तारीख और समय ज़रूरी हैं।',
     photoProcessingError: 'फ़ोटो प्रोसेस नहीं हो सकी। फिर से कोशिश करें।',
     titleLabel: 'शिकायत का विषय (शीर्षक)',
     titlePlaceholder: 'उदा. वार्ड 4 में पानी की पाइपलाइन में रिसाव',
@@ -117,6 +120,7 @@ export const INTAKE_COPY: Record<GrievanceLanguage, IntakeLocalizedCopy> = {
     invalidPhotoTypeError: 'Choose a JPEG, PNG, or WebP image.',
     tooManyPhotosError: 'You can attach up to 3 photos.',
     photoTooLargeError: 'The photo must be 5 MB or smaller.',
+    photoAgeGuidance: 'For verification, use an original camera photo taken in the last 5 days. Keep the capture date and time intact.',
     photoProcessingError: 'The photo could not be processed. Please try again.',
     titleLabel: 'Complaint title',
     titlePlaceholder: 'e.g. Water pipeline leakage near Ward 4 main road',

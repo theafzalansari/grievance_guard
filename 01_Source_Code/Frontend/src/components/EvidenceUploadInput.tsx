@@ -59,7 +59,7 @@ const EMPTY_CHECKS: EvidencePrecheckResponse['checks'] = {
   has_camera_make_model: false,
   has_camera_settings: false,
   has_capture_time: false,
-  within_5_hours: false,
+  within_age_limit: false,
   no_editing_software: false,
   not_duplicate: true,
 }
@@ -511,8 +511,7 @@ export function EvidenceUploadInput({
       </div>
 
       <p className="m-0 type-body-xs text-[var(--color-muted)]">
-        Only fresh photos clicked within the last 5 hours are accepted for fast verification.
-        Screenshots, WhatsApp forwards, and downloaded images will be flagged or rejected.
+        {copy.photoAgeGuidance}
       </p>
 
       {/* Hidden inputs supporting desktop pickers & mobile camera/video capture */}

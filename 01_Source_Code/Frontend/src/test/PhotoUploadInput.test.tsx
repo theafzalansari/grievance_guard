@@ -40,6 +40,7 @@ describe('PhotoUploadInput', () => {
   it('offers live camera and gallery selection with the expected file input constraints', async () => {
     const user = userEvent.setup()
     renderPhotoInput()
+    expect(screen.getByText(/taken in the last 5 days/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Add Photo' }))
     expect(screen.getByRole('menu')).toBeInTheDocument()

@@ -101,7 +101,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
         has_camera_make_model: true,
         has_camera_settings: true,
         has_capture_time: true,
-        within_5_hours: true,
+        within_age_limit: true,
         no_editing_software: true,
         not_duplicate: true,
       },

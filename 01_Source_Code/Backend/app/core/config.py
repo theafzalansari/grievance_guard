@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_EVIDENCE_AGE_HOURS = 5 * 24
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BACKEND_DIR.parents[1]
 ROOT_ENV_PATH = ROOT_DIR / ".env"
@@ -129,7 +130,7 @@ class Settings(BaseSettings):
     supabase_storage_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
     evidence_signed_url_ttl_seconds: int = Field(default=300, ge=30, le=3600)
     evidence_probe_timeout_seconds: float = Field(default=3.0, ge=0.5, le=15.0)
-    max_evidence_age_hours: float = Field(default=5.0, ge=0.1, le=168.0)
+    max_evidence_age_hours: float = Field(default=DEFAULT_EVIDENCE_AGE_HOURS, ge=0.1, le=168.0)
     strict_reject_stale_evidence: bool = Field(default=False)
 
     # Rate Limiting (slowapi) — disabled automatically under pytest
