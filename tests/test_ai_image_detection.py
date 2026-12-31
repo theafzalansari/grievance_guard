@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import io
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +16,8 @@ from typing import Any
 import pytest
 from google.genai import errors as genai_errors
 from httpx import ASGITransport, AsyncClient
+from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 from pydantic import ValidationError
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
@@ -56,10 +59,42 @@ from app.services.notification_service import NotificationService  # noqa: E402
 from app.services.sla_service import SlaService  # noqa: E402
 from tests.test_phase14_resolution_dispute import _build_phase14_db  # noqa: E402
 
-VALID_JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"synthetic-jpeg-payload-"
-VALID_JPEG_ALT_BYTES = b"\xff\xd8\xff\xe1" + b"different-jpeg-payload-"
-VALID_PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"synthetic-png-payload-"
-VALID_WEBP_BYTES = b"RIFF\x24\x00\x00\x00WEBP" + b"vp8-payload"
+_CAMERA_CAPTURE_TIME = (
+    datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+).strftime("%Y:%m:%d %H:%M:%S")
+
+
+def _make_test_image(
+    image_format: str,
+    color: tuple[int, int, int],
+    *,
+    camera_metadata: bool = False,
+) -> bytes:
+    output = io.BytesIO()
+    image = Image.new("RGB", (8, 8), color)
+    options: dict[str, Any] = {}
+    if camera_metadata:
+        exif = Image.Exif()
+        exif[271] = "Example Camera Maker"
+        exif[272] = "Example Camera Model"
+        exif[0x8769] = {
+            36867: _CAMERA_CAPTURE_TIME,
+            36868: _CAMERA_CAPTURE_TIME,
+            33434: IFDRational(1, 120),
+            33437: IFDRational(18, 10),
+            34855: 100,
+            37386: IFDRational(26, 10),
+        }
+        options["exif"] = exif
+    image.save(output, format=image_format, **options)
+    return output.getvalue()
+
+
+VALID_JPEG_BYTES = _make_test_image("JPEG", (32, 96, 160), camera_metadata=True)
+VALID_JPEG_ALT_BYTES = _make_test_image("JPEG", (160, 96, 32), camera_metadata=True)
+VALID_JPEG_V2_BYTES = _make_test_image("JPEG", (96, 32, 160), camera_metadata=True)
+VALID_PNG_BYTES = _make_test_image("PNG", (32, 160, 96))
+VALID_WEBP_BYTES = _make_test_image("WEBP", (96, 32, 160))
 
 
 def _make_attachment(
@@ -256,7 +291,7 @@ async def test_endpoint_rbac_scope_privacy_staleness_caching_and_no_public_leaka
                 verdict="suspicious",
                 reasoning="Irregular warped edge geometry near roadway curb.",
             )
-        if img_bytes == VALID_PNG_BYTES:
+        if img_bytes == VALID_JPEG_ALT_BYTES:
             return GeminiAIImageDetectionPayload(
                 verdict="no_strong_signals",
                 reasoning="Natural grain and consistent lighting across repaired asphalt.",
@@ -334,8 +369,8 @@ async def test_endpoint_rbac_scope_privacy_staleness_caching_and_no_public_leaka
 
     try:
         complaint_img = _make_attachment("c-img-1", VALID_JPEG_BYTES, "image/jpeg").model_dump()
-        res_img_v1 = _make_attachment("r-img-1", VALID_PNG_BYTES, "image/png").model_dump()
-        res_img_v2 = _make_attachment("r-img-2", VALID_WEBP_BYTES, "image/webp").model_dump()
+        res_img_v1 = _make_attachment("r-img-1", VALID_JPEG_ALT_BYTES, "image/jpeg").model_dump()
+        res_img_v2 = _make_attachment("r-img-2", VALID_JPEG_V2_BYTES, "image/jpeg").model_dump()
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
             # 1. Citizen creates grievance with valid image; public response must NOT leak detection fields
@@ -415,7 +450,7 @@ async def test_endpoint_rbac_scope_privacy_staleness_caching_and_no_public_leaka
             active_user["user"] = admin_user
             assert (await client.get(f"/api/v1/grievances/{gid}/image-detection")).status_code == 200
 
-            # 5. Citizen disputes & officer uploads a DIFFERENT resolution image -> stale PNG result must NOT remain
+            # 5. Citizen disputes & officer uploads a DIFFERENT resolution image -> stale result must NOT remain
             active_user["user"] = citizen_user
             disp = await client.post(
                 f"/api/v1/citizen/grievances/{gid}/dispute-resolution",
@@ -434,7 +469,7 @@ async def test_endpoint_rbac_scope_privacy_staleness_caching_and_no_public_leaka
             report2 = (await client.get(f"/api/v1/grievances/{gid}/image-detection")).json()
             assert len(report2["resolution_images"]) == 1
             assert report2["resolution_images"][0]["verdict"] == "uncertain"
-            assert report2["resolution_images"][0]["image_hash"] == hashlib.sha256(VALID_WEBP_BYTES).hexdigest()
+            assert report2["resolution_images"][0]["image_hash"] == hashlib.sha256(VALID_JPEG_V2_BYTES).hexdigest()
 
             # Re-uploading res_img_v1 on a 3rd attempt reuses history cache (0 extra Gemini calls)
             active_user["user"] = citizen_user

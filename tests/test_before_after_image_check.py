@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import datetime
+import hashlib
+import io
 import json
+import random
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,6 +16,8 @@ from typing import Any
 
 import pytest
 from google.genai import errors as genai_errors
+from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 from pydantic import ValidationError
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
@@ -37,14 +43,39 @@ from app.ai.image_check_service import BeforeAfterImageCheckService  # noqa: E40
 from app.models.grievance import GrievanceAttachment  # noqa: E402
 
 
-def _make_attachment(att_id: str, raw_bytes: bytes = b"fake-jpeg-bytes", mime_type: str = "image/jpeg") -> GrievanceAttachment:
+def _make_attachment(
+    att_id: str, raw_bytes: bytes = b"fake-jpeg-bytes", mime_type: str = "image/jpeg"
+) -> GrievanceAttachment:
+    seed = int.from_bytes(hashlib.sha256(raw_bytes).digest(), "big")
+    pixels = random.Random(seed).randbytes(64 * 64 * 3)
+    output = io.BytesIO()
+    image = Image.frombytes("RGB", (64, 64), pixels)
+    capture_time = _CAMERA_CAPTURE_TIME
+    exif = Image.Exif()
+    exif[271] = "Example Camera Maker"
+    exif[272] = "Example Camera Model"
+    exif[0x8769] = {
+        36867: capture_time,
+        36868: capture_time,
+        33434: IFDRational(1, 120),
+        33437: IFDRational(18, 10),
+        34855: 100,
+        37386: IFDRational(26, 10),
+    }
+    image.save(output, format="JPEG", exif=exif)
+    image_bytes = output.getvalue()
     return GrievanceAttachment(
         id=att_id,
         filename=f"{att_id}.jpg",
         mime_type=mime_type,  # type: ignore[arg-type]
-        data_base64=base64.b64encode(raw_bytes).decode("ascii"),
-        size_bytes=len(raw_bytes),
+        data_base64=base64.b64encode(image_bytes).decode("ascii"),
+        size_bytes=len(image_bytes),
     )
+
+
+_CAMERA_CAPTURE_TIME = (
+    datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=5, minutes=30)
+).strftime("%Y:%m:%d %H:%M:%S")
 
 
 class _FakeAsyncModels:

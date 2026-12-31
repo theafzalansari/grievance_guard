@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import io
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+from PIL import Image
 from pydantic import ValidationError
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
@@ -250,7 +252,9 @@ def test_concurrent_grievance_id_generation() -> None:
 
 
 def _sample_attachment(**overrides: Any) -> dict[str, Any]:
-    image = b"small test image"
+    output = io.BytesIO()
+    Image.new("RGB", (2, 2), (32, 96, 160)).save(output, format="PNG")
+    image = output.getvalue()
     attachment: dict[str, Any] = {
         "id": "photo-1",
         "filename": "water-pipe.png",
@@ -304,10 +308,16 @@ def test_grievance_attachments_are_persisted_and_returned() -> None:
             json=_sample_payload(attachments=[attachment]),
         )
         assert response.status_code == 201
-        assert response.json()["attachments"] == [attachment]
+        returned_attachment = response.json()["attachments"][0]
+        assert {
+            key: value
+            for key, value in returned_attachment.items()
+            if key != "integrity_report"
+        } == attachment
+        assert returned_attachment["integrity_report"]["image_format"] == "PNG"
 
         stored = fake_db["grievances"]._docs[0]
-        assert stored["attachments"] == [attachment]
+        assert stored["attachments"] == [returned_attachment]
 
         detail = client.get(f"/api/v1/grievances/{response.json()['grievance_id']}")
         assert detail.status_code == 200
