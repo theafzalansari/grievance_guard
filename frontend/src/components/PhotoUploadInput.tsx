@@ -1,7 +1,7 @@
 import { useLanguage } from '../contexts/LanguageContext'
 import { Camera, Plus, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, RefObject } from 'react'
+import type { RefObject } from 'react'
 import { INTAKE_COPY } from '../data/intakeCopy'
 import type { GrievanceLanguage } from '../services/grievanceService'
 import {
@@ -11,11 +11,12 @@ import {
   MAX_IMAGE_BYTES,
   type GrievanceAttachment,
 } from '../services/imageAttachment'
+import type { EvidenceCaptureSource } from '../services/grievanceService'
 
 interface PhotoUploadInputProps {
   attachments: GrievanceAttachment[]
   language: GrievanceLanguage
-  onChange: (attachments: GrievanceAttachment[]) => void
+  onChange: (attachments: GrievanceAttachment[], captureSource?: EvidenceCaptureSource) => void
   buttonLabel?: string
   disabled?: boolean
 }
@@ -64,7 +65,10 @@ export function PhotoUploadInput({
     }
   }, [menuOpen])
 
-  const handleFiles = async (files: File[]) => {
+  const handleFiles = async (
+    files: File[],
+    captureSource: EvidenceCaptureSource = 'gallery_upload',
+  ) => {
     if (disabled || processing) return
     setError(null)
     const slots = Math.max(0, MAX_IMAGE_ATTACHMENTS - attachments.length)
@@ -86,19 +90,12 @@ export function PhotoUploadInput({
           processingError ??= getProcessingError(caught, copy)
         }
       }
-      if (added.length > 0) onChange([...attachments, ...added])
+      if (added.length > 0) onChange([...attachments, ...added], captureSource)
     } finally {
       setProcessing(false)
     }
 
     setError(tooMany ? copy.tooManyPhotosError : processingError)
-  }
-
-  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.currentTarget.files ?? [])
-    event.currentTarget.value = ''
-    setMenuOpen(false)
-    void handleFiles(files)
   }
 
   const openPicker = (inputRef: RefObject<HTMLInputElement | null>) => {
@@ -121,7 +118,7 @@ export function PhotoUploadInput({
           onDrop={event => {
             event.preventDefault()
             setMenuOpen(false)
-            void handleFiles(Array.from(event.dataTransfer.files))
+            void handleFiles(Array.from(event.dataTransfer.files), 'gallery_upload')
           }}
           className={buttonLabel
             ? 'flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-[var(--color-hairline-strong)] py-6 text-sm font-semibold hover:bg-[var(--color-surface)] disabled:opacity-60'
@@ -132,7 +129,7 @@ export function PhotoUploadInput({
               <span className="grid size-10 place-items-center rounded-full bg-[var(--color-surface-soft)]"><Upload size={18} /></span>
               {t('portal.upload')}
               <span className="type-body-xs">{buttonLabel}</span>
-              <span className="type-body-xs text-[var(--color-muted)]">JPEG · PNG · WebP / {MAX_IMAGE_BYTES / 1_000_000} MB × {MAX_IMAGE_ATTACHMENTS}</span>
+              <span className="type-body-xs text-[var(--color-muted)]">JPEG · PNG · WebP / {MAX_IMAGE_BYTES / (1024 * 1024)} MB × {MAX_IMAGE_ATTACHMENTS}</span>
             </>
           ) : (
             <>
@@ -148,26 +145,40 @@ export function PhotoUploadInput({
           </span>
         )}
       </div>
+      <p className="m-0 type-body-xs text-[var(--color-muted)]">
+        Only fresh photos clicked within the last 5 hours are accepted for fast verification.
+        Screenshots, WhatsApp forwards, and downloaded images will be flagged or rejected.
+      </p>
 
       <input
         ref={cameraInputRef}
         type="file"
         disabled={disabled || processing}
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*"
         capture="environment"
         aria-label={copy.cameraLabel}
         className="sr-only"
-        onChange={handleInputChange}
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? [])
+          event.currentTarget.value = ''
+          setMenuOpen(false)
+          void handleFiles(files, 'live_camera')
+        }}
       />
       <input
         ref={photosInputRef}
         type="file"
         disabled={disabled || processing}
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*"
         multiple
         aria-label={copy.photosLabel}
         className="sr-only"
-        onChange={handleInputChange}
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? [])
+          event.currentTarget.value = ''
+          setMenuOpen(false)
+          void handleFiles(files, 'gallery_upload')
+        }}
       />
 
       {menuOpen && (
@@ -182,7 +193,7 @@ export function PhotoUploadInput({
             onClick={() => openPicker(cameraInputRef)}
             className="rounded px-3 py-2 text-left type-body-sm hover:bg-[var(--color-surface)]"
           >
-            {copy.cameraLabel}
+            Take Live Photo
           </button>
           <button
             type="button"
@@ -190,7 +201,7 @@ export function PhotoUploadInput({
             onClick={() => openPicker(photosInputRef)}
             className="rounded px-3 py-2 text-left type-body-sm hover:bg-[var(--color-surface)]"
           >
-            {copy.photosLabel}
+            Choose from Gallery
           </button>
         </div>
       )}

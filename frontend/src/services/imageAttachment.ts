@@ -1,5 +1,7 @@
 export const MAX_IMAGE_ATTACHMENTS = 3
-export const MAX_IMAGE_BYTES = 1_000_000
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_PREVIEW_IMAGE_BYTES = 1_000_000
+export const MAX_LEGACY_IMAGE_BYTES = 1_000_000
 export const MAX_IMAGE_DIMENSION = 1280
 
 export type ImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp'
@@ -10,18 +12,25 @@ export interface GrievanceAttachment {
   mime_type: ImageMimeType
   data_base64: string
   size_bytes: number
+  integrity_report?: import('./grievanceService').EvidenceIntegrityReport | null
 }
 
 export type ImageAttachmentErrorCode =
   | 'invalid_type'
   | 'too_large'
+  | 'preview_too_large'
+  | 'legacy_too_large'
   | 'processing_failed'
 
 export class ImageAttachmentError extends Error {
   readonly code: ImageAttachmentErrorCode
 
   constructor(code: ImageAttachmentErrorCode) {
-    super(code)
+    super(
+      code === 'legacy_too_large'
+        ? 'This original photo requires private evidence storage; JSON attachments are limited to 1 MB.'
+        : code,
+    )
     this.code = code
     this.name = 'ImageAttachmentError'
   }
@@ -117,14 +126,14 @@ async function compressImage(image: HTMLImageElement): Promise<Blob> {
 
     for (const quality of qualities) {
       const blob = await canvasToJpeg(canvas, quality)
-      if (blob.size <= MAX_IMAGE_BYTES) return blob
+      if (blob.size <= MAX_PREVIEW_IMAGE_BYTES) return blob
     }
 
     width = Math.max(1, Math.floor(width * 0.75))
     height = Math.max(1, Math.floor(height * 0.75))
   }
 
-  throw new ImageAttachmentError('too_large')
+  throw new ImageAttachmentError('preview_too_large')
 }
 
 function createId(): string {
@@ -138,12 +147,15 @@ export async function createImageAttachment(file: File): Promise<GrievanceAttach
   if (!isImageMimeType(file.type)) {
     throw new ImageAttachmentError('invalid_type')
   }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new ImageAttachmentError('too_large')
+  }
 
   const image = await loadImage(file)
   const width = image.naturalWidth || image.width
   const height = image.naturalHeight || image.height
   const needsCompression =
-    file.size > MAX_IMAGE_BYTES || Math.max(width, height) > MAX_IMAGE_DIMENSION
+    file.size > MAX_PREVIEW_IMAGE_BYTES || Math.max(width, height) > MAX_IMAGE_DIMENSION
 
   let blob: Blob = file
   let mimeType: ImageMimeType = file.type
@@ -154,8 +166,8 @@ export async function createImageAttachment(file: File): Promise<GrievanceAttach
     mimeType = 'image/jpeg'
     filename = jpegFilename(file.name)
   }
-  if (blob.size > MAX_IMAGE_BYTES) {
-    throw new ImageAttachmentError('too_large')
+  if (blob.size > MAX_PREVIEW_IMAGE_BYTES) {
+    throw new ImageAttachmentError('preview_too_large')
   }
 
   return {
@@ -164,5 +176,25 @@ export async function createImageAttachment(file: File): Promise<GrievanceAttach
     mime_type: mimeType,
     data_base64: arrayBufferToBase64(await blob.arrayBuffer()),
     size_bytes: blob.size,
+  }
+}
+
+export async function createOriginalImageAttachment(
+  file: File,
+  attachment: GrievanceAttachment,
+): Promise<GrievanceAttachment> {
+  if (!isImageMimeType(file.type)) {
+    throw new ImageAttachmentError('invalid_type')
+  }
+  if (file.size > MAX_LEGACY_IMAGE_BYTES) {
+    throw new ImageAttachmentError('legacy_too_large')
+  }
+
+  return {
+    ...attachment,
+    filename: sanitizeFilename(file.name),
+    mime_type: file.type,
+    data_base64: arrayBufferToBase64(await file.arrayBuffer()),
+    size_bytes: file.size,
   }
 }

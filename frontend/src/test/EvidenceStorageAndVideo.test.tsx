@@ -146,6 +146,7 @@ describe('Hybrid Evidence Storage & Video Upload Frontend', () => {
     await user.click(screen.getByRole('button', { name: /Remove valid_clip\.mp4/i }))
     expect(onChange).toHaveBeenLastCalledWith({
       attachments: [],
+      captureSources: [],
       imageFiles: [],
       video: null,
     })

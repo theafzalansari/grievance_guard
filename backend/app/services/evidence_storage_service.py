@@ -21,7 +21,7 @@ from fastapi import UploadFile
 
 from app.core.config import Settings
 from app.models.grievance import (
-    MAX_ATTACHMENT_BYTES,
+    MAX_EVIDENCE_IMAGE_BYTES,
     MAX_VIDEO_DURATION_SECONDS,
     MAX_VIDEO_EVIDENCE_BYTES,
     EvidenceMediaItem,
@@ -83,11 +83,11 @@ class PreparedEvidenceFile:
     spool: Any
 
     def read_image_bytes(self) -> bytes:
-        """Read bounded <= 1 MB image bytes for in-memory AI evaluation (never used for videos)."""
+        """Read bounded image bytes for integrity verification and transient processing."""
         if self.evidence_type != "image":
             raise ValueError("Only image evidence bytes may be read for AI evaluation.")
         self.spool.seek(0)
-        return bytes(self.spool.read(MAX_ATTACHMENT_BYTES + 1))
+        return bytes(self.spool.read(MAX_EVIDENCE_IMAGE_BYTES + 1))
 
     def close(self) -> None:
         try:
@@ -130,9 +130,9 @@ def _read_exact_at(fh: BinaryIO, offset: int, size: int) -> bytes:
 
 
 def _validate_image_stream(fh: BinaryIO, mime_type: str, size_bytes: int) -> None:
-    if size_bytes <= 0 or size_bytes > MAX_ATTACHMENT_BYTES:
+    if size_bytes <= 0 or size_bytes > MAX_EVIDENCE_IMAGE_BYTES:
         raise EvidenceValidationError(
-            "Image size must be between 1 byte and 1 MB.",
+            "Image size must be between 1 byte and 5 MB.",
             status_code=413,
         )
     header = _read_exact_at(fh, 0, 32)
@@ -514,7 +514,7 @@ class EvidenceStorageService:
 
         is_image = mime_type in IMAGE_MIME_EXTENSIONS
         evidence_type: EvidenceMediaType = "image" if is_image else "video"
-        max_bytes = MAX_ATTACHMENT_BYTES if is_image else MAX_VIDEO_EVIDENCE_BYTES
+        max_bytes = MAX_EVIDENCE_IMAGE_BYTES if is_image else MAX_VIDEO_EVIDENCE_BYTES
 
         spool = tempfile.SpooledTemporaryFile(max_size=SPOOL_MEMORY_LIMIT)
         hasher = hashlib.sha256()
@@ -527,7 +527,7 @@ class EvidenceStorageService:
                     break
                 total_bytes += len(chunk)
                 if total_bytes > max_bytes:
-                    limit_label = "1 MB" if is_image else "20 MB"
+                    limit_label = "5 MB" if is_image else "20 MB"
                     raise EvidenceValidationError(
                         f"Uploaded {evidence_type} exceeds the {limit_label} limit.",
                         status_code=413,
@@ -595,7 +595,12 @@ class EvidenceStorageService:
                 pass
             raise
 
-    async def upload_prepared(self, prepared: PreparedEvidenceFile) -> EvidenceMediaItem:
+    async def upload_prepared(
+        self,
+        prepared: PreparedEvidenceFile,
+        *,
+        integrity_report: dict[str, Any] | None = None,
+    ) -> EvidenceMediaItem:
         """Stream a validated temporary media file to the private Supabase Storage bucket."""
         base_url, secret_key, bucket = self._ensure_enabled()
         endpoint = f"{base_url}/storage/v1/object/{bucket}/{prepared.storage_path}"
@@ -646,6 +651,7 @@ class EvidenceStorageService:
             evidence_type=prepared.evidence_type,
             duration_seconds=prepared.duration_seconds,
             sha256=prepared.sha256,
+            integrity_report=integrity_report,
             uploaded_at=datetime.now(timezone.utc),
         )
 
@@ -675,7 +681,7 @@ class EvidenceStorageService:
         if resp.status_code != 200:
             raise EvidenceStorageUnavailableError("Stored image could not be retrieved.")
         data = resp.content
-        if len(data) > MAX_ATTACHMENT_BYTES:
+        if len(data) > MAX_EVIDENCE_IMAGE_BYTES:
             raise EvidenceValidationError("Retrieved image exceeds maximum allowed size.", status_code=413)
         return data
 

@@ -24,7 +24,8 @@ GrievanceStatus = Literal[
 GrievanceUrgency = Literal["low", "medium", "high", "critical"]
 GrievanceSeverity = Literal["low", "medium", "high", "critical"]
 GrievancePriority = Literal["low", "medium", "high", "critical"]
-MAX_ATTACHMENT_BYTES = 1_000_000
+MAX_ATTACHMENT_BYTES = 1_000_000  # Legacy JSON attachments remain bounded for MongoDB documents.
+MAX_EVIDENCE_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_VIDEO_EVIDENCE_BYTES = 20 * 1024 * 1024
 MAX_VIDEO_DURATION_SECONDS = 30.0
 EvidenceMimeType = Literal[
@@ -48,6 +49,7 @@ class GrievanceAttachment(BaseModel):
     mime_type: Literal["image/jpeg", "image/png", "image/webp"]
     data_base64: str = Field(..., min_length=1, max_length=1_333_336)
     size_bytes: int = Field(..., ge=1, le=MAX_ATTACHMENT_BYTES)
+    integrity_report: dict[str, object] | None = None
 
     @field_validator("filename", mode="before")
     @classmethod
@@ -87,6 +89,7 @@ class EvidenceMediaItem(BaseModel):
     evidence_type: EvidenceMediaType
     duration_seconds: float | None = Field(default=None, gt=0.0, le=MAX_VIDEO_DURATION_SECONDS)
     sha256: str | None = Field(default=None, max_length=64)
+    integrity_report: dict[str, object] | None = None
     uploaded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     @field_validator("storage_path")

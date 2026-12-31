@@ -1,4 +1,5 @@
 import { apiGet } from './apiClient'
+import type { EvidenceIntegrityReport } from './grievanceService'
 
 export interface ActionLogItem {
   action_id: string
@@ -36,6 +37,11 @@ export interface GlassBoxCaseCard {
   status: string
   is_sensitive: boolean
   identity_hiding_required: boolean
+  evidence_integrity?: Array<{
+    evidence_id: string
+    original_filename: string
+    integrity_report: EvidenceIntegrityReport
+  }>
   intake: {
     executed: boolean
     original_language?: string | null

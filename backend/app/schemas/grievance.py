@@ -42,6 +42,20 @@ class LocationSchema(BaseModel):
         return cleaned
 
 
+class EvidencePrecheckResponse(BaseModel):
+    """Non-persistent strict camera verification result returned before submission."""
+
+    status: Literal["verified_camera", "rejected"]
+    is_real_camera: bool
+    captured_at: str | None = None
+    uploaded_at: str
+    camera_make: str | None = None
+    camera_model: str | None = None
+    is_duplicate: bool = False
+    checks: dict[str, bool] = Field(default_factory=dict)
+    reasons: list[str] = Field(default_factory=list)
+
+
 class NearbyReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 

@@ -166,6 +166,7 @@ class GlassBoxCaseCardResponse(BaseModel):
     status: str
     is_sensitive: bool
     identity_hiding_required: bool
+    evidence_integrity: list[dict[str, Any]] = Field(default_factory=list)
     intake: GlassBoxIntakeSection
     historical_rag: GlassBoxRagSection
     policy: GlassBoxPolicySection

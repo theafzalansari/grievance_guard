@@ -312,6 +312,21 @@ class ExplainabilityService:
             status=doc["status"],
             is_sensitive=bool(doc.get("is_sensitive", False)),
             identity_hiding_required=bool(doc.get("identity_hiding_required", False)),
+            evidence_integrity=[
+                {
+                    "evidence_id": item.get("evidence_id") or item.get("id"),
+                    "original_filename": item.get("original_filename") or item.get("filename"),
+                    "integrity_report": item.get("integrity_report"),
+                }
+                for field in (
+                    "attachments",
+                    "complaint_evidence",
+                    "resolution_attachments",
+                    "resolution_evidence",
+                )
+                for item in doc.get(field, [])
+                if isinstance(item, dict) and isinstance(item.get("integrity_report"), dict)
+            ],
             intake=intake,
             historical_rag=historical_rag,
             policy=policy,

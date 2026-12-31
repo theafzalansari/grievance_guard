@@ -88,6 +88,25 @@ function renderCitizenIntake() {
 describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.spyOn(grievanceService, 'precheckEvidencePhoto').mockResolvedValue({
+      status: 'verified_camera',
+      is_real_camera: true,
+      captured_at: '2026-12-30T10:00:00Z',
+      uploaded_at: '2026-12-30T11:00:00Z',
+      camera_make: 'Example Maker',
+      camera_model: 'Example Model',
+      is_duplicate: false,
+      checks: {
+        format_valid: true,
+        has_camera_make_model: true,
+        has_camera_settings: true,
+        has_capture_time: true,
+        within_5_hours: true,
+        no_editing_software: true,
+        not_duplicate: true,
+      },
+      reasons: [],
+    })
     vi.spyOn(referenceService, 'fetchCategories').mockResolvedValue({
       items: MOCK_CATEGORIES,
       total: MOCK_CATEGORIES.length,
@@ -190,6 +209,16 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
       target: { files: [new File(['image'], 'evidence.png', { type: 'image/png' })] },
     })
     expect(await screen.findByRole('img', { name: 'evidence.png' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(grievanceService.precheckEvidencePhoto).toHaveBeenCalledWith(
+        expect.any(File),
+        expect.any(AbortSignal),
+        'gallery_upload',
+      ),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Continue/i })).toBeEnabled(),
+    )
     await user.click(screen.getByRole('button', { name: /Continue/i }))
 
     // Step 2: verify categories loaded and location validation works
@@ -239,7 +268,17 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     expect(screen.getByText('GG-2026-000042')).toBeInTheDocument()
     expect(createSpy).toHaveBeenCalledTimes(1)
     expect(createSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ identity_protected: true, attachments: [attachment] }), expect.any(String),
+      expect.objectContaining({
+        identity_protected: true,
+        attachments: [
+          expect.objectContaining({
+            ...attachment,
+            data_base64: 'aW1hZ2U=',
+            size_bytes: 5,
+          }),
+        ],
+      }),
+      expect.any(String),
     )
   }, 30_000)
 

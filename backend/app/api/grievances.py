@@ -40,12 +40,14 @@ from app.services.webhook_service import WebhookService
 from app.schemas.auth import UserPublicResponse
 from app.services.audit_service import AuditService
 from app.models.grievance import (
+    MAX_EVIDENCE_IMAGE_BYTES,
     GrievanceLanguage,
     GrievancePriority,
     GrievanceStatus,
 )
 from app.policies.analysis_token import InvalidAnalysisTokenError
 from app.schemas.grievance import (
+    EvidencePrecheckResponse,
     EvidenceSignedUrlsResponse,
     GrievanceCreateRequest,
     GrievanceListResponse,
@@ -59,6 +61,7 @@ from app.services.evidence_storage_service import (
     EvidenceStorageUnavailableError,
     EvidenceValidationError,
 )
+from app.services.evidence_integrity_service import CaptureSource, EvidenceIntegrityService
 from app.services.grievance_service import (
     SubmissionConflict,
     ConflictStateError,
@@ -118,7 +121,37 @@ def get_grievance_service(
         image_check_service=image_check_service,
         ai_image_detection_service=ai_image_detection_service,
         evidence_storage_service=EvidenceStorageService(settings=settings),
+        evidence_integrity_service=EvidenceIntegrityService(
+            max_age_hours=settings.max_evidence_age_hours,
+            strict_reject_stale=settings.strict_reject_stale_evidence,
+        ),
     )
+
+
+@router.post(
+    "/evidence/precheck",
+    response_model=EvidencePrecheckResponse,
+    summary="Check an image for evidence integrity before grievance submission",
+)
+@limiter.limit("30/minute")
+async def precheck_grievance_evidence(
+    request: Request,
+    file: UploadFile = File(...),
+    capture_source: CaptureSource = Form(default="gallery_upload"),
+    service: GrievanceService = Depends(get_grievance_service),
+    _current_user: UserPublicResponse = Depends(get_current_user),
+) -> EvidencePrecheckResponse:
+    """Inspect an in-memory photo without storing it or creating a grievance."""
+    try:
+        image_bytes = await file.read(MAX_EVIDENCE_IMAGE_BYTES + 1)
+        result = await service.precheck_evidence(
+            image_bytes,
+            filename=file.filename or "evidence",
+            capture_source=capture_source,
+        )
+        return EvidencePrecheckResponse.model_validate(result)
+    finally:
+        await file.close()
 
 
 def _normalize_utc(dt: datetime | None) -> datetime | None:
@@ -261,6 +294,7 @@ async def create_grievance_with_evidence(
     idempotency_key: UUID | None = Header(default=None),
     images: list[UploadFile] = File(default_factory=list),
     video: UploadFile | None = File(default=None),
+    capture_source: list[CaptureSource] = Form(default_factory=list),
     service: GrievanceService = Depends(get_grievance_service),
     current_user: UserPublicResponse | None = Depends(get_optional_current_user),
 ) -> GrievanceResponse:
@@ -282,6 +316,7 @@ async def create_grievance_with_evidence(
             submitter_name=current_user.full_name if current_user else None,
             image_uploads=images,
             video_upload=video,
+            capture_sources=capture_source,
         )
         if result._replayed and current_user is None:
             return _public_tracking_response(result)
@@ -497,6 +532,7 @@ async def propose_grievance_resolution_with_evidence(
     resolution_remarks: str = Form(...),
     images: list[UploadFile] = File(default_factory=list),
     video: UploadFile | None = File(default=None),
+    capture_source: list[CaptureSource] = Form(default_factory=list),
     officer: UserPublicResponse = Depends(require_roles("officer", "admin")),
     service: GrievanceService = Depends(get_grievance_service),
 ) -> GrievanceResponse:
@@ -523,6 +559,7 @@ async def propose_grievance_resolution_with_evidence(
             actor=officer,
             image_uploads=images,
             video_upload=video,
+            capture_sources=capture_source,
         )
     except GrievanceNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

@@ -1,6 +1,12 @@
 import { createContext, type ComponentType } from 'react'
 import type { SelectedVideoEvidence } from '../services/evidenceMedia'
-import type { Grievance, GrievanceAttachment, GrievanceCreatePayload, GrievanceLanguage } from '../services/grievanceService'
+import type {
+  EvidenceCaptureSource,
+  Grievance,
+  GrievanceAttachment,
+  GrievanceCreatePayload,
+  GrievanceLanguage,
+} from '../services/grievanceService'
 
 export type Answers = Record<string, string | number | boolean>
 export type Draft = {
@@ -19,6 +25,7 @@ export type Draft = {
   issuePin?: import("../services/gisService").IssuePin
   attachments: GrievanceAttachment[]
   evidenceImageFiles: File[]
+  evidenceCaptureSources?: EvidenceCaptureSource[]
   selectedVideo: Omit<SelectedVideoEvidence, 'previewUrl'> | null
   answers_json: Answers
   followChoice: 'none' | 'follow' | 'file_anyway'

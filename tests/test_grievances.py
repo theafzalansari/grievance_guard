@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import hashlib
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -20,6 +21,7 @@ from app.database.grievance_repository import GrievanceRepository  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.grievance import GrievanceAttachment  # noqa: E402
 from app.schemas.grievance import GrievanceCreateRequest  # noqa: E402
+from tests.image_fixtures import image_bytes  # noqa: E402
 
 
 def _matches_query(doc: dict[str, Any], query: dict[str, Any]) -> bool:
@@ -250,7 +252,7 @@ def test_concurrent_grievance_id_generation() -> None:
 
 
 def _sample_attachment(**overrides: Any) -> dict[str, Any]:
-    image = b"small test image"
+    image = image_bytes("PNG")
     attachment: dict[str, Any] = {
         "id": "photo-1",
         "filename": "water-pipe.png",
@@ -304,10 +306,14 @@ def test_grievance_attachments_are_persisted_and_returned() -> None:
             json=_sample_payload(attachments=[attachment]),
         )
         assert response.status_code == 201
-        assert response.json()["attachments"] == [attachment]
+        report = response.json()["attachments"][0]["integrity_report"]
+        assert report["sha256"] == hashlib.sha256(base64.b64decode(attachment["data_base64"])).hexdigest()
+        assert report["status"] == "rejected"  # No camera metadata in the PNG.
+        expected = {**attachment, "integrity_report": report}
+        assert response.json()["attachments"] == [expected]
 
         stored = fake_db["grievances"]._docs[0]
-        assert stored["attachments"] == [attachment]
+        assert stored["attachments"] == [expected]
 
         detail = client.get(f"/api/v1/grievances/{response.json()['grievance_id']}")
         assert detail.status_code == 200

@@ -128,6 +128,8 @@ class Settings(BaseSettings):
     supabase_storage_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
     evidence_signed_url_ttl_seconds: int = Field(default=300, ge=30, le=3600)
     evidence_probe_timeout_seconds: float = Field(default=3.0, ge=0.5, le=15.0)
+    max_evidence_age_hours: float = Field(default=5.0, ge=0.1, le=168.0)
+    strict_reject_stale_evidence: bool = Field(default=False)
 
     # Rate Limiting (slowapi) — disabled automatically under pytest
     rate_limit_enabled: bool = Field(default=True)

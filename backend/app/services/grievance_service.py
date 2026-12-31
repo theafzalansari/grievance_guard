@@ -26,6 +26,8 @@ from app.database.grievance_repository import DuplicateGrievanceIdError, Grievan
 from app.database.reference_repository import ReferenceRepository
 from app.models.grievance import (
     ALLOWED_STATUS_TRANSITIONS,
+    MAX_ATTACHMENT_BYTES,
+    MAX_EVIDENCE_IMAGE_BYTES,
     EvidenceMediaItem,
     GrievanceAttachment,
     GrievanceDocument,
@@ -53,10 +55,15 @@ from app.schemas.grievance import (
 from app.services.evidence_storage_service import (
     MAX_IMAGES_PER_SUBMISSION,
     MAX_VIDEOS_PER_SUBMISSION,
+    PreparedEvidenceFile,
     EvidenceStorageService,
     EvidenceStorageUnavailableError,
     EvidenceValidationError,
-    PreparedEvidenceFile,
+)
+from app.services.evidence_integrity_service import (
+    CaptureSource,
+    EvidenceImageError,
+    EvidenceIntegrityService,
 )
 
 from app.services.priority_service import PriorityScoringService
@@ -224,6 +231,7 @@ class GrievanceService:
         image_check_service: BeforeAfterImageCheckService | None = None,
         ai_image_detection_service: AIImageDetectionService | None = None,
         evidence_storage_service: EvidenceStorageService | None = None,
+        evidence_integrity_service: EvidenceIntegrityService | None = None,
     ) -> None:
         self._repository = repository
         self._reference_repo = reference_repository
@@ -235,6 +243,7 @@ class GrievanceService:
         self._image_check = image_check_service
         self._ai_image_detection = ai_image_detection_service
         self._evidence_storage = evidence_storage_service
+        self._evidence_integrity = evidence_integrity_service or EvidenceIntegrityService()
     async def _resolve_category_reference(
         self,
         category_id: str | None,
@@ -372,6 +381,7 @@ class GrievanceService:
         existing_attachments: list[GrievanceAttachment] | None = None,
         image_uploads: list[Any] | None = None,
         video_upload: Any | None = None,
+        capture_sources: list[CaptureSource] | None = None,
     ) -> tuple[list[EvidenceMediaItem], list[GrievanceAttachment], list[str]]:
         """Validate, stream-upload images/video to Supabase, and return transient AI image attachments."""
         images = [u for u in (image_uploads or []) if u is not None and getattr(u, "filename", None) != ""]
@@ -407,6 +417,7 @@ class GrievanceService:
         uploaded_paths: list[str] = []
         stored_items: list[EvidenceMediaItem] = []
         transient_images: list[GrievanceAttachment] = []
+        integrity_reports: dict[str, dict[str, Any]] = {}
 
         try:
             for img_upload in images:
@@ -435,10 +446,45 @@ class GrievanceService:
                     raise EvidenceValidationError("Video field received a non-video file.", status_code=415)
                 prepared_items.append(prep)
 
+            previous_phashes = await self._previous_evidence_phashes()
+            for index, prep in enumerate(prepared_items):
+                if prep.evidence_type != "image":
+                    continue
+                source = (
+                    capture_sources[index]
+                    if capture_sources is not None and index < len(capture_sources)
+                    else "gallery_upload"
+                )
+                duplicate = await self._is_duplicate_evidence_sha256(prep.sha256)
+                try:
+                    report = self._evidence_integrity.inspect_image(
+                        prep.read_image_bytes(),
+                        filename=prep.original_filename,
+                        sha256=prep.sha256,
+                        capture_source=source,
+                        previously_stored_phashes=previous_phashes,
+                        is_duplicate=duplicate,
+                    )
+                except EvidenceImageError as exc:
+                    status_code = 422 if self._evidence_integrity.strict_reject_stale else 400
+                    raise EvidenceValidationError(str(exc), status_code=status_code) from exc
+                integrity_reports[prep.evidence_id] = report
+                if report.get("phash"):
+                    previous_phashes.append(str(report["phash"]))
+
             for prep in prepared_items:
                 if prep.evidence_type == "image":
-                    transient_images.append(self._transient_attachment_from_prepared(prep))
-                media_item = await self._evidence_storage.upload_prepared(prep)
+                    if prep.size_bytes <= MAX_ATTACHMENT_BYTES:
+                        transient_images.append(self._transient_attachment_from_prepared(prep))
+                    else:
+                        logger.info(
+                            "Skipping transient AI image screening because the verified image "
+                            "exceeds the legacy JSON attachment limit."
+                        )
+                media_item = await self._evidence_storage.upload_prepared(
+                    prep,
+                    integrity_report=integrity_reports.get(prep.evidence_id),
+                )
                 uploaded_paths.append(media_item.storage_path)
                 stored_items.append(media_item)
 
@@ -450,6 +496,153 @@ class GrievanceService:
         finally:
             for prep in prepared_items:
                 prep.close()
+
+    async def _previous_evidence_phashes(self) -> list[str]:
+        """Load the bounded set of persisted perceptual hashes for duplicate checks."""
+        collection = getattr(self._repository, "_collection", None)
+        if collection is None:
+            return []
+        cursor = collection.find(
+            {},
+            {
+                "complaint_evidence.integrity_report.phash": 1,
+                "resolution_evidence.integrity_report.phash": 1,
+            },
+        )
+        if hasattr(cursor, "limit"):
+            cursor = cursor.limit(50_000)
+        hashes: list[str] = []
+        async for document in cursor:
+            for field in ("complaint_evidence", "resolution_evidence"):
+                evidence_items = document.get(field, [])
+                if not isinstance(evidence_items, list):
+                    continue
+                for item in evidence_items:
+                    if not isinstance(item, dict):
+                        continue
+                    report = item.get("integrity_report")
+                    phash = report.get("phash") if isinstance(report, dict) else None
+                    if isinstance(phash, str) and phash:
+                        hashes.append(phash)
+        return hashes
+
+    async def _inspect_legacy_attachments(
+        self,
+        attachments: list[GrievanceAttachment],
+    ) -> list[GrievanceAttachment]:
+        """Stamp legacy JSON/base64 images so they cannot bypass integrity checks."""
+        if not attachments:
+            return []
+
+        previous_phashes = await self._previous_evidence_phashes()
+        inspected: list[GrievanceAttachment] = []
+        for attachment in attachments:
+            image_bytes = base64.b64decode(attachment.data_base64, validate=True)
+            digest = hashlib.sha256(image_bytes).hexdigest()
+            duplicate = await self._is_duplicate_evidence_sha256(digest)
+            try:
+                report = self._evidence_integrity.inspect_image(
+                    image_bytes,
+                    filename=attachment.filename,
+                    sha256=digest,
+                    previously_stored_phashes=previous_phashes,
+                    is_duplicate=duplicate,
+                )
+            except EvidenceImageError as exc:
+                status_code = 422 if self._evidence_integrity.strict_reject_stale else 400
+                raise EvidenceValidationError(str(exc), status_code=status_code) from exc
+
+            inspected.append(attachment.model_copy(update={"integrity_report": report}))
+            if report.get("phash"):
+                previous_phashes.append(str(report["phash"]))
+        return inspected
+
+    async def precheck_evidence(
+        self,
+        image_bytes: bytes,
+        *,
+        filename: str,
+        capture_source: CaptureSource = "gallery_upload",
+    ) -> dict[str, Any]:
+        """Strictly verify a photo in memory with a read-only SHA-256 duplicate lookup."""
+        uploaded_at = datetime.now(timezone.utc).isoformat()
+        empty_checks = {
+            "format_valid": False,
+            "has_camera_make_model": False,
+            "has_camera_settings": False,
+            "has_capture_time": False,
+            "within_5_hours": False,
+            "no_editing_software": False,
+            "not_duplicate": True,
+        }
+        if not image_bytes or len(image_bytes) > MAX_EVIDENCE_IMAGE_BYTES:
+            return {
+                "status": "rejected",
+                "is_real_camera": False,
+                "captured_at": None,
+                "uploaded_at": uploaded_at,
+                "camera_make": None,
+                "camera_model": None,
+                "is_duplicate": False,
+                "checks": empty_checks,
+                "reasons": ["Choose an image between 1 byte and 5 MB."],
+            }
+
+        digest = hashlib.sha256(image_bytes).hexdigest()
+        duplicate = await self._is_duplicate_evidence_sha256(digest)
+        try:
+            report = self._evidence_integrity.inspect_image(
+                image_bytes,
+                filename=filename,
+                sha256=digest,
+                capture_source=capture_source,
+                is_duplicate=duplicate,
+                enforce_strict_policy=False,
+            )
+        except EvidenceImageError:
+            reasons = ["This file could not be verified as a valid image."]
+            if duplicate:
+                reasons.append("This image has already been uploaded before.")
+            return {
+                "status": "rejected",
+                "is_real_camera": False,
+                "captured_at": None,
+                "uploaded_at": uploaded_at,
+                "camera_make": None,
+                "camera_model": None,
+                "is_duplicate": duplicate,
+                "checks": {**empty_checks, "not_duplicate": not duplicate},
+                "reasons": reasons,
+            }
+
+        return {
+            "status": report["status"],
+            "is_real_camera": report["is_real_camera"],
+            "captured_at": report["captured_at"],
+            "uploaded_at": report["uploaded_at"],
+            "camera_make": report["camera_make"],
+            "camera_model": report["camera_model"],
+            "is_duplicate": report["is_duplicate"],
+            "checks": report["checks"],
+            "reasons": report["reasons"],
+        }
+
+    async def _is_duplicate_evidence_sha256(self, digest: str) -> bool:
+        """Check persisted image hashes without fetching or writing image contents."""
+        collection = getattr(self._repository, "_collection", None)
+        if collection is None:
+            return False
+        duplicate_query = {
+            "$or": [
+                {"complaint_evidence.sha256": digest},
+                {"complaint_evidence.integrity_report.sha256": digest},
+                {"resolution_evidence.sha256": digest},
+                {"resolution_evidence.integrity_report.sha256": digest},
+                {"attachments.integrity_report.sha256": digest},
+                {"resolution_attachments.integrity_report.sha256": digest},
+            ]
+        }
+        return await collection.find_one(duplicate_query, {"_id": 1}) is not None
 
     async def _resolve_before_image_attachments(
         self,
@@ -523,6 +716,7 @@ class GrievanceService:
         idempotency_key: uuid.UUID | None = None,
         image_uploads: list[Any] | None = None,
         video_upload: Any | None = None,
+        capture_sources: list[CaptureSource] | None = None,
     ) -> GrievanceResponse:
         """Create and persist a grievance with authoritative policy flags and routing status."""
         submission_key = None
@@ -727,6 +921,9 @@ class GrievanceService:
             now=now,
         )
 
+        payload = payload.model_copy(
+            update={"attachments": await self._inspect_legacy_attachments(payload.attachments)}
+        )
         uploaded_evidence_items, transient_ai_images, uploaded_paths = (
             await self._prepare_and_upload_evidence(
                 grievance_id=grievance_id,
@@ -734,8 +931,27 @@ class GrievanceService:
                 existing_attachments=payload.attachments,
                 image_uploads=image_uploads,
                 video_upload=video_upload,
+                capture_sources=capture_sources,
             )
         )
+        integrity_reports = [
+            item.integrity_report
+            for item in uploaded_evidence_items
+            if item.integrity_report is not None
+        ]
+        integrity_reports.extend(
+            attachment.integrity_report
+            for attachment in payload.attachments
+            if attachment.integrity_report is not None
+        )
+        if any(
+            report.get("trust_level") in {"suspicious", "low"}
+            for report in integrity_reports
+        ):
+            requires_human_review = True
+            auto_resolution_allowed = False
+            if initial_status != "escalated":
+                initial_status = "in_review"
 
         ai_image_inputs = [*payload.attachments, *transient_ai_images]
         image_outcomes: list[str] = []
@@ -1392,6 +1608,7 @@ class GrievanceService:
         actor: UserPublicResponse,
         image_uploads: list[Any] | None = None,
         video_upload: Any | None = None,
+        capture_sources: list[CaptureSource] | None = None,
     ) -> GrievanceResponse:
         """Officer/department proposes a resolution and moves grievance to pending_citizen_confirmation."""
         existing = await self._repository.get_by_grievance_id(grievance_id)
@@ -1411,6 +1628,8 @@ class GrievanceService:
         now = datetime.now(timezone.utc)
         history = list(existing.get("resolution_history") or [])
         attempt_number = len(history) + 1
+        inspected_attachments = await self._inspect_legacy_attachments(payload.attachments)
+        payload = payload.model_copy(update={"attachments": inspected_attachments})
         attachments_dump = [att.model_dump() for att in payload.attachments]
 
         # Apply privacy before any image provider or private before-photo read.
@@ -1434,6 +1653,7 @@ class GrievanceService:
                 existing_attachments=payload.attachments,
                 image_uploads=image_uploads,
                 video_upload=video_upload,
+                capture_sources=capture_sources,
             )
         )
         evidence_dump = [item.model_dump() for item in uploaded_evidence_items]
