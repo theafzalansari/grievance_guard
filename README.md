@@ -1,14 +1,38 @@
 # GrievanceGuard
 
-**Team ResolveX · HackFusion 4.0 · Grievance Redressal**
+**Team ResolveX · HackFusion 4.0 · Multilingual civic grievance redressal**
 
-A resident reports a burst pipe in Marathi. Water Supply can start work while Electricity checks the streetlight. Road repairs must wait for the leak to stop. If the resident disputes the repair, the same case moves up the chain with its original age, photos and deadlines intact.
+Report a problem in **Marathi, Hindi or English**, follow the work across departments and confirm whether the repair actually solved it.
 
-GrievanceGuard connects multilingual intake, policy-based routing, department tasks and citizen-verified resolution under one tracking ID.
+[![Build and tests](https://github.com/theafzalansari/team_resolve_x/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/theafzalansari/team_resolve_x/actions/workflows/ci.yml)
+[Demo walkthrough](03_Demo/README.md) · [Installation](06_Setup_Instructions/Installation_Guide.md) · [Architecture](02_Documentation/Architecture_Diagram.png) · [Presentation](05_Presentation/Project_Presentation.pptx)
 
-[Project overview](02_Documentation/Project_Overview.pdf) · [Architecture](02_Documentation/Architecture_Diagram.png) · [Demo](03_Demo/README.md) · [Test cases](04_Test_Cases/Test_Cases.pdf) · [Slides](05_Presentation/Project_Presentation.pptx) · [Installation](06_Setup_Instructions/Installation_Guide.md)
+![GrievanceGuard light-themed home page with reporting and tracking options](03_Demo/Screenshots/01-Home.png)
 
-![Citizen reviewing a proposed repair in a synthetic case](03_Demo/Screenshots/08-Review.png)
+## What happens after a burst pipe is reported?
+
+1. **The resident reviews the report.** Voice or text intake creates a draft. If connectivity drops, the browser saves the draft and checks for an existing receipt before retrying.
+2. **Departments coordinate the repair.** Water Supply fixes the pipe while Electricity inspects the streetlight. Road repairs wait until the leak stops. Staff can see who owns each task and what blocks it.
+3. **The resident checks the result.** A dispute reopens the same case with its original age, photos and deadlines. Silence triggers a reminder. A missed deadline moves responsibility up the chain.
+
+| Track the case | Confirm or dispute the repair |
+|---|---|
+| [![Light-mode citizen dashboard with a pending water leak](03_Demo/Screenshots/Citizen-Light.png)](03_Demo/Screenshots/Citizen-Light.png) | [![Light-mode repair review with confirmation and dispute actions](03_Demo/Screenshots/Review-Light.png)](03_Demo/Screenshots/Review-Light.png) |
+
+*These screenshots use synthetic cases. Select either image to see it at full size.*
+
+## Try the offline demo
+
+With Node.js 22 and Python on your PATH, run these commands from the repository root. The simulation needs no database or API keys.
+
+```sh
+npm --prefix 01_Source_Code/Frontend ci
+npm --prefix 01_Source_Code/Frontend run dev -- --config continuity.config.mjs
+```
+
+Open the [continuity lab](http://127.0.0.1:5185/continuity.html). Choose **Lose response after save**, then **Reconnect & retry** twice. The saved case count stays at one. Advance the clock to see what happens when a supervisor misses a deadline.
+
+[Project overview](02_Documentation/Project_Overview.pdf) · [Test cases](04_Test_Cases/Test_Cases.pdf) · [Sample data](04_Test_Cases/Sample_Test_Data) · [Full application setup](06_Setup_Instructions/Installation_Guide.md)
 
 ## Seven required extensions
 
