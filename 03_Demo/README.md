@@ -16,6 +16,8 @@ Open [the continuity lab](http://127.0.0.1:5185/continuity.html). This isolated 
 2. Select **No reply +24h**. A high-priority case needs human attention and remains pending.
 3. Restart the clock. Dispute at hour 1. Advance through hours 13 and 19. The supervisor and senior deadlines pass and the final event requests intervention.
 
+![Offline retry preserves one saved case while the simulated clock records both escalation deadlines](Screenshots/10-Continuity.png)
+
 ## Verify the seven extensions
 
 Run `python 01_Source_Code/Other_Files/verify.py --extensions` for the [83 focused backend checks](../04_Test_Cases/extensions.json). Use the normal application for the following walkthrough. Use synthetic cases, a disposable replica set and mock actions.

@@ -38,7 +38,7 @@ $('reset').onclick=async()=>{await clearReport(user);localStorage.removeItem('de
 const saved=await loadReport(user)
 if(saved)$('report').value=saved.draft.description
 await show(saved?'Restored from this device':'Local simulation')
-const scenarios=__SCENARIOS__
+const scenarios=JSON.parse($('clock-data').textContent)
 let step=0
 function draw(mode,index){
   step=index

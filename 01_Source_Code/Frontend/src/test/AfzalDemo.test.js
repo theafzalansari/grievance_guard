@@ -1,12 +1,11 @@
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
+import config from '../../continuity.config.mjs'
 
 it('exercises the local demo controls with the Python scenario generator', async () => {
-  const python = process.platform === 'win32' ? 'python' : 'python3'
-  vi.stubGlobal('__SCENARIOS__', JSON.parse(execFileSync(python, ['../Backend/demo_continuity.py'], { encoding: 'utf8' })))
-  document.body.innerHTML = readFileSync('continuity.html','utf8').split('<script')[0]
+  const html = readFileSync('continuity.html', 'utf8')
+  document.body.innerHTML = config.plugins[0].transformIndexHtml(html)
   await import('../../continuity-demo.js')
   const click = id => document.getElementById(id).onclick()
   const result = () => document.getElementById('result').textContent
@@ -24,5 +23,4 @@ it('exercises the local demo controls with the Python scenario generator', async
   click('next')
   expect(document.querySelectorAll('article')).toHaveLength(4)
   expect(document.body.textContent).toContain('HOUR 19')
-  vi.unstubAllGlobals()
 })
