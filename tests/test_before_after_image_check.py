@@ -35,6 +35,7 @@ from app.ai.image_check_schemas import (  # noqa: E402
 )
 from app.ai.image_check_service import BeforeAfterImageCheckService  # noqa: E402
 from app.models.grievance import GrievanceAttachment  # noqa: E402
+from tests.image_fixtures import image_bytes  # noqa: E402
 
 
 def _make_attachment(att_id: str, raw_bytes: bytes = b"fake-jpeg-bytes", mime_type: str = "image/jpeg") -> GrievanceAttachment:
@@ -371,10 +372,11 @@ async def test_department_propose_resolution_persists_hash_reuses_and_prevents_s
                 headers=_csrf_headers(adm),
             )
 
-        before_photo = _make_attachment("before-1", b"before-pothole-bytes").model_dump()
-        after_photo_v1 = _make_attachment("after-1", b"after-fixed-bytes-v1").model_dump()
-        after_photo_v1_reupload = _make_attachment("after-1b", b"after-fixed-bytes-v1").model_dump()
-        after_photo_v2 = _make_attachment("after-2", b"after-fixed-bytes-v2").model_dump()
+        fixed_image = image_bytes("JPEG", 1)
+        before_photo = _make_attachment("before-1", image_bytes("JPEG")).model_dump()
+        after_photo_v1 = _make_attachment("after-1", fixed_image).model_dump()
+        after_photo_v1_reupload = _make_attachment("after-1b", fixed_image).model_dump()
+        after_photo_v2 = _make_attachment("after-2", image_bytes("JPEG", 2)).model_dump()
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as cit:
             await cit.post(
@@ -608,8 +610,8 @@ async def test_department_propose_resolution_survives_ai_failure_and_citizen_can
                 headers=_csrf_headers(adm),
             )
 
-        before_photo = _make_attachment("b1", b"before-fail").model_dump()
-        after_photo = _make_attachment("a1", b"after-fail").model_dump()
+        before_photo = _make_attachment("b1", image_bytes("JPEG")).model_dump()
+        after_photo = _make_attachment("a1", image_bytes("JPEG", 1)).model_dump()
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as cit:
             await cit.post(
@@ -772,8 +774,8 @@ async def test_officer_propose_resolution_with_after_photo_runs_check_and_preser
                 headers=_csrf_headers(adm),
             )
 
-        before_photo = _make_attachment("b-off", b"before-officer-bytes").model_dump()
-        after_photo = _make_attachment("a-off", b"after-officer-bytes").model_dump()
+        before_photo = _make_attachment("b-off", image_bytes("JPEG")).model_dump()
+        after_photo = _make_attachment("a-off", image_bytes("JPEG", 1)).model_dump()
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as cit:
             await cit.post(

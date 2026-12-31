@@ -54,12 +54,13 @@ from app.services.emailjs_service import EmailJSService  # noqa: E402
 from app.services.grievance_service import GrievanceService  # noqa: E402
 from app.services.notification_service import NotificationService  # noqa: E402
 from app.services.sla_service import SlaService  # noqa: E402
+from tests.image_fixtures import image_bytes  # noqa: E402
 from tests.test_phase14_resolution_dispute import _build_phase14_db  # noqa: E402
 
-VALID_JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"synthetic-jpeg-payload-"
-VALID_JPEG_ALT_BYTES = b"\xff\xd8\xff\xe1" + b"different-jpeg-payload-"
-VALID_PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"synthetic-png-payload-"
-VALID_WEBP_BYTES = b"RIFF\x24\x00\x00\x00WEBP" + b"vp8-payload"
+VALID_JPEG_BYTES = image_bytes("JPEG")
+VALID_JPEG_ALT_BYTES = image_bytes("JPEG", 1)
+VALID_PNG_BYTES = image_bytes("PNG", 2)
+VALID_WEBP_BYTES = image_bytes("WEBP", 3)
 
 
 def _make_attachment(
