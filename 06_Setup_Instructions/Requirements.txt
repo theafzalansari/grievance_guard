@@ -1,0 +1,2 @@
+# Python 3.12. Frontend dependencies are locked in 01_Source_Code/Frontend/package-lock.json.
+-r ../01_Source_Code/Backend/requirements.txt

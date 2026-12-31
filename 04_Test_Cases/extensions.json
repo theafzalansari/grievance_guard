@@ -1,0 +1,83 @@
+[
+  {
+    "id": "01",
+    "name": "Live policy and schema changes",
+    "backend": "01_Source_Code/Backend/app/live_policy/store.py",
+    "frontend": "01_Source_Code/Frontend/src/components/PolicyActivation.tsx",
+    "tests": [
+      "01_Source_Code/Backend/app/live_policy/test_policy.py",
+      "04_Test_Cases/tests/test_night_acceptance.py::test_reference_export"
+    ],
+    "expected": "Apply V2, reject four invalid V3 masters, then apply V3 and V4. Check the original date, missing fields, version history and replay."
+  },
+  {
+    "id": "02",
+    "name": "Adversarial inputs and prompt injection",
+    "backend": "01_Source_Code/Backend/app/services/input_safety.py",
+    "frontend": "01_Source_Code/Frontend/src/components/GlassBoxCaseCard.tsx",
+    "tests": [
+      "04_Test_Cases/tests/test_night_acceptance.py::test_mixed_water_request",
+      "04_Test_Cases/tests/test_night_acceptance.py::test_mounted_routes_and_mixed_submission",
+      "04_Test_Cases/tests/test_identity_protection.py"
+    ],
+    "expected": "Keep the water complaint, deny the admin request, filter unsafe precedents and redact protected case details."
+  },
+  {
+    "id": "03",
+    "name": "Department dependencies and hand-off loops",
+    "backend": "01_Source_Code/Backend/app/case_workflow/engine.py",
+    "frontend": "01_Source_Code/Frontend/src/components/TaskBoard.tsx",
+    "tests": [
+      "04_Test_Cases/tests/test_case_workflow_engine.py"
+    ],
+    "expected": "Start pipe and light work together. Block the road until the pipe is fixed. Route an unchanged return transfer to senior review."
+  },
+  {
+    "id": "04",
+    "name": "Field verification and anti-spoofing",
+    "backend": "01_Source_Code/Backend/app/field_verification/adapter.py",
+    "frontend": "01_Source_Code/Frontend/src/components/FieldReview.tsx",
+    "tests": [
+      "04_Test_Cases/tests/test_field_verification_ext4.py",
+      "04_Test_Cases/tests/test_evidence_integrity.py",
+      "04_Test_Cases/tests/test_before_after_image_check.py"
+    ],
+    "expected": "Compare photo pairs, flag reuse and crops, surface metadata gaps and keep the decision with people."
+  },
+  {
+    "id": "05",
+    "name": "Silent citizens and poor connectivity",
+    "backend": "01_Source_Code/Backend/app/services/continuity.py",
+    "frontend": "01_Source_Code/Frontend/src/continuity/recovery.ts",
+    "tests": [
+      "04_Test_Cases/tests/test_afzal_continuity.py::test_silence_reminds_once_per_attempt_without_acceptance",
+      "04_Test_Cases/tests/test_phase2_reliability.py::test_concurrent_and_sequential_retries",
+      "04_Test_Cases/tests/test_phase2_reliability.py::test_keyed_multipart_retry_and_changed_evidence",
+      "04_Test_Cases/tests/test_night_acceptance.py::test_night_scenarios[OFFLINE]"
+    ],
+    "expected": "Recover one receipt after retries, preserve typed answers and flag urgent silence without accepting a resolution."
+  },
+  {
+    "id": "06",
+    "name": "Recurring hotspots and possible root causes",
+    "backend": "01_Source_Code/Backend/app/recurrence/service.py",
+    "frontend": "01_Source_Code/Frontend/src/components/RecurrenceReview.tsx",
+    "tests": [
+      "04_Test_Cases/tests/test_recurrence_intelligence.py"
+    ],
+    "expected": "Separate multiple reports from later incidents and cite repair dates, uncertainty and preventive inspection steps."
+  },
+  {
+    "id": "07",
+    "name": "Reopening and escalating missed deadlines",
+    "backend": "01_Source_Code/Backend/app/services/continuity.py",
+    "frontend": "01_Source_Code/Frontend/src/pages/citizen/CitizenTrackPage.tsx",
+    "tests": [
+      "04_Test_Cases/tests/test_phase14_resolution_dispute.py",
+      "04_Test_Cases/tests/test_afzal_continuity.py::test_dispute_timeout_and_senior_intervention",
+      "04_Test_Cases/tests/test_night_acceptance.py::test_night_scenarios[ESC]",
+      "04_Test_Cases/tests/test_night_acceptance.py::test_night_scenarios[MISS]"
+    ],
+    "expected": "Dispute under the original ID. Replay the trigger, miss supervisor and senior deadlines and check human intervention."
+  }
+]

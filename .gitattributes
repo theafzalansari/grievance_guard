@@ -1,0 +1,5 @@
+# Preserve binary submission files across Windows and Linux checkouts.
+*.pdf binary
+*.pptx binary
+*.png binary
+*.zip binary

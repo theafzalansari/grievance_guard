@@ -6,14 +6,12 @@
 
 # Dependencies
 node_modules/
-frontend/node_modules/
+.worktrees/
 
 # Python virtual environments & caches
 .venv/
 venv/
 env/
-backend/.venv/
-backend/venv/
 __pycache__/
 *.py[cod]
 *$py.class
@@ -25,8 +23,7 @@ dist/
 build/
 
 # Frontend build artifacts
-frontend/dist/
-frontend/dist-ssr/
+dist-ssr/
 *.local
 
 # Logs & OS files

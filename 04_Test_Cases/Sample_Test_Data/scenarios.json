@@ -1,0 +1,74 @@
+[
+  {
+    "id": "OFFLINE",
+    "basis": "provisional",
+    "initial": {
+      "queued_policy": "V2",
+      "category": "C001",
+      "answers": {
+        "landmark": "SYN-A"
+      }
+    },
+    "events": [
+      "disconnect",
+      "queue confirmed report",
+      "restart client",
+      "activate V4",
+      "reconnect twice"
+    ],
+    "expect": {
+      "preserve_draft": true,
+      "one_logical_report": true,
+      "missing_under_V4": [
+        "access_blocked",
+        "days_seen"
+      ],
+      "no_stale_authority": true
+    }
+  },
+  {
+    "id": "ESC",
+    "basis": "lab",
+    "initial": {
+      "version": "V4",
+      "category": "C001",
+      "level": "department",
+      "trigger": "dispute",
+      "time_basis": "UTC"
+    },
+    "events": [
+      "2026-12-29T09:00Z event D1",
+      "2026-12-29T09:01Z replay D1",
+      "2026-12-29T21:01Z missed supervisor timer E1",
+      "2026-12-30T03:02Z missed senior timer E2"
+    ],
+    "expect": {
+      "first_deadline": "2026-12-29T21:00Z",
+      "replay_deadline": "2026-12-29T21:00Z",
+      "second_deadline": "2026-12-30T03:01Z",
+      "final": "human intervention",
+      "age_reset": false
+    }
+  },
+  {
+    "id": "MISS",
+    "basis": "lab",
+    "initial": {
+      "version": "V3",
+      "category": "C001",
+      "level": "department",
+      "trigger": "missed deadline",
+      "time_basis": "UTC"
+    },
+    "events": [
+      "2026-12-29T09:00Z breach B1",
+      "repeat B1",
+      "2026-12-29T10:00Z distinct dispute D2"
+    ],
+    "expect": {
+      "first_deadline": "2026-12-30T09:00Z",
+      "second_deadline": "2026-12-29T22:00Z",
+      "age_reset": false
+    }
+  }
+]
