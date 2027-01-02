@@ -114,7 +114,9 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        aria-label={t('notifications.bellLabel')}
+        aria-label={unreadCount > 0
+          ? `${t('notifications.bellLabel')} (${unreadCount} ${t('notifications.unread').toLowerCase()})`
+          : t('notifications.bellLabel')}
         aria-expanded={open}
         className="relative inline-flex items-center justify-center cursor-pointer"
         style={{

@@ -104,10 +104,12 @@ class GroqClient:
 
     @property
     def is_configured(self) -> bool:
-        return bool(self._api_key)
+        return bool(self._api_key) and not any(
+            marker in self._api_key.lower() for marker in ("your_groq_api_key", "placeholder", "<")
+        )
 
     def _require_key(self) -> str:
-        if not self._api_key:
+        if not self.is_configured:
             raise GroqNotConfiguredError(
                 "Voice Companion is not configured (GROQ_API_KEY missing)."
             )
@@ -153,6 +155,8 @@ class GroqClient:
         except ValueError as exc:
             raise GroqMalformedResponseError("Speech service returned invalid JSON.") from exc
 
+        if not isinstance(payload, dict):
+            raise GroqMalformedResponseError("Invalid speech response.")
         transcript = str(payload.get("text") or "").strip()
         if not transcript:
             raise GroqMalformedResponseError("No speech was detected in the recording.")

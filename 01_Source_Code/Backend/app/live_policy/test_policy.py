@@ -325,3 +325,24 @@ def test_privacy_boundary(monkeypatch, caplog):
         bad = client.post("/live-policy/evaluate", json={"answers": private})
         assert bad.status_code == 422
         assert private not in bad.text
+
+
+def test_standalone_activation_returns_actionable_error(root):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from pymongo.errors import OperationFailure
+    from .router import router, get_database, require_admin
+
+    class Standalone(MemoryDatabase):
+        async def with_transaction(self, callback):
+            raise OperationFailure("transaction failed", code=20)
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_database] = Standalone
+    app.dependency_overrides[require_admin] = lambda: True
+    uploads = [("files", (name, data, "text/csv")) for name, data in files(root, "V2").items()]
+    response = TestClient(app).post("/live-policy/V2/activate", files=uploads)
+    assert response.status_code == 503
+    assert "replica set" in response.json()["detail"]
+    assert "Atlas M0" in response.json()["detail"]

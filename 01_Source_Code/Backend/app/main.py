@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 
 from app.agents.observability import shutdown_langfuse
+from app.ai.gemini_client import GeminiClient
+from app.voice.groq_client import GroqClient
 from app.api.health import router as health_router
 from app.api.router import api_router
 from app.core.config import get_settings
@@ -27,7 +29,12 @@ logger = logging.getLogger(__name__)
 async def lifespan(_app: FastAPI):
     """Initialize MongoDB connection, run dataset ingestion, and close on shutdown."""
     settings = get_settings()
-    if settings.voice_companion_enabled and not (settings.groq_api_key and settings.groq_api_key.strip()):
+    groq_ready = GroqClient(api_key=settings.groq_api_key).is_configured
+    logging.getLogger("uvicorn.error").info(
+        "AI provider keys configured: Gemini=%s Groq=%s",
+        not GeminiClient._is_placeholder_key(settings.gemini_api_key), groq_ready,
+    )
+    if settings.voice_companion_enabled and not groq_ready:
         logger.warning(
             "Voice Companion is enabled, but GROQ_API_KEY is not configured; Groq STT and chat endpoints will return 503."
         )

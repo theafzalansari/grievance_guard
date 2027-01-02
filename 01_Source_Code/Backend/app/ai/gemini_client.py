@@ -100,7 +100,7 @@ class GeminiClient:
 
     @staticmethod
     def _is_placeholder_key(key: str | None) -> bool:
-        if not key:
+        if not key or not key.strip():
             return True
         lowered = key.lower()
         return (
@@ -111,13 +111,16 @@ class GeminiClient:
 
     def _get_client(self) -> genai.Client:
         if self._is_placeholder_key(self._api_key):
-            raise GeminiNotConfiguredError("Gemini API key is not configured.")
+            raise GeminiNotConfiguredError("Gemini API key is not configured. Please continue manually.")
         if self._client is None:
             timeout_ms = max(1000, int(self._timeout_seconds * 1000))
-            self._client = genai.Client(
-                api_key=self._api_key,
-                http_options=types.HttpOptions(timeout=timeout_ms),
-            )
+            try:
+                self._client = genai.Client(
+                    api_key=self._api_key,
+                    http_options=types.HttpOptions(timeout=timeout_ms),
+                )
+            except (TypeError, ValueError) as exc:
+                raise GeminiAuthError("AI configuration is invalid. Please continue manually.") from exc
         return self._client
 
     async def generate_structured_intake(self, prompt: str) -> GeminiExtractedPayload:

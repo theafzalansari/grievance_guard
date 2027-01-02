@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from .gates import evaluate_record
 from .snapshot import PolicyError, Snapshot, Version, original_policy, parse_snapshot
@@ -18,6 +18,10 @@ INPUTS = {
         "department_id", "assigned_department", "live_policy_decision", "live_policy_safeguards",
     )
 }
+
+
+class ReplicaSetRequired(Exception):
+    pass
 
 
 class PolicyConflict(Exception):
@@ -73,6 +77,13 @@ class PolicyStore:
                 return await session.with_transaction(publish)
         except DuplicateKeyError:
             raise PolicyConflict("Concurrent policy activation") from None
+        except OperationFailure as exc:
+            if exc.code != 20:
+                raise
+            raise ReplicaSetRequired(
+                "Live policy activation requires MongoDB transactions. "
+                "Initialize a replica set or connect to MongoDB Atlas M0, then retry."
+            ) from exc
 
     async def _refresh_cases(self, policy, now, session):
         collection = self.database["grievances"]

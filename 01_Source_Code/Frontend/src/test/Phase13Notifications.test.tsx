@@ -103,7 +103,7 @@ describe('Phase 13 Unified Notification Bell & Role UI', () => {
       expect(screen.getByTestId('notification-unread-badge')).toHaveTextContent('2')
     })
 
-    await user.click(screen.getByRole('button', { name: 'Notifications' }))
+    await user.click(screen.getByRole('button', { name: 'Notifications (2 unread)' }))
     await waitFor(() => {
       expect(screen.getByText('Grievance Submitted Successfully')).toBeInTheDocument()
       expect(screen.getByText('Department Assigned')).toBeInTheDocument()
@@ -112,6 +112,7 @@ describe('Phase 13 Unified Notification Bell & Role UI', () => {
     await user.click(screen.getByRole('button', { name: /Mark all as read/i }))
     await waitFor(() => {
       expect(markAllSpy).toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
     })
 
     await user.click(screen.getByText('Grievance Submitted Successfully'))

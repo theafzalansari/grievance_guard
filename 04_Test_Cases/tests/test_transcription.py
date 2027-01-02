@@ -32,7 +32,7 @@ from app.ai.transcription_service import (  # noqa: E402
 from app.ai.transcription_schemas import GeminiTranscriptionPayload  # noqa: E402
 from app.api.ai_intake import get_transcription_service  # noqa: E402
 from app.main import app  # noqa: E402
-from app.voice.groq_client import GroqClient, GroqUnavailableError  # noqa: E402
+from app.voice.groq_client import GroqClient, GroqRateLimitError, GroqUnavailableError  # noqa: E402
 
 URL = "/api/v1/ai/intake/transcribe"
 WAV_HEADERS = {"Content-Type": "audio/wav"}
@@ -364,6 +364,8 @@ def test_gemini_failures_map_to_http_statuses(error: Exception, expected_status:
 @pytest.mark.parametrize(
     "error",
     [
+        GeminiQuotaError("quota"),
+        GeminiTimeoutError("slow"),
         GeminiAuthError("AI service authentication failed."),
         GeminiUnavailableError("AI service is temporarily unavailable."),
     ],
@@ -544,3 +546,14 @@ def test_gemini_client_transcribe_audio_success_and_not_configured() -> None:
                 audio_bytes=b"x", mime_type="audio/wav", language_hint=None, timeout_seconds=5
             )
         )
+
+
+def test_groq_quota_during_fallback_preserves_manual_option():
+    groq = MagicMock(spec=GroqClient)
+    groq.is_configured = True
+    groq.transcribe_audio = AsyncMock(side_effect=GroqRateLimitError("private provider text"))
+    client, _ = build_client(side_effect=GeminiNotConfiguredError("missing"), groq_client=groq)
+    response = client.post(URL, content=make_wav(), headers=WAV_HEADERS)
+    assert response.status_code == 429
+    assert "Type your complaint" in response.json()["detail"]
+    assert "private provider text" not in response.text

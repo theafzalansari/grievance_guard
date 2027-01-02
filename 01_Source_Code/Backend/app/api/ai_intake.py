@@ -1,4 +1,6 @@
 """AI-assisted citizen intake analysis REST endpoint."""
+import asyncio
+
 from app.api.auth_deps import get_optional_current_user
 from app.services import ai_scope
 from app.services.identity import redact
@@ -132,7 +134,11 @@ async def analyze_citizen_intake(
             raise
 
     try:
-        result = await run_analysis()
+        # Leave room for a JSON response before the UI's 30-second deadline.
+        async with asyncio.timeout(27):
+            result = await run_analysis()
+    except TimeoutError as exc:
+        raise HTTPException(504, "AI analysis timed out. Please continue manually.") from exc
     except (GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -344,14 +350,18 @@ async def transcribe_citizen_audio(
     """Return a transcript for citizen review. Never stores audio or creates a grievance."""
     try:
         audio_bytes = await _read_body_with_limit(request, service.max_audio_bytes)
-        result = await service.transcribe(
-            audio_bytes=audio_bytes,
-            content_type=request.headers.get("content-type"),
-            language=language,
-        )
+        # Bound retries across providers within the browser's 60-second limit.
+        async with asyncio.timeout(57):
+            result = await service.transcribe(
+                audio_bytes=audio_bytes,
+                content_type=request.headers.get("content-type"),
+                language=language,
+            )
         if ai_scope.blocked(result.transcript):
             raise HTTPException(status_code=422, detail=ai_scope.refusal(language))
         return result
+    except TimeoutError as exc:
+        raise HTTPException(504, "Dictation timed out. Please type your complaint.") from exc
     except TranscriptionInputError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except (GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError) as exc:

@@ -97,3 +97,17 @@ def test_dashboard_summary_returns_503_when_db_unavailable() -> None:
     client = TestClient(app)
     resp = client.get("/api/v1/dashboard/summary")
     assert resp.status_code == 503
+
+
+def test_dashboard_counts_include_records_beyond_first_5000():
+    import asyncio
+    from app.database.grievance_repository import GrievanceRepository
+
+    db = RichInMemoryDatabase()
+    db["grievances"]._docs.extend([{"status": "submitted", "department_id": "D1"}] * 5000)
+    db["grievances"]._docs.extend([{"status": "closed", "department_id": "D2"}, {}])
+    repo = GrievanceRepository(db)
+    assert asyncio.run(repo.get_status_counts()) == {
+        "total_grievances": 5002, "pending_review": 5000, "resolved": 1,
+    }
+    assert asyncio.run(repo.get_department_grievance_counts()) == {"D1": 5000, "D2": 1}

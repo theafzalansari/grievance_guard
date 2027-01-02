@@ -11,13 +11,15 @@ import sys
 import unicodedata
 import wave
 
-from app.ai.gemini_client import GeminiClient
 from app.ai.transcription_schemas import GeminiTranscriptionPayload, TranscribeResponse
 from app.models.grievance import GrievanceLanguage
-from app.voice.groq_client import GroqClient, GroqError
+from app.voice.groq_client import GroqClient, GroqError, GroqRateLimitError, GroqTimeoutError
 from app.ai.gemini_client import (
     GeminiAuthError,
+    GeminiClient,
     GeminiNotConfiguredError,
+    GeminiQuotaError,
+    GeminiTimeoutError,
     GeminiUnavailableError,
 )
 
@@ -156,6 +158,7 @@ class TranscriptionService:
                 "The recording is too quiet. Check your microphone and speak closer to it.",
             )
 
+        used_groq = False
         try:
             payload = await self._gemini.transcribe_audio(
                 audio_bytes=audio_bytes,
@@ -163,7 +166,10 @@ class TranscriptionService:
                 language_hint=language,
                 timeout_seconds=self._timeout,
             )
-        except (GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError) as exc:
+        except (
+            GeminiNotConfiguredError, GeminiAuthError, GeminiUnavailableError,
+            GeminiQuotaError, GeminiTimeoutError,
+        ):
             if self._groq is None or not self._groq.is_configured:
                 raise
             try:
@@ -177,7 +183,12 @@ class TranscriptionService:
                     "Groq transcription fallback failed: %s",
                     type(fallback_error).__name__,
                 )
-                raise exc from fallback_error
+                if isinstance(fallback_error, GroqRateLimitError):
+                    raise GeminiQuotaError("Dictation limit reached. Type your complaint or retry later.") from fallback_error
+                if isinstance(fallback_error, GroqTimeoutError):
+                    raise GeminiTimeoutError("Dictation timed out. Type your complaint or retry.") from fallback_error
+                raise GeminiUnavailableError("Unable to reach the voice service. Please type your complaint.") from fallback_error
+            used_groq = True
             payload = GeminiTranscriptionPayload(
                 speech_detected=bool(transcript.strip()),
                 transcript=transcript,
@@ -199,7 +210,8 @@ class TranscriptionService:
         script_language = language if language is not None else payload.detected_language
         first_script_ratio = devanagari_letter_ratio(transcript)
         if (
-            script_language in {"Hindi", "Marathi"}
+            not used_groq
+            and script_language in {"Hindi", "Marathi"}
             and first_script_ratio < MIN_DEVANAGARI_LETTER_RATIO
         ):
             retry_payload = await self._gemini.transcribe_audio(

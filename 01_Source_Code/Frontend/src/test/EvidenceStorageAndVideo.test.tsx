@@ -221,11 +221,12 @@ describe('Hybrid Evidence Storage & Video Upload Frontend', () => {
       </MemoryRouter>,
     )
 
-    await user.type(screen.getByPlaceholderText(/Water pipeline leakage/i), 'Waterlogged pothole road')
-    await user.type(
-      screen.getByPlaceholderText(/Describe the issue/i),
-      'Large road pothole flooding with rainwater near school.',
-    )
+    fireEvent.change(screen.getByPlaceholderText(/Water pipeline leakage/i), {
+      target: { value: 'Waterlogged pothole road' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/Describe the issue/i), {
+      target: { value: 'Large road pothole flooding with rainwater near school.' },
+    })
 
     const vidInput = screen.getByLabelText('Choose Video') as HTMLInputElement
     const clip = new File([new Uint8Array(2048)], 'clip.mp4', { type: 'video/mp4' })
