@@ -89,7 +89,7 @@ class DatabaseManager:
             if self._client is not None:
                 await self._client.close()
                 self._client = None
-            logger.warning("MongoDB connection failed: %s", exc)
+            logger.warning("MongoDB connection failed: %s", type(exc).__name__)
             return False
 
     async def ensure_indexes(self) -> None:

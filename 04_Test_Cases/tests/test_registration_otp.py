@@ -22,6 +22,21 @@ def _reg_payload(email: str = "otp.citizen@example.com") -> dict[str, object]:
     }
 
 
+def test_production_registration_requires_otp() -> None:
+    settings = Settings(app_env="production", registration_otp_mode="emailjs")
+    database = InMemoryDatabase()
+    app.dependency_overrides[get_database] = lambda: database
+    app.dependency_overrides[get_settings] = lambda: settings
+    try:
+        response = TestClient(app).post("/api/v1/auth/register", json=_reg_payload())
+        assert response.status_code == 403
+        assert "set-cookie" not in response.headers
+        assert response.headers["cache-control"] == "private, no-store"
+    finally:
+        app.dependency_overrides.pop(get_database)
+        app.dependency_overrides.pop(get_settings)
+
+
 @pytest.mark.anyio
 async def test_registration_otp_full_lifecycle_and_security_controls() -> None:
     fake_db = InMemoryDatabase()

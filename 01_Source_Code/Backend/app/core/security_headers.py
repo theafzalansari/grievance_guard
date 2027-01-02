@@ -24,6 +24,8 @@ class SecurityHeaders:
         async def protected_send(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
+                if scope["path"].startswith("/api/"):
+                    headers["Cache-Control"] = "private, no-store"
                 docs = scope["path"] in {"/docs", "/redoc", "/docs/oauth2-redirect"}
                 headers["Content-Security-Policy"] = _BASE + (_DOCS if docs else "")
                 headers["X-Frame-Options"] = "DENY"

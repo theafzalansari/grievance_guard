@@ -128,6 +128,8 @@ async def register_citizen(
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
     """Create a citizen account (role is always 'citizen') and issue HttpOnly session cookies."""
+    if settings.app_env == "production":
+        raise HTTPException(status_code=403, detail="Use the registration OTP flow.")
     try:
         access_token, refresh_token, csrf_token, user = await service.register_citizen(payload)
     except DuplicateUserEmailError as exc:

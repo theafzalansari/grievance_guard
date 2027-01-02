@@ -1,0 +1,70 @@
+services:
+  - type: web
+    name: grievanceguard-api
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r 01_Source_Code/Backend/requirements.txt
+    startCommand: python -m uvicorn app.main:app --app-dir 01_Source_Code/Backend --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health/ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: APP_ENV
+        value: "production"
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_COOKIE_SAMESITE
+        value: "lax"
+      - key: AUTH_REQUIRED_FOR_OFFICER_ROUTES
+        value: "true"
+      - key: SUPABASE_STORAGE_ENABLED
+        value: "true"
+      - key: REGISTRATION_OTP_MODE
+        value: "emailjs"
+      - key: EMAILJS_ENABLED
+        value: "true"
+      - key: EMAILJS_AUTH_ENABLED
+        value: "true"
+      - key: EMAILJS_NOTIFICATIONS_ENABLED
+        value: "true"
+      - key: LANGFUSE_ENABLED
+        value: "false"
+      - key: SLA_SCHEDULER_ENABLED
+        value: "true"
+      - key: DATASET_INGESTION_ENABLED
+        value: "true"
+      - key: CORS_ORIGINS
+        value: ""
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DATABASE
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: EMAILJS_SERVICE_ID
+        sync: false
+      - key: EMAILJS_TEMPLATE_AUTH
+        sync: false
+      - key: EMAILJS_TEMPLATE_GRIEVANCE_NOTIFICATIONS
+        sync: false
+      - key: EMAILJS_PUBLIC_KEY
+        sync: false
+      - key: EMAILJS_PRIVATE_KEY
+        sync: false
+      - key: AUTH_SECRET_KEY
+        generateValue: true
+      - key: ANALYSIS_TOKEN_SECRET
+        generateValue: true

@@ -28,7 +28,9 @@ def _build_health_payload(settings: Settings) -> HealthResponse:
             connected=connected,
             status="connected" if connected else "disconnected",
             database=settings.mongodb_database,
-            error=None if connected else db_manager.last_error,
+            error=None if connected else (
+                "Database unavailable" if settings.app_env == "production" else db_manager.last_error
+            ),
         ),
         ai=AIHealthStatus(
             gemini_configured=gemini_configured,
