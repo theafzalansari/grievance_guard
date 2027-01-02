@@ -27,11 +27,21 @@ function securityHeaders(api: string, dev: boolean) {
 }
 
 export default defineConfig(({ mode }) => {
-  const api = loadEnv(mode, process.cwd()).VITE_API_BASE_URL || 'http://localhost:8000'
+  const api = mode === 'production' ? '/' : loadEnv(mode, process.cwd()).VITE_API_BASE_URL || 'http://localhost:8000'
   const headers = securityHeaders(api, false)
   return {
     plugins: [
       react(), tailwindcss(),
+      {
+        name: 'browser-router-origin',
+        apply: 'build',
+        transform(code, id) {
+          // React Router's browser bundle contains synthetic fallback URL bases.
+          if (id.includes('/node_modules/react-router/dist/')) {
+            return code.replaceAll('"http://localhost"', 'window.location.origin')
+          }
+        },
+      },
       {
         name: 'static-security-headers',
         generateBundle() {

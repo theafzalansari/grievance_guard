@@ -1,9 +1,10 @@
-const DEFAULT_API_BASE_URL = 'http://localhost:8000'
-const DEFAULT_TIMEOUT_MS = 15000
+const DEFAULT_TIMEOUT_MS = import.meta.env.PROD ? 90000 : 15000
 
-export const API_BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
-  DEFAULT_API_BASE_URL
+// Production uses the browser's origin for both session cookies and the CSRF cookie.
+export const API_BASE_URL: string = import.meta.env.PROD
+  ? ''
+  : (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
+    'http://localhost:8000'
 
 export class ApiError extends Error {
   readonly status: number
