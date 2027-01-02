@@ -19,6 +19,7 @@ const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+(distr
 export default function IssueLocationPicker({ district, taluka, pin, onChange, onClose }: Props) {
   const [map, setMap] = useState<LeafletMap | null>(null)
   const [point, setPoint] = useState(pin)
+  const [centerAttempt, setCenterAttempt] = useState(0)
   const [message, setMessage] = useState('')
   const [accuracy, setAccuracy] = useState<number>()
   const action = useRef(0)
@@ -50,14 +51,16 @@ export default function IssueLocationPicker({ district, taluka, pin, onChange, o
           && normalize(c.taluka) === normalize(taluka))
         if (center) map.setView(pair(center), 13, { animate: false })
         setMessage(center ? 'Approximate taluka center. Move the map to the issue.' : 'Search a public place or move the map to the issue.')
-      }).catch(() => {})
+      }).catch(() => {
+        if (!controller.signal.aborted && !moved.current) setMessage('Taluka center unavailable. Move the map or retry.')
+      })
     }
     return () => {
       action.current++
       controller.abort()
       map.off('moveend', read).off('dragstart', manual).off('click', tap)
     }
-  }, [map, district, taluka, pin])
+  }, [map, district, taluka, pin, centerAttempt])
 
   function locate() {
     if (!navigator.geolocation) { setMessage('Location unavailable. Move the map instead.'); return }
@@ -97,7 +100,8 @@ export default function IssueLocationPicker({ district, taluka, pin, onChange, o
         <LocateFixed size={17}/> Use my location
       </button>
     </div>
-    <div role="status">{message} {accuracy !== undefined && 'GPS accuracy ±' + accuracy + ' m'}</div>
+    <div role="status">{message} {message.startsWith('Taluka center unavailable') &&
+      <button type="button" className="underline" onClick={() => { setMessage(''); setCenterAttempt(n => n + 1) }}>Retry</button>} {accuracy !== undefined && 'GPS accuracy ±' + accuracy + ' m'}</div>
     {point && <span className="tabular-nums">{point.latitude.toFixed(6)}, {point.longitude.toFixed(6)}</span>}
     <div className="gg-site-row">
       <button type="button" className="gg-site-confirm" disabled={!map || !point || map.getZoom() < 16}

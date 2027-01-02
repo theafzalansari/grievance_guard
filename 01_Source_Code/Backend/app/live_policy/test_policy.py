@@ -160,7 +160,16 @@ def test_policy_endpoints(root):
     prefix = "/live-policy"
     assert len(client.get(prefix + "/categories").json()["categories"]) == 30
     uploads = [("files", (name, payload, "text/csv")) for name, payload in files(root, "V2").items()]
+    before = deepcopy(database["grievances"].records)
+    assert client.post(prefix + "/V2/preview", files=uploads[:2]).status_code == 422
+    preview = client.post(prefix + "/V2/preview", files=uploads).json()
+    assert preview["changed"] and preview["count"] == 1
+    assert preview["samples"][0]["submitted"] == "2026-12-20"
+    assert preview["samples"][0]["due"] == "2026-12-24"
+    assert preview["missing"] == [] and "Square" not in str(preview)
+    assert database["grievances"].records == before and not database["live_policy"].records
     response = client.post(prefix + "/V2/activate", files=uploads)
+    assert not client.post(prefix + "/V2/preview", files=uploads).json()["changed"]
     assert response.status_code == 200
     assert response.json()["decisions"]["open"]["due_date"] == "2026-12-24"
     assert client.get(prefix + "/versions").json()["active"] == "V2"

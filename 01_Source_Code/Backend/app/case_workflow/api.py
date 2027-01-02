@@ -51,7 +51,7 @@ async def load(db, gid, user):
 def view(flow, revision):
     return {"revision": revision, "tasks": [
         {"key": key, "owner": t.owner, "deadline": t.deadline,
-         "status": flow.status(key), "blocked_by": flow.blockers(key),
+         "required": t.required, "status": flow.status(key), "blocked_by": flow.blockers(key),
          "history": t.transfers, **flow.impact(key)} for key, t in flow.tasks.items()
     ] if flow else []}
 

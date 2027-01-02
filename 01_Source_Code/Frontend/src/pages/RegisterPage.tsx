@@ -228,7 +228,7 @@ export function RegisterPage() {
                   </label>
 
                   <Button type="submit" variant="primary" disabled={submitting}>
-                    {submitting ? t('auth.creatingAccount') : t('auth.registerBtn')}
+                    {error && !submitting && 'Retry / '}{submitting ? t('auth.creatingAccount') : t('auth.registerBtn')}
                     <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
                   </Button>
                 </form>
@@ -263,7 +263,7 @@ export function RegisterPage() {
                   </p>
 
                   <Button type="submit" variant="primary" disabled={submitting || otp.length !== 6}>
-                    {submitting ? t('otp.verifyingBtn') : t('otp.verifyBtn')}
+                    {error && !submitting && 'Retry / '}{submitting ? t('otp.verifyingBtn') : t('otp.verifyBtn')}
                     <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
                   </Button>
 

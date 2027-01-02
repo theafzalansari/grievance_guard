@@ -1,3 +1,4 @@
+import * as client from '../services/apiClient'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -123,6 +124,13 @@ describe('Phase 14 Citizen-Verified Resolution, Dispute & Modal View', () => {
       total_pages: 1,
     })
     vi.spyOn(grievanceService, 'fetchGrievanceById').mockResolvedValue(mockGrievance)
+    const pipe = { key: 'Pipe', owner: 'D002', status: 'open', blocked_by: [], history: [], deadline: mockGrievance.created_at }
+    const taskApi = vi.spyOn(client, 'apiGet')
+    taskApi.mockImplementation(async path => {
+      if (path.includes('/case-workflows/')) return { revision: 1, tasks: [pipe] }
+      throw Error('No extra data')
+    })
+    vi.spyOn(client, 'apiPost').mockResolvedValue({ revision: 2, tasks: [{ ...pipe, status: 'done' }] })
     const proposeSpy = vi
       .spyOn(grievanceService, 'proposeGrievanceResolution')
       .mockResolvedValue({
@@ -150,6 +158,11 @@ describe('Phase 14 Citizen-Verified Resolution, Dispute & Modal View', () => {
       expect(screen.getByText('Grievance Record · GG-2026-000141')).toBeInTheDocument()
     })
 
+    expect(await screen.findByText(/Resolution and closure blocked by Pipe/)).toHaveTextContent('D002')
+    expect(screen.getByRole('button', { name: /Submit Resolution Proposal/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Mark resolved/i })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Complete Pipe' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Mark resolved/i })).toBeEnabled())
     await user.type(
       screen.getByPlaceholderText(/Describe the resolution actions taken/i),
       'Replaced faulty LED driver.',

@@ -31,11 +31,12 @@ export function EvidenceReview({ record, policy, result }: {
         Department: policy.department_id, Assignee: restricted ? 'Withheld' : policy.assignee,
         Taluka: restricted ? 'Withheld' : record.location.taluka,
         'SLA (days)': policy.sla_days, 'Due at': policy.due_at, 'Escalation (hours)': policy.escalation_hours,
-        'Human review': policy.requires_human_review ? 'Required' : 'Standard',
+        'Human review': 'Required',
       }).map(([label, value]) => <div key={label}><dt className="text-sm text-[var(--color-muted)]">{label}</dt><dd>{value ?? 'Unavailable'}</dd></div>)}
     </dl>
     <strong>{!permitted ? 'Officer review required · comparison withheld' : !result ? 'Awaiting evidence comparison'
       : result.outcome === 'request_more_evidence' ? 'Request more evidence' : 'Officer review required'}</strong>
+    <p>An officer must review any differences or possible reuse. Missing metadata leaves the source uncertain and cannot establish misconduct.</p>
     {permitted && groups.map(([heading, values]) => values?.length ? <div key={heading}>
       <h4>{heading}</h4><ul className="list-disc pl-5">{values.map((code, i) => <li key={i}>{labels.get(code) ?? 'Additional signal requires review'}</li>)}</ul>
     </div> : null)}

@@ -12,6 +12,7 @@ export function AdminOfficerDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     fetchAdminOfficerDetail(userId, controller.signal)
@@ -27,10 +28,10 @@ export function AdminOfficerDetailPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [userId])
+  }, [userId, attempt])
 
   if (loading) return <Card><p className="gg-state" data-state="loading" role="status">Loading officer profile…</p></Card>
-  if (error || !data) return <Card><p className="gg-state" data-state="error" role="alert">{error || 'Not found'}</p></Card>
+  if (error || !data) return <Card><p className="gg-state" data-state="error" role="alert">{error || 'Not found'} <button type="button" className="ml-2 underline" onClick={() => { setLoading(true); setError(null); setAttempt(n => n + 1) }}>Retry</button></p></Card>
 
   const o = data.officer
   return (

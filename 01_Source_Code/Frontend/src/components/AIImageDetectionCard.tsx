@@ -89,6 +89,7 @@ export function AIImageDetectionCard({
   const { t } = useLanguage()
   const [report, setReport] = useState<AIImageDetectionResponse | null>(null)
   const [loading, setLoading] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
 
   const hasAnyImages = hasComplaintImages || hasResolutionImages
@@ -102,10 +103,15 @@ export function AIImageDetectionCard({
     }
     const controller = new AbortController()
     setLoading(true)
+    setReport(null)
     setFailed(false)
     Promise.resolve(fetchGrievanceImageDetection?.(grievanceId, controller.signal))
       .then((res) => {
         if (!controller.signal.aborted && res) {
+          if (!Array.isArray(res.complaint_images) || !Array.isArray(res.resolution_images)) {
+            setFailed(true)
+            return
+          }
           setReport(res)
         }
       })
@@ -120,7 +126,7 @@ export function AIImageDetectionCard({
         }
       })
     return () => controller.abort()
-  }, [grievanceId, hasAnyImages, hasComplaintImages, hasResolutionImages])
+  }, [grievanceId, hasAnyImages, hasComplaintImages, hasResolutionImages, attempt])
 
   if (!hasAnyImages) {
     return null
@@ -166,6 +172,7 @@ export function AIImageDetectionCard({
         ) : failed || !report ? (
           <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
             {t('imageDetection.verdictUnavailable')}
+            <button type="button" className="ml-2 underline" onClick={() => setAttempt(n => n + 1)}>Retry</button>
           </p>
         ) : (
           <>

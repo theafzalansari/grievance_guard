@@ -9,6 +9,7 @@ export function DepartmentActivityPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     fetchDepartmentActivity(controller.signal)
@@ -24,7 +25,7 @@ export function DepartmentActivityPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [attempt])
 
   return (
     <Card surface="canvas">
@@ -36,7 +37,7 @@ export function DepartmentActivityPage() {
       {loading ? (
         <p className="gg-state" data-state="loading" role="status">Loading department activity…</p>
       ) : error ? (
-        <p className="gg-state" data-state="error" role="alert">{error}</p>
+        <p className="gg-state" data-state="error" role="alert">{error} <button type="button" className="ml-2 underline" onClick={() => { setLoading(true); setError(null); setAttempt(n => n + 1) }}>Retry</button></p>
       ) : items.length === 0 ? (
         <p className="gg-state" data-state="empty">No department activity recorded yet.</p>
       ) : (

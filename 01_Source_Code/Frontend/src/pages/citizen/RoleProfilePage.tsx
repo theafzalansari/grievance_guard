@@ -94,7 +94,7 @@ export function RoleProfilePage() {
         </label>
         <div className="flex items-center gap-3">
           <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save Profile'}
+            {saving ? 'Saving…' : error ? 'Retry' : 'Save Profile'}
           </Button>
           {savedMsg && (
             <span className="inline-flex items-center gap-1 type-body-xs" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>

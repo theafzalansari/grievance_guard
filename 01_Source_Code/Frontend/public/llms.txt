@@ -4,6 +4,6 @@
 
 ## Public pages
 
-- [Home](https://grievanceguard.example.com/): Product overview, features, and FAQ assistant.
-- [Submit a grievance](https://grievanceguard.example.com/submit-grievance): File a civic complaint via text or voice.
-- [Track a grievance](https://grievanceguard.example.com/track-grievance): Check redressal status with a tracking ID.
+- [Home](https://grievanceguard.vercel.app/): Product overview, features, and FAQ assistant.
+- [Submit a grievance](https://grievanceguard.vercel.app/submit-grievance): File a civic complaint via text or voice.
+- [Track a grievance](https://grievanceguard.vercel.app/track-grievance): Check redressal status with a tracking ID.

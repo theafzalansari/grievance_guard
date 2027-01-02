@@ -1,21 +1,41 @@
 import { useEffect, useState } from 'react'
 import { apiGet, apiPost } from '../services/apiClient'
+import { useOptionalAuth } from '../contexts/AuthContext'
 import { CommunityVerification } from './CommunityVerification'
 
 type Row = {
   unlocks: string[]; still_waiting: string[]
-  key: string; owner: string; deadline: string; status: string; blocked_by: string[]
+  required?: boolean; key: string; owner: string; deadline: string; status: string; blocked_by: string[]
   history: { source: string; requested: string; assigned: string; at: string; loop: boolean }[]
 }
 type Plan = { revision: number; tasks: Row[] }
 const control = 'border rounded px-2 py-1 text-sm disabled:opacity-50'
-export function TaskBoard({ id, officer }: { id: string; officer: boolean }) {
+export function TaskBoard({ id, officer, onBlocked, readOnly = false }: {
+  id: string; officer: boolean; readOnly?: boolean; onBlocked?: (blocked: boolean) => void
+}) {
+  const user = useOptionalAuth()?.user
+  const scope = user?.role === 'admin' ? null : user?.department_id
   const path = '/api/v1/case-workflows/' + encodeURIComponent(id)
   const [plan, setPlan] = useState<Plan>()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(Boolean(onBlocked))
   const [error, setError] = useState('')
   const [draft, setDraft] = useState('')
   const [notice, setNotice] = useState('')
+  const blockers = plan?.tasks.filter(task => task.required !== false && task.status !== 'done')
+  const blocked = busy || Boolean(error) || !blockers || blockers.length > 0
+  useEffect(() => { onBlocked?.(blocked) }, [blocked, onBlocked])
+  useEffect(() => {
+    if (!onBlocked) return
+    const controller = new AbortController()
+    apiGet<Plan>(path, controller.signal).then(result => {
+      if (!Array.isArray(result?.tasks)) throw Error('Task list unavailable')
+      if (!controller.signal.aborted) setPlan(result)
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('Could not verify linked tasks. Check before resolving.')
+    }).finally(() => { if (!controller.signal.aborted) setBusy(false) })
+    return () => controller.abort()
+  }, [path, onBlocked])
+
   async function run(payload?: Record<string, unknown>) {
     setBusy(true)
     setError('')
@@ -32,11 +52,12 @@ export function TaskBoard({ id, officer }: { id: string; officer: boolean }) {
     <CommunityVerification id={id} staff />
     <div className="flex items-center justify-between">
       <strong>Department tasks</strong>
-      <button type="button" className={control} disabled={busy} onClick={() => void run()}>{plan ? 'Refresh' : 'View tasks'}</button>
+      <button type="button" className={control} disabled={busy} onClick={() => void run()}>{busy ? 'Checking tasks...' : error ? 'Retry' : plan ? 'Refresh' : 'View tasks'}</button>
     </div>
+    {!!blockers?.length && <p className="font-medium">Resolution and closure blocked by {blockers.map(t => t.key + ' (' + t.owner + ')').join(', ')}.</p>}
     {error && <span role="alert">{error}</span>}
     {notice && <strong role="status" className="text-[var(--color-primary)]">{notice}</strong>}
-    {plan && !plan.tasks.length && (officer ? <>
+    {plan && !plan.tasks.length && (officer && !readOnly ? <>
       <label>One task per line · name | department ID | hours from now | prerequisites separated by commas
         <textarea className="block border rounded w-full p-2" rows={4} value={draft} onChange={e => setDraft(e.target.value)}
           placeholder={'Pipe | D002 | 12\nLight | D005 | 12\nRoad | D001 | 24 | Pipe'} />
@@ -69,14 +90,15 @@ export function TaskBoard({ id, officer }: { id: string; officer: boolean }) {
       </div>}
       {t.history.map((h, i) => <small key={i}>{new Date(h.at).toLocaleString()} · {h.source} → {h.requested}{h.loop && ' · Loop stopped → ' + h.assigned}</small>)}
       {t.status === 'review' && <div role="alert">Unchanged hand-off loop · Senior officer review required
-        {officer && <button className={control} type="button" disabled={busy} onClick={() => void run({ action: 'resume', key: t.key })}>Resume as admin</button>}
+        {!readOnly && user?.role === 'admin' && <button className={control} type="button" disabled={busy} onClick={() => void run({ action: 'resume', key: t.key })}>Resume as admin</button>}
       </div>}
-      {t.status === 'open' && <div className="flex gap-2 flex-wrap">
+      {!readOnly && t.status === 'open' && (!scope || scope === t.owner) && <div className="flex gap-2 flex-wrap">
         <button className={control} type="button" disabled={busy} onClick={() => void run({ action: 'complete', key: t.key })}>Complete {t.key}</button>
         <input className={control} aria-label={'Transfer ' + t.key + ' to department'} placeholder="Department ID" maxLength={32} />
         <button className={control} type="button" disabled={busy} onClick={e => {
           const target = (e.currentTarget.previousElementSibling as HTMLInputElement).value.trim()
           if (target) void run({ action: 'transfer', key: t.key, target })
+          else setError('Enter a destination department ID.')
         }}>Transfer</button>
       </div>}
     </article>)}

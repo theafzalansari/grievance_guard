@@ -146,7 +146,7 @@ export function StaffLoginPage() {
                 </label>
 
                 <Button type="submit" variant="primary" disabled={submitting} className="w-full mt-1">
-                  <span>{submitting ? t('auth.signingIn') : t('auth.signInBtn')}</span>
+                  <span>{error && !submitting && 'Retry / '}{submitting ? t('auth.signingIn') : t('auth.signInBtn')}</span>
                   <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                 </Button>
               </form>

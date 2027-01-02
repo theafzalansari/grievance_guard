@@ -75,8 +75,9 @@ async def workflow_persistence_review_and_closure():
 
     await send(0, "create", tasks=[dict(name="pipe", owner="D002", deadline=now)])
     repo = GrievanceRepository(db)
-    with pytest.raises(ReviewRequiredError):
-        await repo._guard_status("G", {"status": "closed"}, admin)
+    for status in ("closed", "resolved", "pending_citizen_confirmation"):
+        with pytest.raises(ReviewRequiredError, match=r"pipe \(D002\)"):
+            await repo._guard_status("G", {"status": status}, admin)
     await send(1, "transfer", target="D001")
     with pytest.raises(HTTPException) as stale:
         await send(1, "complete")

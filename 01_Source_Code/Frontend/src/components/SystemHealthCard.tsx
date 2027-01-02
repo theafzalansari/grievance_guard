@@ -26,7 +26,7 @@ export function SystemHealthCard() {
 
         <Button variant="secondary" onClick={health.refresh}>
           <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
-          Check Health
+          {health.state === 'error' ? 'Retry' : 'Check Health'}
         </Button>
       </div>
 
@@ -70,7 +70,7 @@ export function SystemHealthCard() {
               </dd>
               {!health.data.database.connected && health.data.database.error && (
                 <dd className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
-                  {health.data.database.error}
+                  Database connection unavailable.
                 </dd>
               )}
             </div>

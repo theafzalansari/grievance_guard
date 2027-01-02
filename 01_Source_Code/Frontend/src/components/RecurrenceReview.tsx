@@ -17,6 +17,7 @@ export function RecurrenceReview() {
   const today = new Date().toISOString().slice(0,10)
   return <section className="p-6 space-y-4">
     <h2 className="type-heading-lg">Recurring incidents</h2>
+    <p>A same-incident cluster groups reports of one event. Separate incidents after a repair may indicate recurrence. Check the dates, locality and uncertainty before scheduling a preventive inspection.</p>
     <form className="flex flex-wrap gap-4" onSubmit={async e => {
       e.preventDefault()
       const params = new URLSearchParams()
@@ -32,7 +33,7 @@ export function RecurrenceReview() {
       <label>Taluka <input required name="taluka" defaultValue="Nanded" /></label>
       <label>From <input required type="date" name="from_date" defaultValue={new Date(Date.now()-365*86400000).toISOString().slice(0,10)} /></label>
       <label>Through <input required type="date" max={today} defaultValue={today} name="through_date" /></label>
-      <button disabled={message==='Loading…'}>Review incidents</button>
+      <button disabled={message==='Loading…'}>{message.startsWith('Review unavailable') ? 'Retry' : 'Review incidents'}</button>
     </form>
     <p role="status">{message}</p>
     {data?.findings.map((f,i) => <div key={i}>

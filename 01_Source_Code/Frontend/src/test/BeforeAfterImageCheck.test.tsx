@@ -1,3 +1,4 @@
+import * as client from '../services/apiClient'
 vi.mock('../services/healthService', () => ({ fetchHealthStatus: async () => ({ evidence_storage_enabled: false }) }))
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -53,6 +54,10 @@ function makePendingGrievance(overrides: Partial<Grievance> = {}): Grievance {
 describe('Before/After Image Check Frontend Integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.spyOn(client, 'apiGet').mockImplementation(async path => {
+      if (path.includes('/case-workflows/')) return { revision: 0, tasks: [] }
+      throw Error('Optional data unavailable')
+    })
     window.localStorage.clear()
   })
 

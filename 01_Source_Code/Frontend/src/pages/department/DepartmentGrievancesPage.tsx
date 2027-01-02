@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Card, Modal, PriorityBadge, StatusBadge } from '../../components'
 import { EvidenceUploadInput } from '../../components/EvidenceUploadInput'
 import { EvidenceViewerSection } from '../../components/EvidenceViewerSection'
+import { TaskBoard } from '../../components/TaskBoard'
 import { GlassBoxCaseCard } from '../../components/GlassBoxCaseCard'
 import { ResolutionEvidenceSection } from '../../components/ResolutionEvidenceSection'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -53,6 +54,8 @@ export function DepartmentGrievancesPage() {
   const [sortBy, setSortBy] = useState<'created_at' | 'priority_score' | ''>('priority_score')
   const [data, setData] = useState<GrievanceListResponse | null>(null)
   const [team, setTeam] = useState<UserProfile[]>([])
+  const [teamFailed, setTeamFailed] = useState(false)
+  const [tasksBlocked, setTasksBlocked] = useState(true)
   const [selected, setSelected] = useState<Grievance | null>(null)
   const [staffId, setStaffId] = useState('')
   const [progressNote, setProgressNote] = useState('')
@@ -96,10 +99,10 @@ export function DepartmentGrievancesPage() {
   useEffect(() => {
     const controller = new AbortController()
     fetchDepartmentTeam(controller.signal)
-      .then((res) => setTeam(res.members))
-      .catch(() => {})
+      .then((res) => { setTeam(res.members); setTeamFailed(false) })
+      .catch(() => { if (!controller.signal.aborted) setTeamFailed(true) })
     return () => controller.abort()
-  }, [])
+  }, [refreshTick])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -122,6 +125,7 @@ export function DepartmentGrievancesPage() {
   }, [search, statusFilter, slaRiskFilter, sortBy, refreshTick])
 
   const openModal = (item: Grievance) => {
+    setTasksBlocked(true)
     setSelected(item)
     setStaffId(item.assigned_staff_user_id ?? '')
     setProgressNote('')
@@ -136,7 +140,7 @@ export function DepartmentGrievancesPage() {
 
   const handleUpdate = async (e: FormEvent, nextStatus?: GrievanceStatus) => {
     e.preventDefault()
-    if (!selected) return
+    if (!selected || (tasksBlocked && (nextStatus === 'resolved' || nextStatus === 'closed'))) return
     setSaving(true)
     setError(null)
     try {
@@ -158,7 +162,7 @@ export function DepartmentGrievancesPage() {
 
   const handleProposeResolution = async (e: FormEvent) => {
     e.preventDefault()
-    if (!selected || proposing) return
+    if (!selected || proposing || tasksBlocked) return
     const trimmed = resolutionRemarks.trim()
     if (trimmed.length < 5) {
       setError('Please enter resolution remarks (at least 5 characters).')
@@ -314,7 +318,7 @@ export function DepartmentGrievancesPage() {
 
       {error && (
         <Card surface="canvas">
-          <p className="gg-state" data-state="error" role="alert">{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error} <button type="button" className="ml-2 underline" onClick={refresh}>Retry</button></p>
         </Card>
       )}
 
@@ -376,7 +380,12 @@ export function DepartmentGrievancesPage() {
           <div className="flex flex-col gap-4">
             <form onSubmit={(e) => handleUpdate(e)} className="flex flex-col gap-4">
               {selected.identity_protected && <IdentityBadge />}
-              <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="department" />
+              {error && <p role="alert">{error}</p>}
+              {teamFailed && <p role="alert">Team directory unavailable. <button type="button" className="underline" onClick={refresh}>Retry</button></p>}
+              <GlassBoxCaseCard separateTasks grievanceId={selected.grievance_id} scope="department" />
+              <TaskBoard key={selected.grievance_id} id={selected.grievance_id} officer={false}
+                readOnly={['resolved', 'closed', 'pending_citizen_confirmation'].includes(selected.status)}
+                onBlocked={setTasksBlocked} />
               <p className="type-body-sm m-0 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
                 {selected.description}
               </p>
@@ -470,7 +479,7 @@ export function DepartmentGrievancesPage() {
                   key={nextStatus}
                   type="button"
                   variant={nextStatus === 'resolved' ? 'primary' : 'secondary'}
-                  disabled={saving || proposing}
+                  disabled={saving || proposing || (tasksBlocked && (nextStatus === 'resolved' || nextStatus === 'closed'))}
                   onClick={(e) => handleUpdate(e as unknown as FormEvent, nextStatus)}
                 >
                   Mark {nextStatus.replace('_', ' ')}
@@ -555,7 +564,7 @@ export function DepartmentGrievancesPage() {
               </div>
 
               <div>
-                <Button type="submit" variant="primary" disabled={proposing || saving}>
+                <Button type="submit" variant="primary" disabled={proposing || saving || tasksBlocked}>
                   <span>{t('resolution.proposeBtn')}</span>
                 </Button>
               </div>

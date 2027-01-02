@@ -114,7 +114,7 @@ export function ForgotPasswordPage() {
                   </label>
 
                   <Button type="submit" variant="primary" disabled={submitting} className="w-full mt-1">
-                    <span>{submitting ? t('auth.sendingResetLink') : t('auth.sendResetLink')}</span>
+                    <span>{error && !submitting && 'Retry / '}{submitting ? t('auth.sendingResetLink') : t('auth.sendResetLink')}</span>
                     <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                   </Button>
 

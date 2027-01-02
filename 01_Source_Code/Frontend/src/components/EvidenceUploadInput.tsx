@@ -58,6 +58,22 @@ const EMPTY_CHECKS: EvidencePrecheckResponse['checks'] = {
   not_duplicate: true,
 }
 
+async function photoDigest(file: File) {
+  const bytes = await file.arrayBuffer()
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function duplicateResponse(): EvidencePrecheckResponse {
+  return {
+    ...unavailablePrecheckResponse(),
+    uploaded_at: '',
+    is_duplicate: true,
+    checks: { ...EMPTY_CHECKS, not_duplicate: false },
+    reasons: ['This exact image is already attached to this complaint.'],
+  }
+}
+
 function unavailablePrecheckResponse(): EvidencePrecheckResponse {
   return {
     status: 'rejected',
@@ -108,6 +124,9 @@ export function EvidenceUploadInput({
   const recordVideoInputRef = useRef<HTMLInputElement>(null)
   const chooseVideoInputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  // Insertion order keeps an existing photo authoritative even when replacing an earlier slot.
+  const digests = useRef(new Map<string, Promise<string | null>>())
+  const duplicates = useRef(new Map<string, string>())
   const precheckControllersRef = useRef<Map<string, AbortController>>(new Map())
   const precheckStatesRef = useRef<Record<string, PhotoPrecheckState>>({})
 
@@ -117,6 +136,7 @@ export function EvidenceUploadInput({
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [precheckStates, setPrecheckStates] = useState<Record<string, PhotoPrecheckState>>({})
+  const [retryAttempt, setRetryAttempt] = useState(0)
   const [dialogPhotoId, setDialogPhotoId] = useState<string | null>(null)
 
   const updatePrecheckState = (photoId: string, state: PhotoPrecheckState | null) => {
@@ -127,9 +147,10 @@ export function EvidenceUploadInput({
     setPrecheckStates(next)
   }
 
-  const integrityBlocked = Object.values(precheckStates).some(
-    (item) => item.status !== 'verified_camera',
-  )
+  const integrityBlocked = precheckEnabled && (processing || attachments.some(item => {
+    const state = precheckStates[item.id]
+    return state?.status !== 'verified_camera' || !state.is_real_camera
+  }))
 
   useEffect(() => {
     onIntegrityBlockingChange?.(integrityBlocked)
@@ -138,6 +159,16 @@ export function EvidenceUploadInput({
   useEffect(() => {
     if (!precheckEnabled) return
     const selectedIds = new Set(attachments.map((item) => item.id))
+    for (const id of digests.current.keys()) {
+      if (!selectedIds.has(id)) digests.current.delete(id)
+    }
+    for (const [id, original] of duplicates.current) {
+      if (!selectedIds.has(id) || !selectedIds.has(original)) {
+        duplicates.current.delete(id)
+        digests.current.delete(id)
+        updatePrecheckState(id, null)
+      }
+    }
     for (const photoId of Object.keys(precheckStatesRef.current)) {
       if (selectedIds.has(photoId)) continue
       precheckControllersRef.current.get(photoId)?.abort()
@@ -153,23 +184,28 @@ export function EvidenceUploadInput({
       updatePrecheckState(attachment.id, { status: 'checking' })
       onIntegrityBlockingChange?.(true)
 
-      const precheck = imageFile
-        ? precheckEvidencePhoto(
-            imageFile,
-            controller.signal,
-            captureSources[index] ?? 'gallery_upload',
-          )
-        : Promise.resolve<EvidencePrecheckResponse>(unavailablePrecheckResponse())
+      const check = async (): Promise<EvidencePrecheckResponse> => {
+        if (!imageFile) return unavailablePrecheckResponse()
+        const others = [...digests.current.entries()]
+        const digest = digests.current.get(attachment.id) ?? photoDigest(imageFile).catch(() => null)
+        digests.current.set(attachment.id, digest)
+        const hash = await digest
+        if (!hash) return unavailablePrecheckResponse()
+        for (const [id, other] of others) {
+          if (id !== attachment.id && await other === hash && digests.current.has(id) &&
+              !duplicates.current.has(id) && !controller.signal.aborted) {
+            duplicates.current.set(attachment.id, id)
+            return duplicateResponse()
+          }
+        }
+        if (controller.signal.aborted) return unavailablePrecheckResponse()
+        return precheckEvidencePhoto(imageFile, controller.signal, captureSources[index] ?? 'gallery_upload')
+      }
 
-      void precheck
+      void check()
         .then((result) => {
           if (controller.signal.aborted) return
           updatePrecheckState(attachment.id, result)
-          onIntegrityBlockingChange?.(
-            Object.values(precheckStatesRef.current).some(
-              (item) => item.status !== 'verified_camera',
-            ),
-          )
           if (result.status !== 'verified_camera' || !result.is_real_camera) {
             setDialogPhotoId(attachment.id)
           }
@@ -187,7 +223,7 @@ export function EvidenceUploadInput({
           }
         })
     })
-  }, [attachments, imageFiles, captureSources, precheckEnabled, onIntegrityBlockingChange])
+  }, [attachments, imageFiles, captureSources, precheckEnabled, onIntegrityBlockingChange, retryAttempt])
 
   useEffect(() => {
     if (!dialogPhotoId) return
@@ -206,6 +242,8 @@ export function EvidenceUploadInput({
         delete precheckStatesRef.current[id]
       }
       precheckControllersRef.current.clear()
+      digests.current.clear()
+      duplicates.current.clear()
     },
     [],
   )
@@ -339,7 +377,16 @@ export function EvidenceUploadInput({
         idx === replaceIndex ? 'gallery_upload' : item,
       )
       const replacedId = attachments[replaceIndex]?.id
-      if (replacedId && replacedId !== att.id) {
+      if (replacedId) {
+        digests.current.delete(replacedId)
+        duplicates.current.delete(replacedId)
+        for (const [id, original] of duplicates.current) {
+          if (original === replacedId) {
+            duplicates.current.delete(id)
+            digests.current.delete(id)
+            updatePrecheckState(id, null)
+          }
+        }
         precheckControllersRef.current.get(replacedId)?.abort()
         precheckControllersRef.current.delete(replacedId)
         updatePrecheckState(replacedId, null)
@@ -675,6 +722,13 @@ export function EvidenceUploadInput({
                 </ul>
               )}
               <div className="flex flex-wrap justify-end gap-2">
+                {result.reasons.some(reason => reason.startsWith('Unable to verify this photo')) &&
+                  <button type="button" className="underline" onClick={() => {
+                    setDialogPhotoId(null)
+                    digests.current.delete(dialogPhotoId)
+                    updatePrecheckState(dialogPhotoId, null)
+                    setRetryAttempt(n => n + 1)
+                  }}>Retry</button>}
                 <button
                   type="button"
                   onClick={() => {

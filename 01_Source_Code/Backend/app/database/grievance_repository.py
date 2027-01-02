@@ -99,8 +99,11 @@ class GrievanceRepository:
             raise ReviewRequiredError("Missing grievance.")
         if doc.get("workflow"):
             from app.case_workflow.engine import Workflow
-            if not Workflow.model_validate(doc["workflow"]).required_complete():
-                raise ReviewRequiredError("Complete all required department tasks first.")
+            workflow = Workflow.model_validate(doc["workflow"])
+            pending = [f"{name} ({task.owner})" for name, task in workflow.tasks.items()
+                       if task.required and task.state != "done"]
+            if pending:
+                raise ReviewRequiredError("Complete required department tasks first: " + ", ".join(pending))
         policy_guard = {}
         if doc.get("live_policy_decision"):
             from app.live_policy.store import PolicyStore

@@ -225,7 +225,7 @@ export function ResetPasswordPage() {
                     </label>
 
                     <Button type="submit" variant="primary" disabled={submitting} className="w-full mt-1">
-                      <span>{submitting ? 'Resetting Password…' : 'Reset Password'}</span>
+                      <span>{error && !submitting && 'Retry / '}{submitting ? 'Resetting Password…' : 'Reset Password'}</span>
                       <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                     </Button>
 

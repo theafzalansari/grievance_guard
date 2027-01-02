@@ -165,31 +165,6 @@ describe('Evidence integrity UI (strict camera verification)', () => {
     expect(screen.getByText('Not a Verified Camera Photo')).toBeInTheDocument()
   })
 
-  it('prechecks the original selected and replacement File objects', async () => {
-    const user = userEvent.setup()
-    const validAttachment: grievanceService.GrievanceAttachment = {
-      id: 'photo-valid',
-      filename: 'camera.jpg',
-      mime_type: 'image/jpeg',
-      data_base64: 'ZmFrZQ==',
-      size_bytes: 4,
-    }
-    const rejectedAttachment: grievanceService.GrievanceAttachment = {
-      ...validAttachment,
-      id: 'photo-rejected',
-      filename: 'random.jpg',
-    }
-    const replacementAttachment: grievanceService.GrievanceAttachment = {
-      ...validAttachment,
-      id: 'photo-replacement',
-      filename: 'replacement.jpg',
-    }
-    vi.spyOn(evidenceMedia, 'processSelectedPhoto')
-      .mockResolvedValueOnce(validAttachment)
-      .mockResolvedValueOnce(rejectedAttachment)
-      .mockResolvedValueOnce(replacementAttachment)
-    const precheckSpy = vi.spyOn(grievanceService, 'precheckEvidencePhoto')
-
     function PrecheckHarness() {
       const [photos, setPhotos] = useState<grievanceService.GrievanceAttachment[]>([])
       const [files, setFiles] = useState<File[]>([])
@@ -215,6 +190,60 @@ describe('Evidence integrity UI (strict camera verification)', () => {
         </>
       )
     }
+
+  it('blocks identical original bytes across filenames and rechecks the survivor', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(evidenceMedia, 'processSelectedPhoto').mockImplementation(async file => ({
+      id: file.name, filename: file.name, mime_type: 'image/jpeg', size_bytes: 4, data_base64: 'ZmFrZQ==',
+    }))
+    const check = vi.spyOn(grievanceService, 'precheckEvidencePhoto').mockResolvedValue(VERIFIED_RESPONSE)
+    render(<LanguageProvider><PrecheckHarness /></LanguageProvider>)
+    const files = ['first.jpg', 'copy.jpg'].map(name => new File(['same'], name, { type: 'image/jpeg' }))
+    fireEvent.change(screen.getByLabelText('Photos'), { target: { files } })
+    expect(await screen.findByRole('dialog')).toHaveTextContent('This exact image is already attached to this complaint.')
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    await user.click(screen.getByLabelText('Close evidence integrity dialog'))
+    await user.click(screen.getByLabelText('Remove photo first.jpg'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+    expect(check.mock.calls.map(([file]) => file.name)).toEqual(['first.jpg', 'copy.jpg'])
+    fireEvent.change(screen.getByLabelText('Photos'), {
+      target: { files: [new File(['different'], 'third.jpg', { type: 'image/jpeg' })] },
+    })
+    await user.click(await screen.findByLabelText(/Replace.*copy\.jpg/i))
+    fireEvent.change(screen.getByLabelText('Replace photo input'), {
+      target: { files: [new File(['different'], 'replacement.jpg', { type: 'image/jpeg' })] },
+    })
+    expect(await screen.findByRole('dialog')).toHaveTextContent('This exact image is already attached')
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Remove Photo' }))
+    expect(screen.getByLabelText('Remove photo third.jpg')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+  })
+
+  it('prechecks the original selected and replacement File objects', async () => {
+    const user = userEvent.setup()
+    const validAttachment: grievanceService.GrievanceAttachment = {
+      id: 'photo-valid',
+      filename: 'camera.jpg',
+      mime_type: 'image/jpeg',
+      data_base64: 'ZmFrZQ==',
+      size_bytes: 4,
+    }
+    const rejectedAttachment: grievanceService.GrievanceAttachment = {
+      ...validAttachment,
+      id: 'photo-rejected',
+      filename: 'random.jpg',
+    }
+    const replacementAttachment: grievanceService.GrievanceAttachment = {
+      ...validAttachment,
+      id: 'photo-replacement',
+      filename: 'replacement.jpg',
+    }
+    vi.spyOn(evidenceMedia, 'processSelectedPhoto')
+      .mockResolvedValueOnce(validAttachment)
+      .mockResolvedValueOnce(rejectedAttachment)
+      .mockResolvedValueOnce(replacementAttachment)
+    const precheckSpy = vi.spyOn(grievanceService, 'precheckEvidencePhoto')
 
     let resolveValid!: (result: grievanceService.EvidencePrecheckResponse) => void
     precheckSpy.mockReturnValueOnce(new Promise((resolve) => {

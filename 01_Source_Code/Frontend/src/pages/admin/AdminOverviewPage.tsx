@@ -74,7 +74,7 @@ export function AdminOverviewPage() {
 
       {error && (
         <Card surface="canvas">
-          <p className="gg-state" data-state="error" role="alert">{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error} <button type="button" className="ml-2 underline" onClick={refresh}>Retry</button></p>
         </Card>
       )}
 

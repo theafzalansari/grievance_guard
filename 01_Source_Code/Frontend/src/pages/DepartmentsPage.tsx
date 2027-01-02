@@ -43,7 +43,7 @@ export function DepartmentsPage() {
           </div>
           <Button variant="secondary" onClick={handleRefresh}>
             <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
-            Refresh
+            {referenceData.state === 'error' || summary.state === 'error' ? 'Retry' : 'Refresh'}
           </Button>
         </div>
       </Card>
@@ -54,6 +54,7 @@ export function DepartmentsPage() {
         </Card>
       )}
 
+      {summary.state === 'error' && <p role="alert">Department totals are unavailable. Retry to refresh.</p>}
       {referenceData.state === 'error' && (
         <Card surface="canvas">
           <div className="flex items-start gap-3">

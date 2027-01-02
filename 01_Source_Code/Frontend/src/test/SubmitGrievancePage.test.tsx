@@ -295,6 +295,8 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     renderCitizenIntake()
     expect(screen.getByText('GG-2026-000042')).toBeInTheDocument()
     expect(screen.queryByText('Water pipeline leakage near Ward 4')).not.toBeInTheDocument()
+    expect(screen.getByText('D002')).toBeInTheDocument()
+    expect(screen.getByText(new Date('2026-12-11T06:00:00Z').toLocaleString())).toBeInTheDocument()
     expect(screen.getByText('Water Supply Department')).toBeInTheDocument()
     expect(createSpy).toHaveBeenCalledTimes(1)
   }, 30_000)

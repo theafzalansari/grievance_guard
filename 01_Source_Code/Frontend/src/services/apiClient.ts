@@ -1,4 +1,4 @@
-const DEFAULT_TIMEOUT_MS = import.meta.env.PROD ? 90000 : 15000
+const DEFAULT_TIMEOUT_MS = import.meta.env.PROD ? 30000 : 15000
 
 // Production uses the browser's origin for both session cookies and the CSRF cookie.
 export const API_BASE_URL: string = import.meta.env.PROD
@@ -10,7 +10,10 @@ export class ApiError extends Error {
   readonly status: number
 
   constructor(message: string, status: number) {
-    super(message)
+    // Preserve actionable validation messages but never display provider traces or error documents.
+    const unsafe = status >= 500 || message.length > 600 ||
+      /[\r\n{}<>]|^\s*\[|traceback|stack trace|exception:|https?:\/\/|(?:Type|Syntax|Value|Runtime)Error:/i.test(message)
+    super(unsafe ? 'The service is temporarily unavailable. Please try again shortly.' : message)
     this.name = 'ApiError'
     this.status = status
   }
@@ -50,7 +53,7 @@ async function parseErrorMessage(response: Response): Promise<string> {
 function getCsrfTokenFromCookie(): string | null {
   if (typeof document === 'undefined') return null
   const match = document.cookie.match(/(?:^|;\s*)gg_csrf_token=([^;]+)/)
-  return match ? decodeURIComponent(match[1]) : null
+  try { return match ? decodeURIComponent(match[1]) : null } catch { return null }
 }
 
 let inflightRefresh: Promise<boolean> | null = null
@@ -58,12 +61,15 @@ let inflightRefresh: Promise<boolean> | null = null
 async function tryRefreshAuthSession(): Promise<boolean> {
   if (inflightRefresh) return inflightRefresh
   inflightRefresh = (async () => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
     try {
       const csrf = getCsrfTokenFromCookie()
       const headers: Record<string, string> = { Accept: 'application/json' }
       if (csrf) headers['X-CSRF-Token'] = csrf
       const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
         method: 'POST',
+        signal: controller.signal,
         headers,
         credentials: 'include',
       })
@@ -71,19 +77,21 @@ async function tryRefreshAuthSession(): Promise<boolean> {
     } catch {
       return false
     } finally {
+      clearTimeout(timeout)
       inflightRefresh = null
     }
   })()
   return inflightRefresh
 }
 
-async function fetchWithTimeout(
+async function fetchWithTimeout<T>(
   url: string,
   init: RequestInit,
   externalSignal?: AbortSignal,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-  allowAuthRetry: boolean = true,
-): Promise<Response> {
+  asBlob = false,
+  allowAuthRetry = true,
+): Promise<T> {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
@@ -120,16 +128,23 @@ async function fetchWithTimeout(
     if (response.status === 401 && allowAuthRetry && !isAuthEndpoint && !externalSignal?.aborted) {
       const refreshed = await tryRefreshAuthSession()
       if (refreshed) {
-        return fetchWithTimeout(url, init, externalSignal, timeoutMs, false)
+        return fetchWithTimeout<T>(url, init, externalSignal, timeoutMs, asBlob, false)
       }
     }
 
-    return response
+    if (!response.ok) throw new ApiError(await parseErrorMessage(response), response.status)
+    if (response.status === 204) return undefined as T
+    // Keep the timeout active until the payload has finished streaming.
+    return (asBlob ? await response.blob() : await response.json()) as T
   } catch (err: unknown) {
-    if (err instanceof DOMException && err.name === 'AbortError' && !externalSignal?.aborted) {
+    if (externalSignal?.aborted || err instanceof ApiError) throw err
+    if (controller.signal.aborted) {
       throw new ApiError('The request timed out. Please check your connection and try again.', 408)
     }
-    throw err
+    if (err && typeof err === 'object' && 'name' in err && err.name === 'SyntaxError') {
+      throw new ApiError('We could not read the response. Please try again.', 502)
+    }
+    throw new ApiError('Unable to connect. Check your connection and try again.', 0)
   } finally {
     clearTimeout(timeoutId)
     externalSignal?.removeEventListener('abort', handleExternalAbort)
@@ -141,7 +156,7 @@ export async function apiGet<T>(
   signal?: AbortSignal,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<T> {
-  const response = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
       method: 'GET',
@@ -152,12 +167,6 @@ export async function apiGet<T>(
     signal,
     timeoutMs,
   )
-
-  if (!response.ok) {
-    throw new ApiError(await parseErrorMessage(response), response.status)
-  }
-
-  return (await response.json()) as T
 }
 
 export async function apiPost<TResponse, TBody>(
@@ -167,7 +176,7 @@ export async function apiPost<TResponse, TBody>(
   timeoutMs?: number,
   idempotencyKey?: string,
 ): Promise<TResponse> {
-  const response = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
       method: 'POST',
@@ -181,12 +190,6 @@ export async function apiPost<TResponse, TBody>(
     signal,
     timeoutMs,
   )
-
-  if (!response.ok) {
-    throw new ApiError(await parseErrorMessage(response), response.status)
-  }
-
-  return (await response.json()) as TResponse
 }
 
 /** POST a raw binary body (e.g. recorded audio). JSON `apiPost` behaviour is unchanged. */
@@ -195,7 +198,7 @@ export async function apiPostBinary<TResponse>(
   body: Blob,
   options: { contentType: string; timeoutMs?: number; signal?: AbortSignal },
 ): Promise<TResponse> {
-  const response = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
       method: 'POST',
@@ -208,12 +211,6 @@ export async function apiPostBinary<TResponse>(
     options.signal,
     options.timeoutMs,
   )
-
-  if (!response.ok) {
-    throw new ApiError(await parseErrorMessage(response), response.status)
-  }
-
-  return (await response.json()) as TResponse
 }
 
 export async function apiPatch<TResponse, TBody>(
@@ -221,7 +218,7 @@ export async function apiPatch<TResponse, TBody>(
   body: TBody,
   signal?: AbortSignal,
 ): Promise<TResponse> {
-  const response = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
       method: 'PATCH',
@@ -233,12 +230,6 @@ export async function apiPatch<TResponse, TBody>(
     },
     signal,
   )
-
-  if (!response.ok) {
-    throw new ApiError(await parseErrorMessage(response), response.status)
-  }
-
-  return (await response.json()) as TResponse
 }
 
 export async function apiPostForBlob<TBody>(
@@ -247,7 +238,7 @@ export async function apiPostForBlob<TBody>(
   signal?: AbortSignal,
   timeoutMs: number = 30000,
 ): Promise<Blob> {
-  const response = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
       method: 'POST',
@@ -259,20 +250,15 @@ export async function apiPostForBlob<TBody>(
     },
     signal,
     timeoutMs,
+    true,
   )
-
-  if (!response.ok) {
-    throw new ApiError(await parseErrorMessage(response), response.status)
-  }
-
-  return response.blob()
 }
 
 export async function apiDelete<TResponse>(
   path: string,
   signal?: AbortSignal,
 ): Promise<TResponse> {
-  const response = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
       method: 'DELETE',
@@ -282,12 +268,6 @@ export async function apiDelete<TResponse>(
     },
     signal,
   )
-
-  if (!response.ok) {
-    throw new ApiError(await parseErrorMessage(response), response.status)
-  }
-
-  return (await response.json()) as TResponse
 }
 
 export async function apiPostFormData<TResponse>(
@@ -303,6 +283,7 @@ export async function apiPostFormData<TResponse>(
   const timeoutMs = options.timeoutMs ?? 120000
   if (typeof XMLHttpRequest !== 'undefined' && options.onProgress) {
     return new Promise<TResponse>((resolve, reject) => {
+      if (options.signal?.aborted) return reject(new ApiError('Upload cancelled.', 499))
       const xhr = new XMLHttpRequest()
       xhr.open('POST', `${API_BASE_URL}${path}`, true)
       xhr.withCredentials = true
@@ -366,7 +347,7 @@ export async function apiPostFormData<TResponse>(
     })
   }
 
-  const response = await fetchWithTimeout(
+  return fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
       method: 'POST',
@@ -379,10 +360,4 @@ export async function apiPostFormData<TResponse>(
     options.signal,
     timeoutMs,
   )
-
-  if (!response.ok) {
-    throw new ApiError(await parseErrorMessage(response), response.status)
-  }
-
-  return (await response.json()) as TResponse
 }

@@ -119,7 +119,7 @@ export function AdminUsersPage() {
         <Card surface="canvas">
           <div className="flex items-center gap-2 type-body-sm" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
             <AlertCircle size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span>{error}</span>
+            <span>{error} <button type="button" className="underline" onClick={refresh}>Retry</button></span>
           </div>
         </Card>
       )}

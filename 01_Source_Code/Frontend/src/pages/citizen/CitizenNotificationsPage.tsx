@@ -40,7 +40,8 @@ export function CitizenNotificationsPage() {
 
   const handleMarkRead = async (item: NotificationItem) => {
     if (!item.is_read) {
-      await markNotificationRead(item.notification_id)
+      try { await markNotificationRead(item.notification_id) }
+      catch { setError(t('notifications.error')); return }
       setItems((prev) =>
         prev.map((n) => (n.notification_id === item.notification_id ? { ...n, is_read: true } : n)),
       )
@@ -48,7 +49,8 @@ export function CitizenNotificationsPage() {
   }
 
   const handleMarkAllRead = async () => {
-    await markAllNotificationsRead()
+    try { await markAllNotificationsRead() }
+    catch { setError(t('notifications.error')); return }
     setItems((prev) => prev.map((n) => ({ ...n, is_read: true })))
   }
 
@@ -76,7 +78,7 @@ export function CitizenNotificationsPage() {
       {loading ? (
         <p className="gg-state" data-state="loading" role="status">{t('notifications.loading')}</p>
       ) : error ? (
-        <p className="gg-state" data-state="error" role="alert">{error}</p>
+        <p className="gg-state" data-state="error" role="alert">{error} <button className="underline" type="button" onClick={() => void load()}>Retry</button></p>
       ) : items.length === 0 ? (
         <p className="gg-state" data-state="empty">{t('notifications.empty')}</p>
       ) : (

@@ -81,7 +81,7 @@ export function CitizenTrackPage() {
           </label>
           <Button type="submit" variant="primary" disabled={loading}>
             <Search size={16} strokeWidth={1.75} aria-hidden="true" />
-            {loading ? 'Checking…' : 'Track Status'}
+            {loading ? 'Checking…' : error ? 'Retry' : 'Track Status'}
           </Button>
         </form>
       </Card>
