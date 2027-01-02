@@ -106,6 +106,7 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     window.localStorage.clear()
+    window.sessionStorage.clear()
     vi.spyOn(referenceService, 'fetchCategories').mockResolvedValue({
       items: CATEGORIES,
       total: CATEGORIES.length,

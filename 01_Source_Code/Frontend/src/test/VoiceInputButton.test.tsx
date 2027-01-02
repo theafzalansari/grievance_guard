@@ -54,10 +54,10 @@ describe('VoiceInputButton (multilingual dictation)', () => {
     render(<VoiceInputButton language="Marathi" onTranscript={onTranscript} />)
     expect(env.getUserMedia).not.toHaveBeenCalled()
 
-    await user.click(speakButton())
+    await user.click(screen.getByRole('button', { name: 'तुमची तक्रार बोला' }))
     expect(env.getUserMedia).toHaveBeenCalledTimes(1)
-    const stop = await screen.findByRole('button', { name: /stop recording/i })
-    expect(screen.getByText(/recording…/i)).toBeInTheDocument()
+    const stop = await screen.findByRole('button', { name: /रेकॉर्डिंग थांबवून/ })
+    expect(screen.getByText(/रेकॉर्डिंग सुरू आहे/)).toBeInTheDocument()
 
     await user.click(stop)
 
@@ -67,8 +67,8 @@ describe('VoiceInputButton (multilingual dictation)', () => {
     expect((wav as Blob).type).toBe('audio/wav')
     expect(language).toBe('Marathi')
     expect(env.trackStop).toHaveBeenCalled()
-    expect(await screen.findByText(/review and edit it/i)).toBeInTheDocument()
-    expect(speakButton()).toBeEnabled()
+    expect(await screen.findByText(/वरचा मजकूर तपासा/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'तुमची तक्रार बोला' })).toBeEnabled()
   })
 
   it('shows a clear message when microphone permission is denied', async () => {

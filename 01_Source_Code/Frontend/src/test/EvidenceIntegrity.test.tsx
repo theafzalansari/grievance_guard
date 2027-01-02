@@ -247,7 +247,9 @@ describe('Evidence integrity UI (strict camera verification)', () => {
     resolveValid(VERIFIED_RESPONSE)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
     expect(screen.getByText('Verified Camera Photo')).toBeInTheDocument()
-    expect(screen.getAllByText(/Captured:/).length).toBeGreaterThanOrEqual(1)
+    const captured = screen.getAllByText(/Captured:/)[0]
+    expect(captured.parentElement).toHaveClass('text-[13px]', 'tabular-nums', 'text-[var(--color-ink)]')
+    expect(captured.parentElement).toHaveTextContent('Uploaded:')
     expect(screen.getAllByText(/Uploaded:/).length).toBeGreaterThanOrEqual(1)
 
     precheckSpy.mockResolvedValueOnce(REJECTED_RESPONSE)

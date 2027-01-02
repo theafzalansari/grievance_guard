@@ -1,6 +1,7 @@
 import { Camera, Plus, RefreshCw, RotateCcw, Video, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, RefObject } from 'react'
+import { EvidenceTimes } from './EvidenceIntegrityBadge'
 import { INTAKE_COPY } from '../data/intakeCopy'
 import { TRANSLATIONS, type TranslationKey, type UiLanguage } from '../i18n/translations'
 import {
@@ -46,13 +47,6 @@ export interface EvidenceUploadInputProps {
 type PhotoPrecheckState =
   | { status: 'checking' }
   | EvidencePrecheckResponse
-
-function formatTimestamp(iso: string | null | undefined): string {
-  if (!iso) return 'Unavailable'
-  const parsed = new Date(iso)
-  if (Number.isNaN(parsed.getTime())) return 'Unavailable'
-  return parsed.toLocaleString()
-}
 
 const EMPTY_CHECKS: EvidencePrecheckResponse['checks'] = {
   format_valid: false,
@@ -193,7 +187,7 @@ export function EvidenceUploadInput({
           }
         })
     })
-  }, [attachments, imageFiles, precheckEnabled])
+  }, [attachments, imageFiles, captureSources, precheckEnabled, onIntegrityBlockingChange])
 
   useEffect(() => {
     if (!dialogPhotoId) return
@@ -207,7 +201,11 @@ export function EvidenceUploadInput({
 
   useEffect(
     () => () => {
-      for (const controller of precheckControllersRef.current.values()) controller.abort()
+      for (const [id, controller] of precheckControllersRef.current) {
+        controller.abort()
+        delete precheckStatesRef.current[id]
+      }
+      precheckControllersRef.current.clear()
     },
     [],
   )
@@ -610,10 +608,9 @@ export function EvidenceUploadInput({
                 if (!state || state.status === 'checking') return null
                 if (state.status === 'verified_camera' && state.is_real_camera) {
                   return (
-                    <div className="flex flex-col gap-0.5 text-[10px] leading-tight text-green-800">
+                    <div className="flex flex-col gap-1 text-[13px] leading-5 text-[var(--color-ink)]">
                       <span className="font-semibold">Verified Camera Photo</span>
-                      <span>Captured: {formatTimestamp(state.captured_at)}</span>
-                      <span>Uploaded: {formatTimestamp(state.uploaded_at)}</span>
+                      <EvidenceTimes captured={state.captured_at} uploaded={state.uploaded_at} />
                     </div>
                   )
                 }
@@ -668,8 +665,7 @@ export function EvidenceUploadInput({
                 This image could not be verified as a fresh camera photo.
               </p>
               <div className="flex flex-col gap-1 rounded-md border border-[var(--color-hairline)] bg-[var(--color-surface)] px-3 py-2 type-body-xs text-[var(--color-body)]">
-                <span>Captured: {formatTimestamp(result.captured_at)}</span>
-                <span>Uploaded: {formatTimestamp(result.uploaded_at)}</span>
+                <EvidenceTimes captured={result.captured_at} uploaded={result.uploaded_at} />
               </div>
               {result.reasons.length > 0 && (
                 <ul aria-label="Photo integrity reasons" className="m-0 flex list-disc flex-col gap-1 pl-5 type-body-xs text-red-800">

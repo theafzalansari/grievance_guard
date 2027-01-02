@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LanguageProvider } from '../contexts/LanguageContext'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
 import * as aiIntakeService from '../services/aiIntakeService'
 import * as audioEncoding from '../services/audioEncoding'
@@ -22,6 +23,7 @@ describe('SubmitGrievancePage voice dictation', () => {
   let createSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
+    localStorage.clear()
     vi.restoreAllMocks()
     installVoiceEnv()
     vi.spyOn(referenceService, 'fetchCategories').mockResolvedValue({
@@ -49,7 +51,7 @@ describe('SubmitGrievancePage voice dictation', () => {
     render(
       <MemoryRouter initialEntries={['/submit-grievance']}>
         <Routes>
-          <Route path="/submit-grievance" element={<SubmitGrievancePage />} />
+          <Route path="/submit-grievance" element={<LanguageProvider><SubmitGrievancePage /></LanguageProvider>} />
         </Routes>
       </MemoryRouter>,
     )

@@ -1,4 +1,5 @@
 import { AlertCircle, Loader2, Mic, Square, X } from 'lucide-react'
+import { INTAKE_COPY } from '../data/intakeCopy'
 import { useVoiceDictation } from '../hooks/useVoiceDictation'
 import type { GrievanceLanguage } from '../services/grievanceService'
 import type { TranscribeResponse } from '../services/transcriptionService'
@@ -22,6 +23,7 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: V
   const { status, error, elapsedSeconds, maxSeconds, lastTranscript, stream, isSupported, start, stop, cancel } =
     useVoiceDictation({ language, onTranscript })
 
+  const copy = INTAKE_COPY[language ?? 'English']
   const busy = status === 'requesting' || status === 'processing'
 
   return (
@@ -29,14 +31,14 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: V
       <div className="flex flex-wrap items-center gap-3">
         {status === 'recording' ? (
           <>
-            <Button variant="primary" onClick={stop} aria-label="Stop recording and transcribe">
+            <Button variant="primary" onClick={stop} aria-label={copy.stopRecording}>
               <Square size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>Stop · {formatClock(elapsedSeconds)}</span>
+              <span>{copy.stop} {formatClock(elapsedSeconds)}</span>
             </Button>
             <Soundwave active stream={stream} className="px-1" />
             <Button variant="secondary" onClick={cancel}>
               <X size={14} strokeWidth={1.75} aria-hidden="true" />
-              Cancel
+              {copy.cancel}
             </Button>
           </>
         ) : (
@@ -44,7 +46,7 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: V
             variant="secondary"
             onClick={start}
             disabled={disabled || busy || !isSupported}
-            aria-label="Speak your complaint"
+            aria-label={copy.speak}
           >
             {busy ? (
               <Loader2 size={15} strokeWidth={1.75} aria-hidden="true" className="animate-spin" />
@@ -53,10 +55,10 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: V
             )}
             <span>
               {status === 'requesting'
-                ? 'Waiting for microphone…'
+                ? copy.waitMic
                 : status === 'processing'
-                  ? 'Transcribing…'
-                  : 'Speak your complaint'}
+                  ? copy.transcribing
+                  : copy.speak}
             </span>
           </Button>
         )}
@@ -64,20 +66,20 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: V
 
       <p role="status" aria-live="polite" className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
         {status === 'recording' &&
-          `Recording… speak in Marathi, Hindi, or English (up to ${maxSeconds} seconds).`}
+          copy.recording.replace('{seconds}', String(maxSeconds))}
         {status === 'idle' &&
           lastTranscript &&
-          'Transcript added above. Please review and edit it before continuing.'}
+          copy.transcriptAdded}
         {status === 'idle' &&
           !lastTranscript &&
           !error &&
           isSupported &&
-          'Audio is converted to text and is not saved.'}
+          copy.audioHint}
       </p>
 
       {!isSupported && (
         <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-          Voice input is not available in this browser. Please type your complaint above.
+          {copy.noVoice}
         </p>
       )}
 
@@ -98,7 +100,7 @@ export function VoiceInputButton({ language, disabled = false, onTranscript }: V
             style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
           />
           <p className="type-body-xs m-0" style={{ color: 'var(--color-body)' }}>
-            {error} You can also type your complaint above.
+            {error} {copy.alsoType}
           </p>
         </div>
       )}

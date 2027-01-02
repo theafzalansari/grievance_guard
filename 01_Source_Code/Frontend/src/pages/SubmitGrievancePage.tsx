@@ -14,8 +14,10 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
+import { useLanguage } from '../contexts/LanguageContext'
 import { useOptionalAuth } from '../contexts/AuthContext'
 import { ContinuityGateway, enqueue, loadReport, retry, saveDraft, type Answers, type Draft, type Gateway, type Policy } from '../continuity/recovery'
+import { clearReceipt, loadReceipt, saveReceipt, type Receipt } from '../continuity/receipt'
 import { PendingStatus } from '../continuity/status'
 import { setPending, useContinuity } from '../continuity/store'
 import type { IssuePin } from "../services/gisService"
@@ -46,7 +48,6 @@ import {
   createGrievance,
   createGrievanceWithEvidence,
   type EvidenceCaptureSource,
-  type Grievance,
   type GrievanceAttachment,
   type GrievanceLanguage,
 } from '../services/grievanceService'
@@ -71,27 +72,40 @@ interface FormErrors {
   confirmed?: string
 }
 
-const STEP_LABELS: readonly { step: IntakeStep; label: string }[] = [
-  { step: 1, label: 'Complaint Details' },
-  { step: 2, label: 'Category & Location' },
-  { step: 3, label: 'Review & Confirm' },
-]
+const UI_LANGUAGE: Record<GrievanceLanguage, UiLanguage> = { English: 'en', Marathi: 'mr', Hindi: 'hi' }
+const INTAKE_LANGUAGE: Record<UiLanguage, GrievanceLanguage> = { en: 'English', mr: 'Marathi', hi: 'Hindi' }
 
 const IssueLocationPicker = lazy(() => import('../components/IssueLocationPicker'))
 
 export function SubmitGrievancePage({ embedded = false }: { embedded?: boolean }) {
   const gateway = useContext(ContinuityGateway)
-  const user = useOptionalAuth()?.user
-  const owner = user?.role === 'citizen' ? user.user_id : ''
-  return <SubmitForm key={owner} embedded={embedded} owner={owner} gateway={owner ? gateway : null} />
+  const auth = useOptionalAuth()
+  const owner = auth?.user?.role === 'citizen' ? auth.user.user_id : ''
+  const receiptOwner = auth?.status === 'loading' ? '' : auth?.user?.user_id ?? 'guest'
+  return (
+    <SubmitForm key={receiptOwner} embedded={embedded} owner={owner}
+      receiptOwner={receiptOwner} gateway={owner ? gateway : null} />
+  )
 }
 
-function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: string; gateway: Gateway | null }) {
+function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
+  embedded: boolean
+  owner: string
+  receiptOwner: string
+  gateway: Gateway | null
+}) {
   const navigate = useNavigate()
   const referenceData = useReferenceData()
 
   const [step, setStep] = useState<IntakeStep>(1)
-  const [language, setLanguage] = useState<GrievanceLanguage>('English')
+  const { language: uiLang, setLanguage: setUiLanguage } = useLanguage()
+  const language = INTAKE_LANGUAGE[uiLang]
+  const copy = INTAKE_COPY[language]
+  const steps = [
+    { step: 1, label: copy.detailsStep },
+    { step: 2, label: copy.categoryStep },
+    { step: 3, label: copy.confirmStep },
+  ]
   const [naturalComplaint, setNaturalComplaint] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -129,7 +143,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const submittingRef = useRef(false)
   const pendingSubmission = useRef<{ key: string; body: string; files: File[] } | null>(null)
 
-  const [submittedGrievance, setSubmittedGrievance] = useState<Grievance | null>(null)
+  const [submittedGrievance, setSubmittedGrievance] = useState<Receipt | null>(() => loadReceipt(receiptOwner))
   const [copiedId, setCopiedId] = useState(false)
 
   useEffect(() => {
@@ -169,10 +183,12 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       if (!live) return
       setPending(Boolean(saved?.pending))
       if (saved) {
+        clearReceipt()
+        setSubmittedGrievance(null)
         const d = saved.draft
         setStep(d.step)
         setIdentityProtected(Boolean(d.identityProtected))
-        setLanguage(d.language)
+        setUiLanguage(UI_LANGUAGE[d.language])
         setNaturalComplaint(d.naturalComplaint)
         setOriginalText(d.originalText)
         setTitle(d.title)
@@ -199,13 +215,15 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       }
       setReady(true)
     }).catch(() => {
-      if (live) setNotice('Cannot access saved reports. Enable browser storage and reload.')
+      if (!live) return
+      if (loadReceipt(receiptOwner)) setReady(true)
+      setNotice('Cannot access saved reports. Enable browser storage and reload.')
     })
     return () => {
       live = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [gateway, owner])
+  }, [gateway, owner, receiptOwner, setUiLanguage])
 
   useEffect(() => {
     if (!gateway || !ready || submittedGrievance || pending || submitting) return
@@ -244,6 +262,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     try {
       const receipt = await retry(owner, gateway, token)
       if (receipt) {
+        saveReceipt(owner, receipt)
         setSubmittedGrievance(receipt)
         setPending(false)
         setNotice('')
@@ -268,9 +287,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     return () => window.removeEventListener('online', reconnect)
   }, [gateway, resume, ready, pending, submitting])
 
-  const copy = INTAKE_COPY[language]
-  const uiLang: UiLanguage = language === 'Hindi' ? 'hi' : language === 'Marathi' ? 'mr' : 'en'
-  const tNearby = (key: TranslationKey): string => TRANSLATIONS[uiLang][key]
+  const translate = (key: TranslationKey): string => TRANSLATIONS[uiLang][key]
 
   const [reviewMatch, setReviewMatch] = useState<NearbyIncidentSuggestion | null>(null)
   const [checkingNearby, setCheckingNearby] = useState(false)
@@ -366,7 +383,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const handleAnalyzeWithAI = async () => {
     const sourceText = (naturalComplaint.trim() || description.trim()).trim()
     if (sourceText.length < 10) {
-      setAiError('Please describe your issue in at least 10 characters so AI can understand it.')
+      setAiError(copy.aiMinimum)
       return
     }
 
@@ -391,9 +408,6 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       setFollowedClusterId(null)
 
       // Populate editable draft fields from AI suggestions
-      if (result.detected_language) {
-        setLanguage(result.detected_language)
-      }
       setTitle(result.extracted_fields.title || '')
       setDescription(result.extracted_fields.description || result.original_text)
 
@@ -416,7 +430,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       const message =
         err instanceof Error
           ? err.message
-          : 'AI assistance is unavailable right now. Your text has been preserved for manual entry.'
+          : copy.aiUnavailable
       setAiError(message)
       setAiAnalysis(null)
       setOriginalText(sourceText)
@@ -433,7 +447,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     invalidateStaleNearbySuggestion()
     setNaturalComplaint((prev) => appendTranscript(prev, result.transcript))
     if (result.detected_language) {
-      setLanguage(result.detected_language)
+      setUiLanguage(UI_LANGUAGE[result.detected_language])
     }
     setAiError(null)
   }
@@ -477,13 +491,13 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     const trimmedDesc = description.trim()
 
     if (trimmedTitle.length < 3) {
-      nextErrors.title = 'Please enter a complaint title (at least 3 characters).'
+      nextErrors.title = copy.titleRequired
     } else if (trimmedTitle.length > 240) {
       nextErrors.title = 'Complaint title must not exceed 240 characters.'
     }
 
     if (trimmedDesc.length < 10) {
-      nextErrors.description = 'Please provide a detailed description (at least 10 characters).'
+      nextErrors.description = copy.descriptionRequired
     } else if (trimmedDesc.length > 5000) {
       nextErrors.description = 'Description must not exceed 5000 characters.'
     }
@@ -495,19 +509,19 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   const validateStep2 = (): boolean => {
     const nextErrors: FormErrors = {}
     if (!selectedCategoryName) {
-      nextErrors.category = 'Please select a complaint category.'
+      nextErrors.category = copy.categoryRequired
     }
     if (!selectedCategoryId || !selectedCategoryRecord) {
-      nextErrors.subcategory = 'Please select a specific subcategory.'
+      nextErrors.subcategory = copy.subcategoryRequired
     }
     if (!district.trim()) {
-      nextErrors.district = 'Please enter your district.'
+      nextErrors.district = copy.districtRequired
     }
     if (!taluka.trim()) {
-      nextErrors.taluka = 'Please enter your taluka.'
+      nextErrors.taluka = copy.talukaRequired
     }
     if (!locality.trim()) {
-      nextErrors.locality = 'Please enter your village, city, or locality.'
+      nextErrors.locality = copy.localityRequired
     }
 
     setErrors(nextErrors)
@@ -574,7 +588,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
     if (!validateStep1() || !validateStep2()) return
 
     if (!confirmed) {
-      setErrors({ confirmed: 'Please confirm your complaint details before submitting.' })
+      setErrors({ confirmed: copy.confirmRequired })
       return
     }
     if (!selectedCategoryRecord || !resolvedDepartment) {
@@ -666,6 +680,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
           )
         : await createGrievance(payload, idempotencyKey)
       pendingSubmission.current = null
+      saveReceipt(receiptOwner, created, identityProtected)
       setSubmittedGrievance(created)
     } catch (err: unknown) {
       const message =
@@ -692,6 +707,8 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
   }
 
   const handleResetForNew = () => {
+    clearReceipt()
+    setIdentityProtected(false)
     pendingSubmission.current = null
     dismissedMatch.current = false
     setReviewMatch(null)
@@ -739,7 +756,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
       {gateway && !ready ? <p>Waiting for local storage...</p> : gateway && pending ? (
         <Card surface="canvas">
           <PendingStatus />
-          <Button variant="secondary" disabled={submitting} onClick={() => void resume()}>Check submission</Button>
+          <Button variant="secondary" disabled={submitting} onClick={() => void resume()}>{copy.checkSubmission}</Button>
         </Card>
       ) : submittedGrievance ? (
               /* Submission Confirmation View */
@@ -753,13 +770,13 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       style={{ color: 'var(--color-primary)', flexShrink: 0, marginTop: '2px' }}
                     />
                     <div>
-                      <h1 className="type-heading-xl">Grievance Submitted</h1>
+                      <h1 className="type-heading-xl">{copy.submitted}</h1>
                       <p className="type-body-md m-0 mt-2" style={{ color: 'var(--color-muted)' }}>
-                        Your grievance has been received and recorded with status{' '}
+                        {copy.received}{' '}
                         <strong style={{ color: 'var(--color-ink)' }}>
-                          {submittedGrievance.status} {submittedGrievance.identity_protected && <IdentityBadge lang={uiLang} />}
+                          {translate(`status.${submittedGrievance.status}`)} {submittedGrievance.identity_protected && <IdentityBadge lang={uiLang} />}
                         </strong>
-                        . Keep your grievance ID below for future reference.
+                        . {copy.keepID}
                       </p>
                     </div>
                   </div>
@@ -775,7 +792,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                   >
                     <div>
                       <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                        GRIEVANCE TRACKING ID
+                        {copy.trackingID}
                       </p>
                       <p
                         className="type-heading-lg m-0 mt-1"
@@ -789,12 +806,12 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       {copiedId ? (
                         <>
                           <Check size={16} strokeWidth={1.75} aria-hidden="true" />
-                          Copied
+                          {copy.copied}
                         </>
                       ) : (
                         <>
                           <Copy size={16} strokeWidth={1.75} aria-hidden="true" />
-                          Copy ID
+                          {copy.copyID}
                         </>
                       )}
                     </Button>
@@ -807,31 +824,31 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                   >
                     <div className="sm:col-span-2">
                       <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                        Complaint Title
+                        {copy.reviewTitle}
                       </dt>
                       <dd className="type-body-md m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                        {submittedGrievance.title}
+                        {submittedGrievance.title || copy.protectedTitle}
                       </dd>
                     </div>
                     <div>
                       <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                        Selected Language
+                        {copy.selectedLanguage}
                       </dt>
                       <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
-                        {submittedGrievance.language}
+                        {LANGUAGE_OPTIONS.find(opt => opt.value === submittedGrievance.language)?.nativeLabel}
                       </dd>
                     </div>
                     <div>
                       <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                        Responsible Department
+                        {copy.responsibleDept}
                       </dt>
                       <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
-                        {submittedGrievance.assigned_department || 'Pending routing'}
+                        {submittedGrievance.assigned_department || copy.pendingRouting}
                       </dd>
                     </div>
                     <div>
                       <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                        Submission Date
+                        {copy.submissionDate}
                       </dt>
                       <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                         {new Date(
@@ -841,10 +858,10 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                     </div>
                     <div>
                       <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                        Category
+                        {copy.categoryLabel}
                       </dt>
                       <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
-                        {submittedGrievance.category}
+                        {submittedGrievance.category || copy.protectedTitle}
                         {submittedGrievance.subcategory
                           ? ` — ${submittedGrievance.subcategory}`
                           : ''}
@@ -855,7 +872,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                   {(submittedGrievance.complaint_evidence?.some((item) => item.integrity_report) ||
                     submittedGrievance.attachments?.some((item) => item.integrity_report)) && (
                     <section aria-label="Uploaded evidence integrity" className="flex flex-col gap-2">
-                      <h2 className="type-heading-sm m-0">Evidence integrity review</h2>
+                      <h2 className="type-heading-sm m-0">{copy.integrityHeading}</h2>
                       {submittedGrievance.attachments?.map((item) =>
                         item.integrity_report ? (
                           <EvidenceIntegrityBadge
@@ -884,7 +901,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           className="type-body-sm m-0"
                           style={{ color: 'var(--color-primary)', fontWeight: 600 }}
                         >
-                          {tNearby('nearby.linkedSuccess')}
+                          {translate('nearby.linkedSuccess')}
                         </p>
                         <LinkedIncidentCard incident={submittedGrievance.linked_incident} />
                       </div>
@@ -921,21 +938,19 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                     }}
                   >
                     <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                      What happens next
+                      {copy.nextHeading}
                     </p>
                     <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                      Your submission is queued for department review and policy verification.
-                      Sensitive or complex cases are escalated for human officer review rather
-                      than automated closure.
+                      {copy.nextHint}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 pt-2">
                     <Button variant="primary" onClick={() => navigate('/')}>
-                      Return to Home
+                      {copy.home}
                     </Button>
                     <Button variant="secondary" onClick={handleResetForNew}>
-                      Submit Another Grievance
+                      {copy.another}
                     </Button>
                   </div>
                 </div>
@@ -972,9 +987,9 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                 </div>
 
                 {/* Step Progress Indicator */}
-                <nav aria-label="Submission steps">
+                <nav aria-label={copy.stepsLabel}>
                   <ol className="m-0 grid grid-cols-1 gap-2 p-0 list-none sm:grid-cols-3">
-                    {STEP_LABELS.map((item) => {
+                    {steps.map((item) => {
                       const isCurrent = step === item.step
                       const isCompleted = step > item.step
                       return (
@@ -1035,11 +1050,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                   {nearby && step !== 3 && !identityProtected && (
                     followChoice !== 'none' ? (
                       <div className="flex flex-wrap items-center gap-3" role="status">
-                        {tNearby(followChoice === 'follow' ? 'nearby.followingBadge' : 'nearby.filingAnywayBadge')}
+                        {translate(followChoice === 'follow' ? 'nearby.followingBadge' : 'nearby.filingAnywayBadge')}
                         <Button type="button" variant="secondary" onClick={() => {
                           setFollowChoice('none')
                           setFollowedClusterId(null)
-                        }}>{tNearby('nearby.clearBtn')}</Button>
+                        }}>{translate('nearby.clearBtn')}</Button>
                       </div>
                     ) : (
                       <dialog
@@ -1055,28 +1070,28 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         style={{ background: 'var(--color-surface)', color: 'var(--color-ink)' }}
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <h2 id="nearby-title" className="text-xl font-bold">{tNearby('nearby.promptTitle')}</h2>
-                          <button type="button" aria-label={tNearby('common.close')} className="min-w-11 min-h-11 text-2xl"
+                          <h2 id="nearby-title" className="text-xl font-bold">{translate('nearby.promptTitle')}</h2>
+                          <button type="button" aria-label={translate('common.close')} className="min-w-11 min-h-11 text-2xl"
                             onClick={dismissNearby}>×</button>
                         </div>
-                        <p id="nearby-description" className="my-3">{tNearby('nearby.promptBody')}</p>
+                        <p id="nearby-description" className="my-3">{translate('nearby.promptBody')}</p>
                         <strong>{nearby.summary}</strong>
                         <dl className="my-4 grid grid-cols-2 gap-2 text-sm break-words">
-                          <dt>{tNearby('nearby.categoryLabel')}</dt><dd>{nearby.category}</dd>
-                          <dt>{tNearby('nearby.locationLabel')}</dt>
+                          <dt>{translate('nearby.categoryLabel')}</dt><dd>{nearby.category}</dd>
+                          <dt>{translate('nearby.locationLabel')}</dt>
                           <dd>{step === 2 && locality.trim() + ', '}{nearby.taluka}, {nearby.district}</dd>
-                          <dt>{tNearby('assignment.departmentLabel')}</dt><dd>{nearby.department}</dd>
-                          <dt>{tNearby('nearby.statusLabel')}</dt><dd>{tNearby(nearby.status === 'active' ? 'nearby.active' : 'nearby.monitoring')}</dd>
-                          <dt>{tNearby('nearby.reported')}</dt><dd>{nearby.reported_at &&
+                          <dt>{translate('assignment.departmentLabel')}</dt><dd>{nearby.department}</dd>
+                          <dt>{translate('nearby.statusLabel')}</dt><dd>{translate(nearby.status === 'active' ? 'nearby.active' : 'nearby.monitoring')}</dd>
+                          <dt>{translate('nearby.reported')}</dt><dd>{nearby.reported_at &&
                             new Date(nearby.reported_at).toLocaleDateString(uiLang)}</dd>
-                          <dt>{tNearby('nearby.affectedReports')}</dt><dd>{nearby.related_count}</dd>
+                          <dt>{translate('nearby.affectedReports')}</dt><dd>{nearby.related_count}</dd>
                         </dl>
                         <div className="flex flex-col gap-3">
                           <Button type="button" variant="primary" onClick={() => chooseNearby('follow')}>
-                            {tNearby(step === 2 ? 'nearby.joinBtn' : 'nearby.followBtn')}
+                            {translate(step === 2 ? 'nearby.joinBtn' : 'nearby.followBtn')}
                           </Button>
                           <Button type="button" variant="secondary" onClick={() => chooseNearby('file_anyway')}>
-                            {tNearby('nearby.fileAnywayBtn')}
+                            {translate('nearby.fileAnywayBtn')}
                           </Button>
                         </div>
                       </dialog>
@@ -1111,7 +1126,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                 type="button"
                                 role="radio"
                                 aria-checked={selected}
-                                onClick={() => { invalidateStaleNearbySuggestion(); setLanguage(opt.value) }}
+                                onClick={() => { invalidateStaleNearbySuggestion(); setUiLanguage(UI_LANGUAGE[opt.value]) }}
                                 className="flex flex-col items-start px-4 py-3 text-left cursor-pointer"
                                 style={{
                                   minHeight: 'var(--target-min-height)',
@@ -1156,17 +1171,16 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
                           />
                           <div>
-                            <h2 className="type-heading-sm">Describe Your Issue Naturally</h2>
+                            <h2 className="type-heading-sm">{copy.naturalHeading}</h2>
                             <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
-                              Write in Marathi, Hindi, or English. AI will suggest a structured
-                              title, category, and department for your review.
+                              {copy.naturalHint}
                             </p>
                           </div>
                         </div>
 
                         <label className="flex flex-col gap-1.5">
                           <span className="type-body-xs" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                            Your complaint in your own words
+                            {copy.statementLabel}
                           </span>
                           <textarea
                             rows={3}
@@ -1203,13 +1217,13 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           >
                             <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />
                             <span>
-                              {analyzing ? 'Understanding complaint…' : 'Understand my complaint'}
+                              {analyzing ? copy.analyzing : copy.analyze}
                             </span>
                           </Button>
                           {aiAnalysis && (
                             <Button variant="secondary" onClick={handleRejectAISuggestions}>
                               <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-                              Reject AI Suggestions
+                              {copy.rejectAI}
                             </Button>
                           )}
                         </div>
@@ -1232,7 +1246,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                               style={{ color: 'var(--color-primary)', marginTop: '2px', flexShrink: 0 }}
                             />
                             <p className="type-body-xs m-0" style={{ color: 'var(--color-body)' }}>
-                              {aiError} You can continue filling out the form manually below.
+                              {aiError} {copy.manualHint}
                             </p>
                           </div>
                         )}
@@ -1258,11 +1272,11 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                   fontWeight: 600,
                                 }}
                               >
-                                AI Suggestion · Please Review
+                                {copy.aiHeading}
                               </span>
                               <span className="type-body-xs" style={{ color: 'var(--color-muted)', fontWeight: 600 }}>
-                                Confidence: {aiAnalysis.confidence}
-                                {aiAnalysis.requires_human_review ? ' · Human review flagged' : ''}
+                                {copy.confidenceLabel} {translate(`priority.${aiAnalysis.confidence}`)}
+                                {aiAnalysis.requires_human_review ? copy.reviewFlag : ''}
                               </span>
                             </div>
 
@@ -1275,19 +1289,19 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
 
                             {aiAnalysis.confidence === 'low' && (
                               <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-                                Low-confidence classification: please verify the category and details carefully.
+                                {copy.lowConfidence}
                               </p>
                             )}
 
                             {aiAnalysis.is_sensitive_category && (
                               <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                Sensitive category detected: this grievance will require human officer review.
+                                {copy.sensitiveWarning}
                               </p>
                             )}
 
                             {aiAnalysis.missing_information.length > 0 && (
                               <p className="type-body-xs m-0" style={{ color: 'var(--color-muted)' }}>
-                                Missing details: {aiAnalysis.missing_information.join(', ')}
+                                {copy.missingLabel} {aiAnalysis.missing_information.join(', ')}
                               </p>
                             )}
 
@@ -1297,7 +1311,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                 style={{ borderTop: '1px solid var(--color-hairline)' }}
                               >
                                 <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                  Optional clarification questions
+                                  {copy.questionsHeading}
                                 </p>
                                 {aiAnalysis.clarification_questions.map((question, idx) => (
                                   <label key={question} className="flex flex-col gap-1">
@@ -1313,7 +1327,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                           [idx]: e.target.value,
                                         }))
                                       }
-                                      placeholder="Optional answer"
+                                      placeholder={copy.optionalAnswer}
                                       className="px-3 py-1.5 type-body-xs"
                                       style={{
                                         minHeight: '36px',
@@ -1458,7 +1472,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           onClick={handleNextToStep2}
                           disabled={submitting || evidencePrecheckBlocked}
                         >
-                          <span>Continue</span>
+                          <span>{copy.continueLabel}</span>
                           <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                         </Button>
                       </div>
@@ -1468,7 +1482,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                   {step === 2 && (
                     <div className="flex flex-col gap-6">
                       {referenceData.state === 'loading' && (
-                        <p className="gg-state" data-state="loading" role="status">Loading grievance categories and departments…</p>
+                        <p className="gg-state" data-state="loading" role="status">{copy.loadingCategories}</p>
                       )}
 
                       {referenceData.state === 'error' && (
@@ -1489,7 +1503,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             />
                             <div>
                               <p className="type-body-sm m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                Unable to load category directory
+                                {copy.categoryError}
                               </p>
                               <p className="type-body-xs m-0 mt-1" style={{ color: 'var(--color-muted)' }}>
                                 {referenceData.error}
@@ -1498,14 +1512,14 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           </div>
                           <div>
                             <Button variant="secondary" onClick={referenceData.refresh}>
-                              Retry Loading Categories
+                              {copy.categoryRetry}
                             </Button>
                           </div>
                         </div>
                       )}
 
                       {referenceData.state === 'ready' && referenceData.categories.length === 0 && (
-                        <p className="gg-state" data-state="empty">No grievance categories are currently available. Please try again later.</p>
+                        <p className="gg-state" data-state="empty">{copy.noCategories}</p>
                       )}
 
                       {referenceData.state === 'ready' && referenceData.categories.length > 0 && (
@@ -1530,7 +1544,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                   color: 'var(--color-ink)',
                                 }}
                               >
-                                <option value="">Select category</option>
+                                <option value="">{copy.selectCategory}</option>
                                 {categoryNames.map((cat) => (
                                   <option key={cat} value={cat}>
                                     {cat}
@@ -1569,7 +1583,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                   color: 'var(--color-ink)',
                                 }}
                               >
-                                <option value="">Select subcategory</option>
+                                <option value="">{copy.selectSubcategory}</option>
                                 {subcategoriesForSelected.map((sub) => (
                                   <option key={sub.category_id} value={sub.category_id}>
                                     {sub.subcategory}
@@ -1632,7 +1646,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                               invalidateStaleNearbySuggestion()
                               if (errors.district) setErrors((prev) => ({ ...prev, district: undefined }))
                             }}
-                            placeholder="e.g. Nanded"
+                            placeholder={copy.districtExample}
                             aria-invalid={Boolean(errors.district)}
                             className="px-3.5 type-body-sm"
                             style={{
@@ -1666,7 +1680,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                               invalidateStaleNearbySuggestion()
                               if (errors.taluka) setErrors((prev) => ({ ...prev, taluka: undefined }))
                             }}
-                            placeholder="e.g. Nanded"
+                            placeholder={copy.districtExample}
                             aria-invalid={Boolean(errors.taluka)}
                             className="px-3.5 type-body-sm"
                             style={{
@@ -1700,7 +1714,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                               invalidateStaleNearbySuggestion()
                               if (errors.locality) setErrors((prev) => ({ ...prev, locality: undefined }))
                             }}
-                            placeholder="e.g. Vazirabad"
+                            placeholder={copy.localityExample}
                             aria-invalid={Boolean(errors.locality)}
                             className="px-3.5 type-body-sm"
                             style={{
@@ -1722,18 +1736,18 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       </div>
 
                       {allowPin && (picking ? (
-                        <Suspense fallback={<p role="status">Loading map…</p>}>
+                        <Suspense fallback={<p role="status">{copy.loadingMap}</p>}>
                           <IssueLocationPicker district={district} taluka={taluka} pin={issuePin}
                             onChange={pin => { setIssuePin(pin); if (pin) void checkLocation(false) }} onClose={() => setPicking(false)} />
                         </Suspense>
                       ) : (
                         <div className="gg-site-row">
                           <Button type="button" variant="secondary" onClick={() => { cancelReviewCheck(); setPicking(true) }}>
-                            {issuePin ? 'Adjust issue pin' : 'Pin issue on map (optional)'}
+                            {issuePin ? copy.adjustPin : copy.pinMap}
                           </Button>
                           {issuePin && <>
                             <span className="type-body-xs">{issuePin.latitude}, {issuePin.longitude}</span>
-                            <Button type="button" variant="secondary" onClick={clearPin}>Remove pin</Button>
+                            <Button type="button" variant="secondary" onClick={clearPin}>{copy.removePin}</Button>
                           </>}
                         </div>
                       ))}
@@ -1741,14 +1755,14 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                         <Button variant="secondary" onClick={() => { cancelReviewCheck(); setStep(1) }}>
                           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
-                          Back
+                          {copy.backLabel}
                         </Button>
                         <Button
                           variant="primary"
                           disabled={checkingNearby || (allowPin && picking) || referenceData.state !== 'ready' || referenceData.categories.length === 0}
                           onClick={handleNextToStep3}
                         >
-                          <span>{checkingNearby ? tNearby('nearby.checking') : 'Review Complaint'}</span>
+                          <span>{checkingNearby ? translate('nearby.checking') : copy.reviewButton}</span>
                           <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                         </Button>
                       </div>
@@ -1758,15 +1772,15 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                   {step === 3 && (
                     <div className="flex flex-col gap-6">
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <h2 className="type-heading-md">Review Your Submission</h2>
+                        <h2 className="type-heading-md">{copy.reviewHeading}</h2>
                         <div className="flex flex-wrap items-center gap-2">
                           <Button variant="secondary" onClick={() => { cancelReviewCheck(); setStep(1) }}>
                             <Edit3 size={14} strokeWidth={1.75} aria-hidden="true" />
-                            Edit Details
+                            {copy.editDetails}
                           </Button>
                           <Button variant="secondary" onClick={() => setStep(2)}>
                             <Edit3 size={14} strokeWidth={1.75} aria-hidden="true" />
-                            Edit Category & Location
+                            {copy.editCategory}
                           </Button>
                         </div>
                       </div>
@@ -1781,23 +1795,23 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       >
                         <div>
                           <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                            Preferred Language
+                            {copy.preferredLanguage}
                           </dt>
                           <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                            {language}
+                            {LANGUAGE_OPTIONS.find(opt => opt.value === language)?.nativeLabel}
                           </dd>
                         </div>
                         <div>
                           <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                            Responsible Department
+                            {copy.responsibleDept}
                           </dt>
                           <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                            {gateway ? policy?.assigned_department ?? 'Checking current policy...' : resolvedDepartment?.department_name}
+                            {gateway ? policy?.assigned_department ?? copy.policyChecking : resolvedDepartment?.department_name}
                           </dd>
                         </div>
                         <div className="sm:col-span-2">
                           <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                            Complaint Title
+                            {copy.reviewTitle}
                           </dt>
                           <dd className="type-body-md m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
                             {title.trim()}
@@ -1805,7 +1819,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         </div>
                         <div className="sm:col-span-2">
                           <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                            Description
+                            {copy.reviewDescription}
                           </dt>
                           <dd className="type-body-sm m-0 mt-1 whitespace-pre-wrap" style={{ color: 'var(--color-body)' }}>
                             {description.trim()}
@@ -1814,7 +1828,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         {(attachments.length > 0 || selectedVideo !== null) && (
                           <div className="sm:col-span-2">
                             <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                              Evidence Photos &amp; Video
+                              {copy.evidenceHeading}
                             </dt>
                             <dd className="m-0 mt-2 flex flex-col gap-2">
                               {attachments.length > 0 && (
@@ -1851,7 +1865,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         {originalText && originalText !== description.trim() && (
                           <div className="sm:col-span-2">
                             <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                              Original Citizen Statement (Preserved)
+                              {copy.originalHeading}
                             </dt>
                             <dd className="type-body-xs m-0 mt-1 whitespace-pre-wrap" style={{ color: 'var(--color-muted)' }}>
                               {originalText}
@@ -1860,7 +1874,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         )}
                         <div>
                           <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                            Category & Subcategory
+                            {copy.categoryHeading}
                           </dt>
                           <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                             {selectedCategoryRecord?.category} — {selectedCategoryRecord?.subcategory}
@@ -1868,7 +1882,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                         </div>
                         <div>
                           <dt className="type-body-xs" style={{ color: 'var(--color-muted)' }}>
-                            Broad Location
+                            {copy.locationHeading}
                           </dt>
                           <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
                             {locality.trim()}, {taluka.trim()}, {district.trim()}
@@ -1878,7 +1892,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                       </dl>
 
                       {followChoice !== 'none' && <p role="status" className="type-body-sm">
-                        {tNearby(followChoice === 'follow' ? 'nearby.followingBadge' : 'nearby.filingAnywayBadge')}
+                        {translate(followChoice === 'follow' ? 'nearby.followingBadge' : 'nearby.filingAnywayBadge')}
                       </p>}
 
                       {/* Policy & Review Guidance (display-only; enforced on backend) */}
@@ -1908,8 +1922,8 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             ? evalResult.policy_reasons
                             : [
                                 requiresReview
-                                  ? 'This category requires review by an authorized officer before resolution.'
-                                  : 'Standard department routing criteria apply after your confirmation.',
+                                  ? copy.reviewNote
+                                  : copy.routingNote,
                               ]
 
                         return (
@@ -1936,8 +1950,8 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                 style={{ color: 'var(--color-ink)', fontWeight: 600 }}
                               >
                                 {requiresReview
-                                  ? 'Officer Review Required'
-                                  : 'Standard Routing Eligibility'}
+                                  ? copy.officerReview
+                                  : copy.standardRouting}
                               </p>
                             </div>
 
@@ -1946,15 +1960,13 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                                 className="type-body-xs m-0"
                                 style={{ color: 'var(--color-primary)', fontWeight: 600 }}
                               >
-                                Sensitive grievance notice: This complaint involves a sensitive
-                                category and will be handled by an authorized human officer.
+                                {copy.sensitiveNotice}
                               </p>
                             )}
 
                             {identityHiding && !identityProtected && (
                               <p className="type-body-xs m-0" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                Privacy protection: Identity protection applies to this category,
-                                and personal details are restricted from public records.
+                                {copy.privacyProtection}
                               </p>
                             )}
 
@@ -1990,8 +2002,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           className="mt-1 h-4 w-4 shrink-0"
                         />
                         <span className="type-body-sm" style={{ color: 'var(--color-body)' }}>
-                          I confirm that the complaint details above are accurate and do not
-                          include unnecessary sensitive personal identifiers.
+                          {copy.confirmText}
                         </span>
                       </label>
                       {errors.confirmed && (
@@ -2022,7 +2033,7 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                             </p>
                           </div>
                           <Button variant="secondary" disabled={submitting} onClick={handleFinalSubmit}>
-                            {tNearby('evidence.retryBtn')}
+                            {translate('evidence.retryBtn')}
                           </Button>
                         </div>
                       )}
@@ -2034,14 +2045,14 @@ function SubmitForm({ embedded, owner, gateway }: { embedded: boolean; owner: st
                           onClick={() => setStep(2)}
                         >
                           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
-                          Back
+                          {copy.backLabel}
                         </Button>
                         <Button
                           variant="primary"
                           disabled={submitting}
                           onClick={handleFinalSubmit}
                         >
-                          <span>{submitting ? 'Submitting…' : 'Submit Grievance'}</span>
+                          <span>{submitting ? copy.submitting : copy.submit}</span>
                           <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                         </Button>
                       </div>

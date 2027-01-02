@@ -70,12 +70,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 
+const fallback: LanguageContextValue = {
+  language: 'en',
+  setLanguage: () => {},
+  t: (key) => EN_TRANSLATIONS[key],
+}
+
 export function useLanguage(): LanguageContextValue {
-  const ctx = useContext(LanguageContext)
-  if (ctx) return ctx
-  return {
-    language: 'en',
-    setLanguage: () => {},
-    t: (key: TranslationKey) => EN_TRANSLATIONS[key],
-  }
+  return useContext(LanguageContext) ?? fallback
 }

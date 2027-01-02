@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { legacy_createStore as createStore } from 'redux'
 import { disputeCitizenResolution, fetchCitizenGrievanceDetail } from '../services/roleWorkspaceService'
+import { clearReceipt } from './receipt'
 import { clearReport } from './recovery'
 
 type Snapshot = Awaited<ReturnType<typeof fetchCitizenGrievanceDetail>>
@@ -23,6 +24,7 @@ export function useContinuity() {
 let session = 0
 export async function signOutContinuity(user: string) {
   session++
+  clearReceipt()
   store.dispatch({ type: 'clear' })
   await clearReport(user)
 }
