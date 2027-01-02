@@ -1,3 +1,4 @@
+import { UnauthorizedPage } from '../pages/UnauthorizedPage'
 import {
   Activity,
   BarChart3,
@@ -67,9 +68,7 @@ import { RegistrationTheme } from '../contexts/ThemeContext'
 const RegisterPage = lazy(() =>
   import('../pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
 )
-const UnauthorizedPage = lazy(() =>
-  import('../pages/UnauthorizedPage').then((m) => ({ default: m.UnauthorizedPage })),
-)
+
 const AdminUsersPage = lazy(() =>
   import('../pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
 )

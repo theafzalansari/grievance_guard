@@ -295,11 +295,8 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     renderCitizenIntake()
 
     async function confirmDraft() {
-      await user.type(screen.getByPlaceholderText(/Water pipeline leakage/i), 'Streetlight outage')
-      await user.type(
-        screen.getByPlaceholderText(/Describe the issue/i),
-        'Main street light has not worked for one week.',
-      )
+      fireEvent.change(screen.getByPlaceholderText(/Water pipeline leakage/i), { target: { value: 'Streetlight outage' } })
+      fireEvent.change(screen.getByPlaceholderText(/Describe the issue/i), { target: { value: 'Main street light has not worked for one week.' } })
       await user.click(screen.getByRole('button', { name: /Continue/i }))
 
       await waitFor(() => {
@@ -310,9 +307,9 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
         'Roads and Infrastructure',
       )
       const nandedInputs = screen.getAllByPlaceholderText('e.g. Nanded')
-      await user.type(nandedInputs[0], 'Nanded')
-      await user.type(nandedInputs[1], 'Nanded')
-      await user.type(screen.getByPlaceholderText('e.g. Vazirabad'), 'Main Road')
+      fireEvent.change(nandedInputs[0], { target: { value: 'Nanded' } })
+      fireEvent.change(nandedInputs[1], { target: { value: 'Nanded' } })
+      fireEvent.change(screen.getByPlaceholderText('e.g. Vazirabad'), { target: { value: 'Main Road' } })
       await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
 
       await user.click(screen.getByRole('checkbox'))
@@ -359,10 +356,9 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
 
     renderCitizenIntake()
 
-    await user.type(
-      screen.getByLabelText(/your complaint in your own words/i),
-      'आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही.',
-    )
+    fireEvent.change(screen.getByLabelText(/your complaint in your own words/i), {
+      target: { value: 'आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
 
     // Loading state
@@ -419,7 +415,9 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     renderCitizenIntake()
 
     const complaintText = 'There has been no water supply in our area for four days.'
-    await user.type(screen.getByLabelText(/your complaint in your own words/i), complaintText)
+    fireEvent.change(screen.getByLabelText(/your complaint in your own words/i), {
+      target: { value: complaintText },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
 
     await waitFor(() => {
@@ -498,10 +496,9 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
 
     renderCitizenIntake()
 
-    await user.type(
-      screen.getByLabelText(/your complaint in your own words/i),
-      'Confidential child protection concern reported in Vazirabad.',
-    )
+    fireEvent.change(screen.getByLabelText(/your complaint in your own words/i), {
+      target: { value: 'Confidential child protection concern reported in Vazirabad.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
 
     await waitFor(() => {
@@ -591,10 +588,9 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
 
     // Case 1: Keep AI category C003 -> analysis_token is sent
     const { unmount } = renderCitizenIntake()
-    await user.type(
-      screen.getByLabelText(/your complaint in your own words/i),
-      'Water pipeline leaking near Ward 4 in Nanded.',
-    )
+    fireEvent.change(screen.getByLabelText(/your complaint in your own words/i), {
+      target: { value: 'Water pipeline leaking near Ward 4 in Nanded.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
       expect(screen.getByText(/AI Suggestion · Please Review/i)).toBeInTheDocument()
@@ -662,10 +658,9 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     })
 
     renderCitizenIntake()
-    await user.type(
-      screen.getByLabelText(/your complaint in your own words/i),
-      'Water pipeline leaking near Ward 4 in Nanded.',
-    )
+    fireEvent.change(screen.getByLabelText(/your complaint in your own words/i), {
+      target: { value: 'Water pipeline leaking near Ward 4 in Nanded.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
       expect(screen.getByText(/AI Suggestion · Please Review/i)).toBeInTheDocument()

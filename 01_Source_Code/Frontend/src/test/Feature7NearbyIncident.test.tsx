@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -132,7 +132,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     const check = vi.spyOn(aiIntakeService, 'checkNearbyForReview').mockResolvedValue(
       mockAnalyzeResponse().nearby_incident ?? null)
     render(<MemoryRouter><SubmitGrievancePage /></MemoryRouter>)
-    await user.type(screen.getByPlaceholderText(/No water supply in our area/i), 'Water leakage at the college')
+    fireEvent.change(screen.getByPlaceholderText(/No water supply in our area/i), {
+      target: { value: 'Water leakage at the college' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await user.click(screen.getByRole('button', { name: /Continue/i }))
     const field = await screen.findByDisplayValue('Kothrud')
@@ -156,7 +158,7 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
       .mockImplementation(() => new Promise(() => {}))
     render(<MemoryRouter><SubmitGrievancePage /></MemoryRouter>)
     const field = screen.getByPlaceholderText(/No water supply in our area/i)
-    await user.type(field, 'Water pipeline leak on Main Road')
+    fireEvent.change(field, { target: { value: 'Water pipeline leak on Main Road' } })
     expect(analysis).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await user.type(field, ' East')
@@ -169,7 +171,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
     const user = userEvent.setup()
     vi.spyOn(aiIntakeService, 'analyzeComplaintWithAI').mockResolvedValue(mockAnalyzeResponse(true))
     render(<MemoryRouter><SubmitGrievancePage /></MemoryRouter>)
-    await user.type(screen.getByPlaceholderText(/No water supply in our area/i), 'Water pipeline leak on Main Road')
+    fireEvent.change(screen.getByPlaceholderText(/No water supply in our area/i), {
+      target: { value: 'Water pipeline leak on Main Road' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -186,10 +190,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
       </MemoryRouter>,
     )
 
-    await user.type(
-      screen.getByPlaceholderText(/No water supply in our area/i),
-      'Water pipeline leaking near Ward 4 in Haveli Pune for three days.',
-    )
+    fireEvent.change(screen.getByPlaceholderText(/No water supply in our area/i), {
+      target: { value: 'Water pipeline leaking near Ward 4 in Haveli Pune for three days.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
 
     await waitFor(() => {
@@ -268,10 +271,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
       </MemoryRouter>,
     )
 
-    await user.type(
-      screen.getByPlaceholderText(/No water supply in our area/i),
-      'Water pipeline leaking near Ward 4 in Haveli Pune for three days.',
-    )
+    fireEvent.change(screen.getByPlaceholderText(/No water supply in our area/i), {
+      target: { value: 'Water pipeline leaking near Ward 4 in Haveli Pune for three days.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Follow This Grievance/i })).toBeInTheDocument()
@@ -347,10 +349,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
       </MemoryRouter>,
     )
 
-    await user.type(
-      screen.getByPlaceholderText(/No water supply in our area/i),
-      'Water pipeline leaking near Ward 4 in Haveli Pune for three days.',
-    )
+    fireEvent.change(screen.getByPlaceholderText(/No water supply in our area/i), {
+      target: { value: 'Water pipeline leaking near Ward 4 in Haveli Pune for three days.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Raise New Grievance/i })).toBeInTheDocument()
@@ -372,10 +373,9 @@ describe('Feature 7: Already Reported Nearby Frontend Integration', () => {
 
     // Second submission simulates Follow failing cleanly while keeping independent ID
     await user.click(screen.getByRole('button', { name: /Submit Another Grievance/i }))
-    await user.type(
-      screen.getByPlaceholderText(/No water supply in our area/i),
-      'Water pipeline leaking near Ward 4 in Haveli Pune for three days.',
-    )
+    fireEvent.change(screen.getByPlaceholderText(/No water supply in our area/i), {
+      target: { value: 'Water pipeline leaking near Ward 4 in Haveli Pune for three days.' },
+    })
     await user.click(screen.getByRole('button', { name: /Understand my complaint/i }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Follow This Grievance/i })).toBeInTheDocument()

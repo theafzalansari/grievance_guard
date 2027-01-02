@@ -80,6 +80,15 @@ class InMemoryCollection:
         self._docs: list[dict[str, Any]] = list(initial_docs or [])
         self._counters: dict[str, int] = {}
 
+    async def aggregate(self, pipeline):
+        from collections import Counter
+
+        group = pipeline[0]["$group"]
+        assert len(pipeline) == 1 and group["count"] == {"$sum": 1}
+        field = group["_id"].removeprefix("$")
+        counts = Counter(doc.get(field) for doc in self._docs)
+        return InMemoryCursor([{"_id": key, "count": n} for key, n in counts.items()])
+
     async def find_one_and_update(
         self,
         filter_doc: dict[str, Any],

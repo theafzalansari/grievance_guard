@@ -155,7 +155,8 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = (origin.strip() for origin in self.cors_origins.split(","))
+        return [origin for origin in origins if origin and origin != "*"]
 
     @property
     def resolved_datasets_dir(self) -> Path:

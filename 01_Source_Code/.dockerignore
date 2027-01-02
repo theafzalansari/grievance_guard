@@ -1,0 +1,8 @@
+*
+!Backend/
+Backend/*
+!Backend/requirements.txt
+!Backend/app/
+!Database/
+**/__pycache__
+**/.env*

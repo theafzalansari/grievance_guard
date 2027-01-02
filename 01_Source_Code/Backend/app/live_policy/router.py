@@ -13,7 +13,7 @@ from app.database.client import get_database
 from .engine import Case, Decision, evaluate
 from .gates import GateResult, resolution_gate
 from .snapshot import FILES, PolicyError
-from .store import PolicyConflict, PolicyStore
+from .store import PolicyConflict, PolicyStore, ReplicaSetRequired
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +107,8 @@ async def activate(version: Literal["V2", "V3", "V4"], files: list[UploadFile], 
         return await PolicyStore(database).activate(version, contents)
     except PolicyError as exc:
         raise HTTPException(422, str(exc)) from exc
+    except ReplicaSetRequired as exc:
+        raise HTTPException(503, str(exc)) from exc
     except PolicyConflict as exc:
         raise HTTPException(409, str(exc)) from exc
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -200,7 +201,7 @@ async def test_phase9_full_grievance_lifecycle_e2e() -> None:
             assert sub1.status_code == 201
             g1 = sub1.json()
             gid1 = g1["grievance_id"]
-            assert gid1.startswith("GG-2026-")
+            assert gid1.startswith(f"GG-{datetime.now(timezone.utc).year}-")
 
             # 3. Submit similar Grievance #2 -> triggers advisory duplicate detection
             sub2 = await client.post("/api/v1/grievances", json=payload)

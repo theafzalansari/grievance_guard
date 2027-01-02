@@ -6,6 +6,7 @@ import io
 import math
 import struct
 import wave
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -82,7 +83,7 @@ class _FakeGroqClient(GroqClient):
     async def chat_json(self, *, messages, temperature=0.2, max_tokens=900):
         self.turn += 1
         user_msg = messages[-1]["content"]
-        if "GG-2026-" in user_msg:
+        if re.search(r"\bGG-\d{4}-\d{6,}\b", user_msg):
             return {
                 "intent": "track_grievance",
                 "assistant_reply": "Checking your grievance status now.",

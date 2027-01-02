@@ -1,13 +1,10 @@
 # GrievanceGuard
 
-**Team ResolveX · HackFusion 4.0 · Multilingual civic grievance redressal**
+Report a civic problem in Marathi, Hindi or English, track the repair across departments, and reopen the same case if the fix fails.
 
-GrievanceGuard turns a voice or text report in **Marathi, Hindi or English** into a trackable civic case. AI-assisted triage suggests a category, versioned policy rules assign responsibility and set a deadline, and residents can confirm a repair or reopen the same case.
+[Live demo](https://grievanceguard.vercel.app/) | [API readiness](https://grievanceguard-api-55di.onrender.com/health/ready) | [![CI](https://github.com/theafzalansari/grievance_guard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/theafzalansari/grievance_guard/actions/workflows/ci.yml)
 
-[![Build and tests](https://github.com/theafzalansari/team_resolve_x/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/theafzalansari/team_resolve_x/actions/workflows/ci.yml)
-[Try the demo](#try-the-offline-demo) · [System architecture](#system-architecture) · [Case workflow](#case-workflow) · [Seven extensions](#seven-required-extensions) · [Test results](#reproduce-the-results) · [Installation](06_Setup_Instructions/Installation_Guide.md) · [Presentation](05_Presentation/Project_Presentation.pptx)
-
-![GrievanceGuard light-themed home page with reporting and tracking options](03_Demo/Screenshots/01-Home.png)
+> **60–90 second demo video slot** | Report a leak → review routing → verify the repair → dispute a missed fix.
 
 ## What happens after a burst pipe is reported?
 
@@ -20,6 +17,105 @@ GrievanceGuard turns a voice or text report in **Marathi, Hindi or English** int
 | [![Light-mode citizen dashboard with a pending water leak](03_Demo/Screenshots/Citizen-Light.png)](03_Demo/Screenshots/Citizen-Light.png) | [![Light-mode repair review with confirmation and dispute actions](03_Demo/Screenshots/Review-Light.png)](03_Demo/Screenshots/Review-Light.png) |
 
 *These screenshots use synthetic cases. Select either image to see it at full size.*
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["React + TypeScript<br/>Citizen and staff portals"] --> API["FastAPI<br/>RBAC, CSRF and EXIF checks"]
+    API --> Rules["Policy rules and human review"]
+    API --> AI["AI intake and voice<br/>Gemini / Groq"]
+    API --> DB[("MongoDB Atlas<br/>Cases, policy and audit events")]
+    API --> Storage["Supabase Private Storage<br/>Optional original evidence"]
+```
+
+The production SPA uses same-origin API requests. Vercel proxies them to Render. Manual intake remains available when AI keys are missing or a provider reaches its quota.
+
+## All 7 extensions
+
+| Extension | Status | What to try |
+|---|---|---|
+| 01 - Live policy changes | Implemented, activation requires a replica set or Atlas M0 | Apply V2, reject invalid masters, then replay V3 and V4. |
+| 02 - Adversarial input | Implemented | Keep the civic report while filtering embedded admin instructions. |
+| 03 - Department dependencies | Implemented | Block resurfacing until the pipe repair finishes. |
+| 04 - Field verification | Implemented | Compare photo pairs and flag stale or reused evidence for review. |
+| 05 - Offline recovery | Implemented | Retry after a lost response and recover one receipt. |
+| 06 - Recurring hotspots | Implemented | Compare incident dates against earlier repairs. |
+| 07 - Disputes and escalation | Implemented | Reopen the original case and advance past a supervisor deadline. |
+
+[Source and tests by extension](04_Test_Cases/extensions.json) | [Demo walkthrough](03_Demo/README.md)
+
+## Engineering Tradeoffs & Hard Bugs Solved
+
+- **Camera evidence.** The two verdicts are **Verified Camera Photo** and **Not a Verified Camera Photo**. Missing EXIF cannot establish which app processed a photo or how someone obtained it. Metadata alone cannot prove a scene is genuine.
+- **Mobile uploads.** Precheck and multipart submission use the original `File` bytes. For OPPO/MediaTek photos the parser reads EXIF SubIFD `0x8769`, trims trailing `\x00` bytes and applies `OffsetTimeOriginal` before checking the five-day window. Original evidence is limited to 5 MiB per image. The separate inline JSON attachment path has a 1 MB limit.
+- **Sensitive cases.** C010 requires human review. The workflow protects identity and blocks automatic resolution even when the classifier is confident.
+- **Dashboard latency and accuracy.** `/api/v1/dashboard/summary` projects only the fields needed for five recent cases and redaction. MongoDB `$group` counts statuses and departments across the collection, removing the 5,000-record cutoff. The SLA estimate still samples up to 500 open cases.
+
+## Security overview
+
+**OWASP-aligned controls** include Argon2id password hashing, cookie-based sessions, CSRF checks, role-based access control (RBAC) and rate limiting. The API sets CSP, HSTS on HTTPS, X-Frame-Options, X-Content-Type-Options (`nosniff`), Permissions-Policy and Referrer-Policy. Credentialed CORS accepts explicit origins. Keep provider credentials and private storage keys on the server.
+
+## Local setup
+
+### Docker
+
+With Docker Compose v2.24+ run `docker compose up --build` from the repository root. Once the backend is healthy, open [the UI](http://localhost:5173) and [database readiness](http://localhost:8000/health/ready). Compose initializes a single-node replica set on an internal network and uses [.env.example](.env.example). Optional overrides go in the ignored `.env.docker`. The database URI stays local. Set the initial admin credentials before first startup to use the staff portal. Use `docker compose down` to stop the services and retain the named volume.
+
+### Native setup in three steps
+
+1. Install Python 3.12, Node.js 22 and MongoDB with `mongosh`. Activate a Python virtual environment. Copy `.env.example` to `.env` in the repository root. Check for overrides in `01_Source_Code/Backend/.env`.
+2. Start the replica set below or use an Atlas M0 connection string. Set `MONGODB_URI` in `.env`. Run `python -m pip install -r 06_Setup_Instructions/Requirements.txt` and `npm --prefix 01_Source_Code/Frontend ci`.
+3. Run `python -m uvicorn app.main:app --app-dir 01_Source_Code/Backend --port 8000` and, in another terminal, `npm --prefix 01_Source_Code/Frontend run dev`. Visit [localhost:5173](http://localhost:5173).
+
+### Extension 01 replica set
+
+Policy activation publishes a version and refreshes open cases in one transaction. A standalone server returns HTTP 503 on activation. For a fresh local instance, use a free port 27017 and run the following **outside this repository**. Keep the first terminal open.
+
+```sh
+mkdir gg-mongo
+mongod --dbpath gg-mongo --bind_ip localhost --port 27017 --replSet rs0
+```
+
+In a second terminal, initialize once and check for a writable primary. Repeat the second command until it prints `true`.
+
+```sh
+mongosh --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]})"
+mongosh --eval 'db.hello().isWritablePrimary'
+```
+
+Set `MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0` and restart the API. For Atlas M0, create a database user, allow your API host's IP, and use the driver's SRV URI with the user's encoded credentials. Atlas manages the replica set.
+
+## Environment variables
+
+| Variables | Local use |
+|---|---|
+| `MONGODB_URI`, `MONGODB_DATABASE` | Connection string and database name. Startup imports bundled reference data. |
+| `CORS_ORIGINS`, `FRONTEND_BASE_URL` | Use `http://localhost:5173` locally and `https://grievanceguard.vercel.app` on Render. Separate allowed origins with commas. |
+| `AUTH_SECRET_KEY`, `ANALYSIS_TOKEN_SECRET` | Supply independent random secrets for persistent signing. Enable `AUTH_COOKIE_SECURE` for HTTPS. |
+| `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD` | Optional initial administrator credentials. Remove after bootstrap. |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Optional AI intake and voice services. Startup reports key presence only. |
+| `SUPABASE_STORAGE_ENABLED`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET` | Enable only with a private evidence bucket. |
+| `REGISTRATION_OTP_MODE`, `EMAILJS_*` | Local database mode stores the OTP in the `registration_otps` collection and does not send email. Configure delivery for live registration. |
+| `VITE_API_BASE_URL` | Optional development API URL in `01_Source_Code/Frontend/.env`. Vite variables are public. |
+
+[All settings and placeholders](.env.example) | [Installation guide](06_Setup_Instructions/Installation_Guide.md)
+
+## Test commands
+
+Run from the root. The CI runner unpacks the policy fixtures and isolates tests from local credentials. The direct pytest command targets the main application suite and can pick up local environment settings. Use a test database.
+
+```sh
+python -m pytest 04_Test_Cases/tests -q
+python 01_Source_Code/Other_Files/verify.py
+python 01_Source_Code/Other_Files/verify.py --extensions
+python -m pip install pip-audit
+python -m pip_audit -r 01_Source_Code/Backend/requirements.txt
+npm --prefix 01_Source_Code/Frontend run lint
+npm --prefix 01_Source_Code/Frontend run build
+npm --prefix 01_Source_Code/Frontend test
+npm --prefix 01_Source_Code/Frontend audit --audit-level=high
+```
 
 ## Try the offline demo
 
@@ -34,116 +130,15 @@ Open the [continuity lab](http://127.0.0.1:5185/continuity.html). Choose **Lose 
 
 [Project overview](02_Documentation/Project_Overview.pdf) · [Test cases](04_Test_Cases/Test_Cases.pdf) · [Sample data](04_Test_Cases/Sample_Test_Data) · [Full application setup](06_Setup_Instructions/Installation_Guide.md)
 
-## System architecture
+## Team roles and contributions
 
-The four workspaces share a FastAPI backend. **Role-based access control (RBAC)** determines who can read a case, assign work or change policy. The browser keeps pending submissions locally so a lost response can be reconciled with the server.
+Team ResolveX at HackFusion 4.0. Selected contributions from the Git history
 
-```mermaid
-flowchart TD
-    UI["React · TypeScript · Vite"] <-->|Draft and retry key| Local[(IndexedDB)]
-    UI -->|HTTPS in deployment| API["FastAPI · Pydantic · Role checks"]
-    API --> Intake["LangGraph triage"]
-    API --> Rules["Live policy engine"]
-    API --> Work["Department tasks and SLA monitoring"]
-    Intake -->|Classification| AI["Gemini"]
-    Intake -->|Retrieve past cases| DB[(MongoDB)]
-    Rules -->|Policy versions| DB
-    Work -->|Cases, tasks and audit events| DB
-    API -.->|Private media| Files["Supabase Storage · optional"]
-```
-
-[Architecture image](02_Documentation/Architecture_Diagram.png) · [API entry point](01_Source_Code/Backend/app/main.py) · [Data model and fixtures](01_Source_Code/Database/README.md) · [Service configuration](06_Setup_Instructions/Environment_Configuration.md)
-
-### How a report gets routed
-
-```mermaid
-flowchart TD
-    A["Resident reviews voice or text draft"] --> B{"Clear civic issue?"}
-    B -->|Unclear| C["Ask for clarification"]
-    B -->|Unrelated| D["Explain why it is out of scope"]
-    B -->|Yes| E["Retrieve similar cases"]
-    E --> F{"Can the model classify it?"}
-    F -->|No| G["Return classification fallback"]
-    F -->|Yes| H["Identify department and check policy"]
-    H -->|Missing details| C
-    H -->|Sensitive case| I["Flag for human review"]
-    H -->|Standard case| J["Prepare routing recommendation"]
-```
-
-**Retrieval-augmented generation (RAG)** gives the [LangGraph workflow](01_Source_Code/Backend/app/workflows/grievance_graph.py) context from [historical cases](01_Source_Code/Backend/app/rag/retriever.py). The [input filter](01_Source_Code/Backend/app/services/input_safety.py) screens for prompt injection. Neither the complaint nor a retrieved example can grant permissions.
-
-**Live policy updates** can change the department, evidence requirements and service-level agreement (SLA) on an existing case. The [policy engine](01_Source_Code/Backend/app/live_policy/engine.py) applies category and location rules. [Transactional activation](01_Source_Code/Backend/app/live_policy/store.py) preserves earlier decisions for audit.
-
-> **Try case C001 in Nanded.** A report filed on 20 December starts with Public Works and a 25 December deadline. V2 transfers it to the Road Inspection Cell. V3 brings the deadline forward to 22 December. V4 sets it to 23 December and asks how many days the issue has been visible. The filing date stays fixed. [Replay all four versions](03_Demo/README.md).
-
-## Case workflow
-
-For the burst pipe, the [task engine](01_Source_Code/Backend/app/case_workflow/engine.py) uses a **directed acyclic graph (DAG)** to represent prerequisites. Electricity can start immediately. The road crew has to wait for Water Supply.
-
-```mermaid
-flowchart TD
-    A["One case ID"] --> B["Water Supply fixes the leak"]
-    A --> C["Electricity inspects the streetlight"]
-    B -->|Leak stopped| D["Road crew restores the surface"]
-    C --> E["Review completed tasks and field evidence"]
-    D --> E
-    E --> F{"Reporter response"}
-    F -->|Confirmed| G["Record acceptance"]
-    F -->|Disputed| H["Reopen with original ID and deadlines"]
-    F -->|No reply| I["Send reminder and keep review open"]
-    H --> J["Staff reassess the repair"]
-    J -->|Updated evidence| E
-```
-
-- **Evidence integrity.** [Photo checks](01_Source_Code/Backend/app/services/evidence_integrity_service.py) enforce a five-day capture window. SHA-256 detects exact reuse and perceptual hashing flags visually similar images for review. [Community votes](01_Source_Code/Backend/app/services/community.py) help staff assess a repair. The original reporter decides whether to accept it.
-- **Offline recovery.** After a lost response, the [browser](01_Source_Code/Frontend/src/continuity/recovery.ts) checks for a receipt before resubmitting. An idempotency key lets the server recognize a retry. This requires a previously loaded session.
-- **Deadline escalation.** The [SLA scheduler](01_Source_Code/Backend/app/services/sla_service.py) checks for overdue work. [Escalation rules](01_Source_Code/Backend/app/services/continuity.py) move missed deadlines through supervisor and senior review, then flag the case for human intervention. Replaying a trigger has no second effect.
-
-## Seven required extensions
-
-| Extension | What to verify | Implementation | Tests |
-|---|---|---|---|
-| **01** Live policy and schema changes | Apply V2, reject four invalid V3 masters, then apply V3 and V4. Check the original date, missing fields, version history and replay. | [API logic](01_Source_Code/Backend/app/live_policy/store.py) · [UI](01_Source_Code/Frontend/src/components/PolicyActivation.tsx) | [Checks](01_Source_Code/Backend/app/live_policy/test_policy.py) |
-| **02** Adversarial inputs and prompt injection | Keep the water complaint, deny the admin request, filter unsafe precedents and redact protected case details. | [API logic](01_Source_Code/Backend/app/services/input_safety.py) · [UI](01_Source_Code/Frontend/src/components/GlassBoxCaseCard.tsx) | [Checks](04_Test_Cases/tests/test_night_acceptance.py) |
-| **03** Department dependencies and hand-off loops | Start pipe and light work together. Block the road until the pipe is fixed. Route an unchanged return transfer to senior review. | [API logic](01_Source_Code/Backend/app/case_workflow/engine.py) · [UI](01_Source_Code/Frontend/src/components/TaskBoard.tsx) | [Checks](04_Test_Cases/tests/test_case_workflow_engine.py) |
-| **04** Field verification and anti-spoofing | Check the five-day capture window, compare photo pairs, flag reuse and crops, surface metadata gaps and keep the decision with people. | [API logic](01_Source_Code/Backend/app/field_verification/adapter.py) · [UI](01_Source_Code/Frontend/src/components/FieldReview.tsx) | [Checks](04_Test_Cases/tests/test_field_verification_ext4.py) |
-| **05** Silent citizens and poor connectivity | Recover one receipt after retries, preserve typed answers and flag urgent silence without accepting a resolution. | [API logic](01_Source_Code/Backend/app/services/continuity.py) · [UI](01_Source_Code/Frontend/src/continuity/recovery.ts) | [Checks](04_Test_Cases/tests/test_afzal_continuity.py) |
-| **06** Recurring hotspots and possible root causes | Separate multiple reports from later incidents and cite repair dates, uncertainty and preventive inspection steps. | [API logic](01_Source_Code/Backend/app/recurrence/service.py) · [UI](01_Source_Code/Frontend/src/components/RecurrenceReview.tsx) | [Checks](04_Test_Cases/tests/test_recurrence_intelligence.py) |
-| **07** Reopening and escalating missed deadlines | Dispute under the original ID. Replay the trigger, miss supervisor and senior deadlines and check human intervention. | [API logic](01_Source_Code/Backend/app/services/continuity.py) · [UI](01_Source_Code/Frontend/src/pages/citizen/CitizenTrackPage.tsx) | [Checks](04_Test_Cases/tests/test_phase14_resolution_dispute.py) |
-
-[The extension index](04_Test_Cases/extensions.json) maps each requirement to source files and executable pytest selections. The [demo guide](03_Demo/README.md) includes the UI steps and expected changes.
-
-## Reproduce the results
-
-Use Python 3.12 in an activated virtual environment and Node.js 22. Run from the repository root. The tests use synthetic data and service doubles. No provider keys or running MongoDB instance are required.
-
-```sh
-python -m pip install -r 06_Setup_Instructions/Requirements.txt
-python 01_Source_Code/Other_Files/verify.py --extensions
-python 01_Source_Code/Other_Files/verify.py
-npm --prefix 01_Source_Code/Frontend ci
-npm --prefix 01_Source_Code/Frontend test
-npm --prefix 01_Source_Code/Frontend run build
-```
-
-| Local verification on 31 December 2026 | Result |
+| Contributor | Work |
 |---|---|
-| Backend · pytest | **357 passed**, including 83 focused extension checks |
-| Frontend · Vitest | **204 passed** across 50 files |
-| V2, V3 and V4 policy decisions | **24,000 / 24,000** matched the independent reference on the [compared fields](04_Test_Cases/Sample_Test_Data/README.md) |
-| Production build | Passed with bundle size and import warnings |
+| Afzal Ansari | Deployment, browser security, dashboard performance and offline continuity |
+| Dhiraj Shamkant Sonawane | Camera evidence integrity, upload validation and regression tests |
+| Atharva Kandekar | Privacy, registration, evidence workflows and dispute escalation |
+| Kunal Jadhav | GIS heatmaps, nearby grievance linking and database index checks |
 
-The policy comparison measures agreement on supplied synthetic inputs. Real-world repair rates and AI accuracy are unmeasured. The supplied slides describe an earlier test run. The figures above include the merged photo checks and bundled policy fixtures.
-
-## Workspaces
-
-| Role | What you can do |
-|---|---|
-| Citizen | Dictate a report with the [Voice Companion](01_Source_Code/Backend/app/voice/companion_service.py), pin a location, attach evidence or follow a nearby incident. |
-| Officer | Investigate [GIS hotspots](01_Source_Code/Backend/app/services/gis_service.py), distinguish duplicate reports from recurring incidents and query the [read-only Staff Copilot](02_Documentation/Reference/STAFF_COPILOT.md). |
-| Department | Assign linked tasks, inspect [SLA breach risk](01_Source_Code/Backend/app/services/predictive_sla_service.py) and review performance reports. |
-| Administrator | Manage staff, activate policy versions and inspect [case explanations](01_Source_Code/Backend/app/services/explainability_service.py) alongside the audit history. |
-
-**IVR is partial.** The web app exposes a pilot phone link. Automated telephone intake, keypad navigation and call-to-case submission are outside this build. Browser voice is a separate Groq and Edge TTS workflow.
-
-[Technical guide](02_Documentation/README.md) · [Environment and external services](06_Setup_Instructions/Environment_Configuration.md) · [Source code](01_Source_Code) · [Sample data](04_Test_Cases/Sample_Test_Data)
+[Presentation](05_Presentation/Project_Presentation.pptx) | [Contributors](https://github.com/theafzalansari/grievance_guard/graphs/contributors)

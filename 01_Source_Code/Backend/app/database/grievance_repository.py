@@ -12,6 +12,11 @@ from pymongo.errors import DuplicateKeyError
 from app.schemas.auth import UserPublicResponse
 
 
+PENDING_STATUSES = (
+    "submitted", "triaged", "in_review", "escalated", "pending_citizen_confirmation", "reopened",
+)
+
+
 class ReviewRequiredError(ValueError):
     """A protected transition lacks an authorized human actor."""
 
@@ -370,114 +375,44 @@ class GrievanceRepository:
         totals, rows = await asyncio.gather(counts(), cursor.to_list(length=5))
         return totals, rows
 
+    async def _group_counts(self, field: str) -> dict[str | None, int]:
+        cursor = await self._collection.aggregate([
+            {"$group": {"_id": f"${field}", "count": {"$sum": 1}}},
+        ])
+        return {row["_id"]: row["count"] async for row in cursor}
+
     async def get_status_counts(self) -> dict[str, int]:
-        """Count operational grievances grouped by lifecycle bucket in a single projected query."""
-        pending_statuses = {
-            "submitted",
-            "triaged",
-            "in_review",
-            "escalated",
-            "pending_citizen_confirmation",
-            "reopened",
-        }
-        resolved_statuses = {"resolved", "closed"}
-
-        cursor = self._collection.find({}, {"_id": 0, "status": 1}).limit(5000)
-        docs = await cursor.to_list(length=5000)
-        total = len(docs)
-        pending_review = sum(1 for d in docs if d.get("status") in pending_statuses)
-        resolved = sum(1 for d in docs if d.get("status") in resolved_statuses)
-
+        counts = await self._group_counts("status")
         return {
-            "total_grievances": int(total),
-            "pending_review": int(pending_review),
-            "resolved": int(resolved),
+            "total_grievances": sum(counts.values()),
+            "pending_review": sum(counts.get(status, 0) for status in PENDING_STATUSES),
+            "resolved": counts.get("resolved", 0) + counts.get("closed", 0),
         }
 
     async def list_recent(self, limit: int = 5) -> list[dict[str, Any]]:
-        """Return the most recent operational grievances sorted by created_at desc."""
-        projection = dict.fromkeys((
-            "attachments", "complaint_evidence", "resolution_attachments", "resolution_evidence",
-            "resolution_history", "progress_notes", "assignment_history", "resolution_image_check",
-        ), 0)
+        """Fetch dashboard fields and all flags needed for identity redaction."""
+        fields = (
+            "grievance_id", "title", "description", "language", "category_id", "category",
+            "subcategory", "department_id", "assigned_department", "location.district",
+            "location.taluka", "location.village_or_city", "urgency", "severity", "priority",
+            "status", "requires_human_review", "routing_decision", "is_sensitive",
+            "affected_population", "priority_score", "priority_band", "priority_explanation",
+            "sla_prediction", "latest_sla_alert_at", "assigned_staff_user_id", "reopened_count",
+            "identity_protected", "identity_hiding_required", "auto_resolution_allowed",
+            "submitted_by_user_id", "submission_date", "created_at", "updated_at",
+        )
+        projection = {"_id": 0, **dict.fromkeys(fields, 1)}
         cursor = self._collection.find({}, projection).sort("created_at", DESCENDING).limit(limit)
         return await cursor.to_list(length=limit)
 
     async def list_open_for_sla_check(self, limit: int = 500) -> list[dict[str, Any]]:
-        """Return open grievances (projected) for basic category-SLA elapsed calculation."""
-        pending_statuses = [
-            "submitted",
-            "triaged",
-            "in_review",
-            "escalated",
-            "pending_citizen_confirmation",
-            "reopened",
-        ]
+        """Return open grievances for the bounded SLA check."""
         cursor = self._collection.find(
-            {"status": {"$in": pending_statuses}},
+            {"status": {"$in": PENDING_STATUSES}},
             {"_id": 0, "category_id": 1, "submission_date": 1, "created_at": 1, "status": 1},
         ).limit(limit)
         return await cursor.to_list(length=limit)
 
     async def get_department_grievance_counts(self) -> dict[str, int]:
-        """Return count of operational grievances per department_id."""
-        counts: dict[str, int] = {}
-        cursor = self._collection.find({}, {"_id": 0, "department_id": 1}).limit(5000)
-        docs = await cursor.to_list(length=5000)
-        for doc in docs:
-            dept_id = doc.get("department_id")
-            if isinstance(dept_id, str) and dept_id:
-                counts[dept_id] = counts.get(dept_id, 0) + 1
-        return counts
-
-    async def get_dashboard_metrics(
-        self,
-    ) -> tuple[dict[str, int], dict[str, int], list[dict[str, Any]]]:
-        """Compute status counts, department counts, and open SLA check docs in one projected scan."""
-        pending_statuses = {
-            "submitted",
-            "triaged",
-            "in_review",
-            "escalated",
-            "pending_citizen_confirmation",
-            "reopened",
-        }
-        resolved_statuses = {"resolved", "closed"}
-        cursor = self._collection.find(
-            {},
-            {
-                "_id": 0,
-                "status": 1,
-                "department_id": 1,
-                "category_id": 1,
-                "submission_date": 1,
-                "created_at": 1,
-            },
-        ).limit(5000)
-        docs = await cursor.to_list(length=5000)
-        total = len(docs)
-        pending_review = 0
-        resolved = 0
-        dept_counts: dict[str, int] = {}
-        open_docs: list[dict[str, Any]] = []
-        for doc in docs:
-            st = doc.get("status")
-            if st in pending_statuses:
-                pending_review += 1
-                if len(open_docs) < 500:
-                    open_docs.append(doc)
-            elif st in resolved_statuses:
-                resolved += 1
-            dept_id = doc.get("department_id")
-            if isinstance(dept_id, str) and dept_id:
-                dept_counts[dept_id] = dept_counts.get(dept_id, 0) + 1
-
-        return (
-            {
-                "total_grievances": total,
-                "pending_review": pending_review,
-                "resolved": resolved,
-            },
-            dept_counts,
-            open_docs,
-        )
+        counts = await self._group_counts("department_id")
+        return {key: count for key, count in counts.items() if isinstance(key, str) and key}
