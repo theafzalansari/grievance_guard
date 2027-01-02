@@ -36,23 +36,54 @@ _IRRELEVANT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-_CIVIC_KEYWORD_PATTERN = re.compile(
-    r"\b("
-    r"water|pipe|pipeline|leak|leaking|leakage|tap|borewell|tanker|drinking|"
-    r"road|roads|pothole|potholes|footpath|sidewalk|bridge|street|highway|"
-    r"streetlight|street\s*light|electricity|power|outage|transformer|wire|pole|"
-    r"garbage|waste|trash|litter|dumping|sanitation|drain|drainage|sewage|gutter|"
-    r"hospital|clinic|medical|doctor|medicine|health|school|college|teacher|anganwadi|"
+
+def _words(pattern: str) -> re.Pattern[str]:
+    # Python's \b splits Devanagari words at vowel signs and the virama.
+    word = r"[\w\u0900-\u0963\u0971-\u097f]"
+    return re.compile(rf"(?<!{word})(?:{pattern})(?!{word})", re.IGNORECASE)
+
+
+_CIVIC_KEYWORD_PATTERN = _words(
+    r"water|paani|pani|nal|pipes?|pipelines?|leak(?:s|ing|age)?|tap|borewell|tankers?|drinking|dushit|"
+    r"roads?|rasta|rastyavar|sadak|khadd[ae]|gaddh[ae]|potholes?|footpaths?|sidewalk|bridges?|"
+    r"speed[ -]+breakers?|street|highway|"
+    r"street\s*lights?|electricity|power|outage|transformers?|wires?|poles?|bijli|vij|batti|"
+    r"garbage|waste|trash|litter|dumping|sanitation|drains?|drainage|sewage|sewers?|gutters?|"
+    r"kachara|kachra|kuda|gatar|nali|naali|safai|gandagi|badbu|"
+    r"hospitals?|clinics?|medical|doctor|medicine|health|schools?|college|teacher|anganwadi|"
+    r"phc|davakhana|dawai|shala|toilets?|shauchalaya|mosquito(?:es)?|machhar|dengue|"
     r"ration|pds|certificate|land|revenue|pension|scheme|welfare|subsidy|"
     r"bus|transport|agriculture|crop|canal|irrigation|veterinary|stray|dog|flood|flooding|storm|"
     r"municipal|municipality|corporation|panchayat|tehsil|ward|taluka|district|"
     r"department|officer|government|govt|civic|public\s+(?:service|toilet|park|utility)|"
-    r"grievance|complaint|application|supply|waterlogging|corrupt(?:ion)?"
-    r")\b"
-    r"|(पाणी|जलवाहिनी|गळती|रस्ता|रस्ते|खड्डा|खड्डे|फूटपाथ|कचरा|गटार|सांडपाणी|वीज|दिवा|दिवाबत्ती|"
-    r"शाळा|रुग्णालय|दवाखाना|तक्रार|प्रभाग|तांडा|तालुका|तहसील|नगरपालिका|ग्रामपंचायत|रेशन|प्रमाणपत्र|पूर|शेती|कालवा|बांधकाम|"
-    r"पानी|जल|पाइप|सड़क|गड्ढा|गड्ढे|नाली|कचरा|बिजली|खंभा|अस्पताल|स्कूल|शिकायत|राशन|प्रमाण\s*पत्र|तहसील|नगर\s*निगम|बाढ़|सिंचाई|लीकेज)",
-    re.IGNORECASE,
+    r"grievance|complaint|application|supply|waterlogging|corrupt(?:ion)?|"
+    r"पाणी(?:पुरवठा)?|पाण्या(?:चा|ची|चे|त)|जलवाहिनी|गळती|नळ|नल|टँकर|दूषित|"
+    r"रस्ता|रस्ते|रस्त्यावर|रस्त्यावरील|खड्डा|खड्डे|फूटपाथ|पूल|पुल|"
+    r"कचरा|कचऱ्याची|गटार(?:ात|ाचे)?|सांडपाणी|नाला|नाली|नालियाँ|गटर|कूड़ा|सफाई|गंदगी|दुर्गंधी|बदबू|"
+    r"वीज|विजेचा|विजेची|दिवा|दिवे|दिवाबत्ती|लाईट|लाइट|बत्ती|ट्रान्सफॉर्मर|ट्रांसफार्मर|खांब|तार|"
+    r"शाळा|शाळेत|रुग्णालय|दवाखाना|औषध|दवाई|आंगनवाड़ी|अंगणवाडी|शौचालय|डास|मच्छर|डेंग्यू|डेंगू|"
+    r"तक्रार|प्रभाग|तांडा|तालुका|तहसील|नगरपालिका|ग्रामपंचायत|रेशन|प्रमाणपत्र|पूर|शेती|कालवा|बांधकाम|"
+    r"पानी|जल|पाइप(?:लाइन)?|सड़क|सडक|गड्ढा|गड्ढे|बिजली|खंभा|अस्पताल|स्कूल|शिकायत|राशन|"
+    r"प्रमाण\s*पत्र|नगर\s*निगम|बाढ़|सिंचाई|लीकेज"
+)
+
+# These also occur as names, adjectives or verbs. Require a fault or civic context.
+_AMBIGUOUS_TERM = _words(
+    r"lights?|current|shock|andhar|diva|divya|pressure|saaf|dub|bharla|choke|अंधार|अंधेरा|दबाव|साफ"
+)
+_FAULT = _words(
+    r"nahi|naahi|band|banda|kharab|toot|tut|tutta|foot|bhar|samasya|takrar|ganda|dushit|"
+    r"geli|gayi|gai|gul|गेली|गई|गुल|"
+    r"गंदा|गंदे|खराब|नहीं|नाही|बंद|तुटला|फुटला|भरले|समस्या|"
+    r"no|(?:not|isn't|aren't)\s+working|out|off|failed|broken|low|problem|issue|flickering"
+)
+_LOCAL_CONTEXT = _words(r"area|galli|gali|gaon|village|locality|colony|mohalla|परिसरात|गावात")
+_REPORT_VERB = _words(r"aala|aahe|he|hai|ho|आहे|है")
+_NON_CIVIC_REQUEST = _words(
+    r"(?:tell|write|share)\s+(?:me\s+)?(?:a\s+)?joke|"
+    r"(?:order|buy|deliver|purchase|shop\s+for)\s+(?:me\s+)?(?:a\s+|some\s+|\d+\s+)?"
+    r"(?:pizza|food|burgers?|biryani|pa?ani\s+puri|bottled\s+water|water\s+bottles?|lights?|shoes|clothes)|"
+    r"(?:write|debug|generate)\s+(?:a\s+)?(?:python\s+)?(?:program|script|code)"
 )
 
 _HELP_OR_PROBLEM_INTENT_PATTERN = re.compile(
@@ -159,11 +190,15 @@ def validate_relevance(text: str) -> RelevanceAssessment:
             reason="Potential safety or sensitive concern detected; proceeding to classification.",
         )
 
-    has_civic_signal = bool(_CIVIC_KEYWORD_PATTERN.search(cleaned))
+    has_fault = bool(_FAULT.search(cleaned))
+    has_civic_signal = bool(_CIVIC_KEYWORD_PATTERN.search(cleaned)) or (
+        bool(_AMBIGUOUS_TERM.search(cleaned))
+        and (has_fault or bool(_LOCAL_CONTEXT.search(cleaned) and _REPORT_VERB.search(cleaned)))
+    )
     has_irrelevant_signal = bool(_IRRELEVANT_PATTERN.search(cleaned))
     tokens = _meaningful_tokens(cleaned)
 
-    if has_irrelevant_signal and not has_civic_signal:
+    if _NON_CIVIC_REQUEST.search(cleaned) or (has_irrelevant_signal and not has_civic_signal):
         return RelevanceAssessment(
             status="irrelevant",
             reason=(
@@ -182,8 +217,8 @@ def validate_relevance(text: str) -> RelevanceAssessment:
         )
 
     if has_civic_signal:
-        # Very brief civic fragments (e.g. just "water" or "road issue") need clarification
-        if len(tokens) <= 2 and len(cleaned) < 20:
+        # Distinguish a bare topic ("water") from a short report ("vij nahi").
+        if len(tokens) <= 2 and len(cleaned) < 20 and not has_fault:
             return RelevanceAssessment(
                 status="unclear",
                 reason="More details are needed to understand your civic complaint.",
