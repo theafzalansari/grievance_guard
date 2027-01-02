@@ -128,7 +128,7 @@ export function HomePage() {
               }}
             >
               <RefreshCw size={12} strokeWidth={1.75} aria-hidden="true" />
-              {t('common.refresh')}
+              {alertsError || summary.state === 'error' || systemStatus.state === 'error' ? 'Retry' : t('common.refresh')}
             </button>
           </div>
         </div>

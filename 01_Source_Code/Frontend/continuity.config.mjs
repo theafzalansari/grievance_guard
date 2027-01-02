@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 const python = process.platform === 'win32' ? 'python' : 'python3'
-const scenarios = JSON.parse(execFileSync(python, ['../Backend/demo_continuity.py'], {encoding:'utf8'}))
+// Sandboxed runners can supply stdout from the same generator before starting Vitest.
+const scenarios = JSON.parse((process.env.VITEST && process.env.GG_CLOCK_SCENARIOS) || execFileSync(python, ['../Backend/demo_continuity.py'], {encoding:'utf8'}))
 export default {
   envDir: false,
   plugins: [{

@@ -27,7 +27,9 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
   const [deptId, setDeptId] = useState(grievance.department_id ?? '')
   const [staffId, setStaffId] = useState(grievance.assigned_staff_user_id ?? '')
   const [note, setNote] = useState('')
-  const [loadingRefs, setLoadingRefs] = useState(false)
+  const [loadingRefs, setLoadingRefs] = useState(true)
+  const [refsFailed, setRefsFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -45,18 +47,23 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
     const controller = new AbortController()
     setLoadingRefs(true)
     Promise.all([
-      fetchDepartments(controller.signal).catch(() => ({ items: [] })),
-      fetchAssignableStaff(deptId || undefined, controller.signal).catch(() => ({ items: [] })),
+      fetchDepartments(controller.signal),
+      fetchAssignableStaff(deptId || undefined, controller.signal),
     ])
       .then(([deptRes, staffRes]) => {
+        if (controller.signal.aborted) return
+        setRefsFailed(false)
         setDepartments(deptRes.items)
         setStaff(staffRes.items)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRefsFailed(true)
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingRefs(false)
       })
     return () => controller.abort()
-  }, [canAssign, deptId])
+  }, [canAssign, deptId, attempt])
 
   const eligibleStaff = useMemo(() => {
     if (!deptId) return staff
@@ -77,6 +84,7 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (refsFailed || loadingRefs || saving) return
     if (!deptId) {
       setError(t('assignment.deptRequired'))
       return
@@ -110,6 +118,9 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
       }}
     >
       <h4 className="type-heading-sm m-0">{t('assignment.title')}</h4>
+      {refsFailed && <p role="alert">Department or staff directory unavailable.
+        <button type="button" disabled={loadingRefs} className="ml-2 underline" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+      </p>}
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
@@ -147,7 +158,7 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
             <ThemedSelect
               aria-label={t('assignment.staffLabel')}
               value={staffId}
-              disabled={loadingRefs}
+              disabled={loadingRefs || refsFailed}
               onChange={(e) => setStaffId(e.target.value)}
               className="px-3 type-body-sm"
               style={{
@@ -188,7 +199,7 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
 
         {error && (
           <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-            {error}
+            {error} <button type="submit" disabled={saving || refsFailed || loadingRefs} className="underline">Retry</button>
           </p>
         )}
         {success && (
@@ -198,7 +209,7 @@ export function GrievanceAssignmentPanel({ grievance, onAssigned }: GrievanceAss
         )}
 
         <div>
-          <Button type="submit" variant="primary" disabled={saving || loadingRefs}>
+          <Button type="submit" variant="primary" disabled={saving || loadingRefs || refsFailed}>
             {saving
               ? 'Saving…'
               : isReassignment

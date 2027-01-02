@@ -15,6 +15,7 @@ import { EvidenceIntegrityBadge } from './EvidenceIntegrityBadge'
 interface GlassBoxCaseCardProps {
   grievanceId: string
   scope?: 'officer' | 'department'
+  separateTasks?: boolean
 }
 
 function ActorBadge({ actorType }: { actorType: string }) {
@@ -42,9 +43,10 @@ function ActorBadge({ actorType }: { actorType: string }) {
   )
 }
 
-export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCaseCardProps) {
+export function GlassBoxCaseCard({ grievanceId, scope = 'officer', separateTasks }: GlassBoxCaseCardProps) {
   const { t } = useLanguage()
   const [data, setData] = useState<GlassBoxCaseCard | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -64,7 +66,7 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [grievanceId, scope])
+  }, [grievanceId, scope, attempt])
 
   if (loading) {
     return (
@@ -80,7 +82,7 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
     return (
       <div className="mt-4 p-4" style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-xs)' }}>
         <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)' }}>
-          {error}
+          {error} <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>Retry</button>
         </p>
       </div>
     )
@@ -260,7 +262,13 @@ export function GlassBoxCaseCard({ grievanceId, scope = 'officer' }: GlassBoxCas
         </section>
       )}
 
-      <TaskBoard key={`tasks-${grievanceId}`} id={grievanceId} officer={scope === 'officer'} />
+      {!separateTasks && <TaskBoard key={`tasks-${grievanceId}`} id={grievanceId} officer={scope === 'officer'} />}
+      <details className="my-3 text-sm">
+        <summary className="cursor-pointer font-semibold">Disputes, escalation and simulated clock</summary>
+        <p>A dispute reopens {grievanceId} under this same ID. Missing replies trigger reminders and never count as resolution.</p>
+        <p>Follow the timeline below from duty officer to supervisor to senior officer and then human intervention. Expand an event for details.</p>
+        <p>To simulate missed deadlines, run the offline demo described in the README, open continuity.html and use Dispute +1h, No reply +24h or Restart clock. The simulation cannot change live cases.</p>
+      </details>
       <DecisionTimeline
         key={`timeline-${data.grievance_id}`}
         events={data.observability.audit_timeline}

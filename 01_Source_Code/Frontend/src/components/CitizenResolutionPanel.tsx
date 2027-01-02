@@ -175,6 +175,7 @@ export function CitizenResolutionPanel({ grievance, onUpdated }: CitizenResoluti
             />
           )}
 
+          <p className="text-sm">If the issue persists, dispute this proposal to reopen the same grievance ID. Missed replies trigger reminders and never close the case as resolved.</p>
           {!confirmStep && !disputeOpen && (
             <div className="flex flex-wrap gap-2.5 pt-1">
               <Button
@@ -216,7 +217,7 @@ export function CitizenResolutionPanel({ grievance, onUpdated }: CitizenResoluti
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" disabled={submitting} onClick={() => void handleConfirm()}>
-                  <span>{t('resolution.confirmSubmit')}</span>
+                  <span>{error ? 'Retry' : t('resolution.confirmSubmit')}</span>
                 </Button>
                 <Button variant="secondary" disabled={submitting} onClick={() => setConfirmStep(false)}>
                   <span>{t('common.cancel')}</span>
@@ -273,7 +274,7 @@ export function CitizenResolutionPanel({ grievance, onUpdated }: CitizenResoluti
               </label>
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" variant="primary" disabled={submitting}>
-                  <span>{t('resolution.disputeSubmitBtn')}</span>
+                  <span>{error ? 'Retry' : t('resolution.disputeSubmitBtn')}</span>
                 </Button>
                 <Button type="button" variant="secondary" disabled={submitting} onClick={() => setDisputeOpen(false)}>
                   <span>{t('common.cancel')}</span>

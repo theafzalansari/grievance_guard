@@ -23,9 +23,9 @@ import {
 
 const AUTH_SYNC_STORAGE_KEY = 'gg_auth_sync'
 
-function notifyAuthSync(): void {
+function notifyAuthSync(action = "login"): void {
   try {
-    localStorage.setItem(AUTH_SYNC_STORAGE_KEY, String(Date.now()))
+    localStorage.setItem(AUTH_SYNC_STORAGE_KEY, action + ":" + Date.now())
   } catch {
     // Ignore storage failures in restricted contexts.
   }
@@ -49,6 +49,8 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [status, setStatus] = useState<AuthStatus>('loading')
+  const [logoutFailed, setLogoutFailed] = useState(false)
+  const [cleanupOwner, setCleanupOwner] = useState('')
   const [sessionExpired, setSessionExpired] = useState(false)
 
   const restoreSession = useCallback(async (signal?: AbortSignal) => {
@@ -80,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key === AUTH_SYNC_STORAGE_KEY) {
-        clearReceipt()
+        if (event.newValue?.startsWith('logout:')) clearReceipt()
         void restoreSession()
       }
     }
@@ -124,14 +126,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await logoutUser()
+      setLogoutFailed(false)
+    } catch {
+      setLogoutFailed(true)
     } finally {
       setUser(null)
       setStatus('unauthenticated')
       setSessionExpired(false)
-      notifyAuthSync()
-      if (user) await signOutContinuity(user.user_id)
+      notifyAuthSync('logout')
+      clearReceipt()
+      const owner = user?.user_id ?? cleanupOwner
+      if (owner) {
+        try {
+          await signOutContinuity(owner)
+          setCleanupOwner('')
+        } catch {
+          setCleanupOwner(owner)
+          setLogoutFailed(true)
+        }
+      }
     }
-  }, [user])
+  }, [user, cleanupOwner])
 
   const refreshUser = useCallback(async () => {
     await restoreSession()
@@ -151,7 +166,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user, status, sessionExpired, login, register, verifyRegistrationOtp, logout, refreshUser],
   )
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}>
+    {logoutFailed && <div role="alert" className="relative z-50 bg-[var(--color-surface)] p-3 text-[var(--color-ink)]">
+      Sign-out could not be confirmed. Retry before leaving a shared device.
+      <button type="button" className="ml-2 underline" onClick={() => void logout()}>Retry</button>
+    </div>}
+    {children}
+  </AuthContext.Provider>
 }
 
 export function useAuth(): AuthContextValue {

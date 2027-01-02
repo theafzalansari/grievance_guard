@@ -29,7 +29,7 @@ export function CommunityVerification({ id, staff = false }: { id: string; staff
     <div className="flex flex-wrap items-center justify-between gap-2">
       <strong>Community verification</strong>
       <button className={button} type="button" disabled={busy} onClick={() => void check()}>
-        {busy ? 'Checking…' : summary ? 'Refresh observations' : 'Check incident'}
+        {busy ? 'Checking…' : error ? 'Retry' : summary ? 'Refresh observations' : 'Check incident'}
       </button>
     </div>
     {error && <span role="alert">{error}</span>}

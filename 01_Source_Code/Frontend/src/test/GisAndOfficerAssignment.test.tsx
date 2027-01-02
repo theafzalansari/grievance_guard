@@ -238,6 +238,7 @@ describe('GIS Hotspot Mapping & Officer Grievance Assignment', () => {
     })
     expect(screen.getByText(/Initial assignment/)).toBeTruthy()
 
+    await waitFor(() => expect(screen.getByLabelText('Officer / Staff')).toBeEnabled())
     selectThemedOptionByClick(screen.getByLabelText('Officer / Staff'), 'USR-STAFF-B')
     fireEvent.click(screen.getByRole('button', { name: 'Reassign Case' }))
 

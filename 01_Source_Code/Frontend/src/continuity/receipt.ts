@@ -1,7 +1,7 @@
 import type { Grievance } from '../services/grievanceService'
 
 export type Receipt = Pick<Grievance,
-  'grievance_id' | 'title' | 'assigned_department' | 'status' | 'created_at' |
+  'grievance_id' | 'title' | 'department_id' | 'assigned_department' | 'status' | 'created_at' |
   'submission_date' | 'identity_protected' | 'language' | 'category' | 'subcategory' |
   'attachments' | 'complaint_evidence' | 'linked_incident' | 'follow_cluster_status' | 'follow_cluster_message'
 >
@@ -19,6 +19,7 @@ export function saveReceipt(owner: string, receipt: Grievance, protectedDraft = 
   const summary: Receipt = {
     grievance_id: receipt.grievance_id,
     title: restricted ? '' : (receipt.title ?? '').replace(/\S+@\S+|\+?\d(?:[ .()-]*\d){6,}/g, '[redacted]'),
+    department_id: receipt.department_id,
     assigned_department: receipt.assigned_department,
     status: receipt.status,
     created_at: receipt.submission_date ?? receipt.created_at,
@@ -44,6 +45,7 @@ export function loadReceipt(owner: string): Receipt | null {
         (s.assigned_department != null && typeof s.assigned_department !== 'string')) return null
     return {
       grievance_id: s.grievance_id, title: s.title, status: s.status, created_at: s.created_at,
+      department_id: typeof s.department_id === 'string' ? s.department_id : undefined,
       assigned_department: s.assigned_department, identity_protected: s.identity_protected === true,
       category: typeof s.category === 'string' ? s.category : '',
       language: s.language === 'Marathi' || s.language === 'Hindi' ? s.language : 'English',

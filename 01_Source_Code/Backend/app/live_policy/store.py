@@ -44,6 +44,33 @@ class PolicyStore:
             return baseline()
         return Snapshot.model_validate(state["snapshot"])
 
+    @staticmethod
+    def _changes(current, version, data):
+        if current["version"] == version and current["snapshot"] == data:
+            return False
+        if int(version[1]) != int(current["version"][1]) + 1:
+            raise PolicyConflict("Expected the next policy version")
+        return True
+
+    async def preview(self, version: Version, files: dict[str, bytes]):
+        policy = parse_snapshot(version, files)
+        current = await self.state()
+        changes = self._changes(current, version, policy.model_dump(mode="json"))
+        samples = []
+        count = 0
+        missing = set()
+        async for record, decision in self._evaluate_open(policy, None):
+            count += 1
+            missing.update(decision.missing_fields)
+            if len(samples) < 10:
+                samples.append({
+                    "submitted": decision.due_date - timedelta(days=decision.sla_days),
+                    "days": decision.sla_days, "due": decision.due_date,
+                    "department": decision.department_id, "missing": decision.missing_fields,
+                })
+        return {"active": current["version"], "changed": changes, "count": count,
+                "samples": samples, "missing": sorted(missing)}
+
     async def activate(self, version: Version, files: dict[str, bytes]):
         if version == "V1":
             raise PolicyError("V1 is the bundled baseline")
@@ -52,10 +79,8 @@ class PolicyStore:
 
         async def publish(session):
             current = await self.state(session)
-            if current["version"] == version and current["snapshot"] == data:
+            if not self._changes(current, version, data):
                 return {"version": version, "changed": False, "decisions": {}}
-            if int(version[1]) != int(current["version"][1]) + 1:
-                raise PolicyConflict("Expected the next policy version")
             now = datetime.now(timezone.utc)
             result = await self.collection.update_one(
                 {"_id": "active", "revision": current["revision"]},
@@ -85,14 +110,18 @@ class PolicyStore:
                 "Initialize a replica set or connect to MongoDB Atlas M0, then retry."
             ) from exc
 
-    async def _refresh_cases(self, policy, now, session):
-        collection = self.database["grievances"]
-        decisions = {}
-        async for record in collection.find(OPEN, INPUTS, session=session):
+    async def _evaluate_open(self, policy, session):
+        async for record in self.database["grievances"].find(OPEN, INPUTS, session=session):
             try:
                 decision = evaluate_record(policy, record)
             except PolicyError:
                 raise PolicyConflict("An open case needs valid routing inputs") from None
+            yield record, decision
+
+    async def _refresh_cases(self, policy, now, session):
+        collection = self.database["grievances"]
+        decisions = {}
+        async for record, decision in self._evaluate_open(policy, session):
             payload = decision.model_dump(mode="json", exclude={"questions"})
             prior = record.get("live_policy_decision") or {
                 "policy_version": "V1",

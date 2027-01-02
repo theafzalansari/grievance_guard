@@ -45,7 +45,7 @@
       "type": "application/json",
       "data": {
         "name": "GrievanceGuard grievance tracking",
-        "url": "https://grievanceguard.vercel.app/track",
+        "url": "https://grievanceguard.vercel.app/track-grievance",
         "description": "Public grievance status tracking by tracking ID with live status, department, and SLA deadline information."
       },
       "description": "Public tracking page where citizens check the live status, assigned department, resolution progress, and SLA deadline of a submitted grievance using its tracking ID.",

@@ -76,10 +76,12 @@ export function AiOperationsPage() {
           }}
         >
           <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
-          Refresh Status
+          {systemStatus.state === 'error' || summary.state === 'error' ? 'Retry' : 'Refresh Status'}
         </Button>
       </div>
 
+      {(systemStatus.state === 'error' || summary.state === 'error') &&
+        <p role="alert">Some operations data is unavailable. Retry to check the current status.</p>}
       {/* A. System Health */}
       <SystemHealthCard />
 

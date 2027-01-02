@@ -88,16 +88,21 @@ function CitizenList() {
     }
   }, [search, statusFilter, page, refreshTick])
 
+  const [failedDetail, setFailedDetail] = useState('')
   const handleView = async (grievanceId: string) => {
     if (detailRequest.current) return
     const controller = new AbortController()
     detailRequest.current = controller
     setViewing(grievanceId)
+    setFailedDetail('')
+    setError(null)
     try {
       const detail = await fetchCitizenGrievanceDetail(grievanceId, controller.signal)
       if (controller.signal.aborted) return
       setSelected(detail)
     } catch (err: unknown) {
+      if (controller.signal.aborted) return
+      setFailedDetail(grievanceId)
       setError(err instanceof Error ? err.message : 'Unable to load grievance details')
     } finally {
       detailRequest.current = null
@@ -168,7 +173,9 @@ function CitizenList() {
 
       {error && (
         <Card surface="canvas">
-          <p className="gg-state" data-state="error" role="alert">{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error}
+            {failedDetail && <button type="button" className="underline" onClick={() => void handleView(failedDetail)}>Retry details</button>}
+          </p>
         </Card>
       )}
 

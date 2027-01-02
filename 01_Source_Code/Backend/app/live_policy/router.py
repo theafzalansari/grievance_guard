@@ -95,6 +95,15 @@ async def questions(category_id: str, database=Depends(get_database)):
 
 @router.post("/{version}/activate", dependencies=[Depends(require_admin)])
 async def activate(version: Literal["V2", "V3", "V4"], files: list[UploadFile], database=Depends(get_database)):
+    return await _validate_update(files, version, PolicyStore(database).activate)
+
+
+@router.post("/{version}/preview", dependencies=[Depends(require_admin)])
+async def preview(version: Literal["V2", "V3", "V4"], files: list[UploadFile], database=Depends(get_database)):
+    return await _validate_update(files, version, PolicyStore(database).preview)
+
+
+async def _validate_update(files, version, operation):
     contents = {}
     for upload in files:
         name = upload.filename
@@ -104,7 +113,7 @@ async def activate(version: Literal["V2", "V3", "V4"], files: list[UploadFile], 
         if len(contents[name]) > MAX_FILE_BYTES:
             raise HTTPException(413, "Policy CSV too large")
     try:
-        return await PolicyStore(database).activate(version, contents)
+        return await operation(version, contents)
     except PolicyError as exc:
         raise HTTPException(422, str(exc)) from exc
     except ReplicaSetRequired as exc:

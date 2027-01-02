@@ -11,6 +11,7 @@ export function DepartmentTeamPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     fetchDepartmentTeam(controller.signal)
@@ -26,7 +27,7 @@ export function DepartmentTeamPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [attempt])
 
   return (
     <Card surface="canvas">
@@ -38,7 +39,7 @@ export function DepartmentTeamPage() {
       {loading ? (
         <p className="gg-state" data-state="loading" role="status">Loading team…</p>
       ) : error ? (
-        <p className="gg-state" data-state="error" role="alert">{error}</p>
+        <p className="gg-state" data-state="error" role="alert">{error} <button type="button" className="ml-2 underline" onClick={() => { setLoading(true); setError(null); setAttempt(n => n + 1) }}>Retry</button></p>
       ) : members.length === 0 ? (
         <p className="gg-state" data-state="empty">No team members provisioned yet.</p>
       ) : (

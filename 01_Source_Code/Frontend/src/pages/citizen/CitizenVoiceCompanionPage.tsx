@@ -47,6 +47,7 @@ export function CitizenVoiceCompanionPage() {
   const [isRecording, setIsRecording] = useState(false)
   const [activeStream, setActiveStream] = useState<MediaStream | null>(null)
   const [isTranscribing, setIsTranscribing] = useState(false)
+  const [failedMessage, setFailedMessage] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [isAudioLoading, setIsAudioLoading] = useState(false)
@@ -220,9 +221,11 @@ export function CitizenVoiceCompanionPage() {
     if (!cleaned || isSending) return
     setError(null)
     setIsSending(true)
+    setFailedMessage('')
+    const messageId = 'u-' + Date.now()
     setMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, role: 'citizen', text: cleaned },
+      { id: messageId, role: 'citizen', text: cleaned },
     ])
     setTranscriptDraft('')
 
@@ -246,6 +249,9 @@ export function CitizenVoiceCompanionPage() {
       syncDraftEditors(res.draft)
       void playAssistantSpeech(res.assistant_reply, res.language)
     } catch (err: unknown) {
+      setMessages(prev => prev.filter(message => message.id !== messageId))
+      setFailedMessage(cleaned)
+      setTranscriptDraft(current => current || cleaned)
       setError(err instanceof Error ? err.message : 'Unable to reach Voice Companion.')
     } finally {
       setIsSending(false)
@@ -491,7 +497,7 @@ export function CitizenVoiceCompanionPage() {
               onClick={() => void handleSendMessage()}
               disabled={!transcriptDraft.trim() || isSending}
             >
-              <span>{t('voice.sendBtn')}</span>
+              <span>{failedMessage && transcriptDraft.trim() === failedMessage ? 'Retry' : t('voice.sendBtn')}</span>
               <Send size={15} strokeWidth={1.75} aria-hidden="true" />
             </Button>
           </div>

@@ -11,6 +11,7 @@ export function DepartmentReportsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     fetchDepartmentReports(controller.signal)
@@ -26,13 +27,13 @@ export function DepartmentReportsPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [attempt])
 
   return (
     <div className="flex flex-col gap-6">
       {error && (
         <Card surface="canvas">
-          <p className="gg-state" data-state="error" role="alert">{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error} <button type="button" className="ml-2 underline" onClick={() => { setLoading(true); setError(null); setAttempt(n => n + 1) }}>Retry</button></p>
         </Card>
       )}
 

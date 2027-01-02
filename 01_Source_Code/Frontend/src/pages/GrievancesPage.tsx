@@ -10,6 +10,7 @@ import { Button, Card, Modal, PriorityBadge } from '../components'
 import { AIImageDetectionCard } from '../components/AIImageDetectionCard'
 import { EvidenceUploadInput } from '../components/EvidenceUploadInput'
 import { EvidenceViewerSection } from '../components/EvidenceViewerSection'
+import { TaskBoard } from '../components/TaskBoard'
 import { GlassBoxCaseCard } from '../components/GlassBoxCaseCard'
 import { ResolutionEvidenceSection } from '../components/ResolutionEvidenceSection'
 import { GrievanceAssignmentPanel } from '../components/GrievanceAssignmentPanel'
@@ -67,6 +68,8 @@ export function GrievancesPage() {
   const grievances = useGrievances({ page: 1, page_size: 10 })
   const [searchInput, setSearchInput] = useState('')
 
+  const [detailId, setDetailId] = useState('')
+  const [tasksBlocked, setTasksBlocked] = useState(true)
   const [selectedDetail, setSelectedDetail] = useState<Grievance | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
@@ -101,6 +104,7 @@ export function GrievancesPage() {
   }, [searchInput, grievances])
 
   const handleViewDetail = async (grievanceId: string) => {
+    setDetailId(grievanceId)
     setDetailLoading(true)
     setDetailError(null)
     setStatusMessage(null)
@@ -111,6 +115,7 @@ export function GrievancesPage() {
     setUploadProgress(null)
     try {
       const detail = await fetchGrievanceById(grievanceId)
+      setTasksBlocked(true)
       setSelectedDetail(detail)
     } catch (err: unknown) {
       setDetailError(err instanceof Error ? err.message : 'Unable to load grievance details')
@@ -121,7 +126,7 @@ export function GrievancesPage() {
 
   const handleProposeResolution = async (e: FormEvent) => {
     e.preventDefault()
-    if (!selectedDetail || statusUpdating) return
+    if (!selectedDetail || statusUpdating || tasksBlocked) return
     const trimmed = resolutionRemarks.trim()
     if (trimmed.length < 5) {
       setDetailError('Please enter resolution remarks (at least 5 characters).')
@@ -171,6 +176,7 @@ export function GrievancesPage() {
   }
 
   const handleStatusTransition = async (grievanceId: string, nextStatus: GrievanceStatus) => {
+    if (tasksBlocked && (nextStatus === 'resolved' || nextStatus === 'closed')) return
     setStatusUpdating(true)
     setDetailError(null)
     setStatusMessage(null)
@@ -568,6 +574,7 @@ export function GrievancesPage() {
           {detailError && (
             <p className="type-body-sm m-0 mb-3" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
               {detailError}
+              {!selectedDetail && <button type="button" className="underline" onClick={() => void handleViewDetail(detailId)}>Retry</button>}
             </p>
           )}
 
@@ -725,7 +732,10 @@ export function GrievancesPage() {
                   grievances.refresh()
                 }}
               />
-              <GlassBoxCaseCard grievanceId={selectedDetail.grievance_id} scope="officer" />
+              <GlassBoxCaseCard separateTasks grievanceId={selectedDetail.grievance_id} scope="officer" />
+              <TaskBoard key={selectedDetail.grievance_id} id={selectedDetail.grievance_id} officer={true}
+                readOnly={['resolved', 'closed', 'pending_citizen_confirmation'].includes(selectedDetail.status)}
+                onBlocked={setTasksBlocked} />
               {selectedDetail.resolution_note && (
                 <div
                   className="sm:col-span-2 lg:col-span-3 p-3"
@@ -885,7 +895,7 @@ export function GrievancesPage() {
                   </div>
 
                   <div>
-                    <Button type="submit" variant="primary" disabled={statusUpdating}>
+                    <Button type="submit" variant="primary" disabled={statusUpdating || tasksBlocked}>
                       <span>{t('resolution.proposeBtn')}</span>
                     </Button>
                   </div>
@@ -908,7 +918,7 @@ export function GrievancesPage() {
                       <Button
                         key={nextStatus}
                         variant={nextStatus === 'resolved' ? 'primary' : 'secondary'}
-                        disabled={statusUpdating}
+                        disabled={statusUpdating || (tasksBlocked && (nextStatus === 'resolved' || nextStatus === 'closed'))}
                         onClick={() => handleStatusTransition(selectedDetail.grievance_id, nextStatus)}
                       >
                         Mark {nextStatus.replace('_', ' ')}

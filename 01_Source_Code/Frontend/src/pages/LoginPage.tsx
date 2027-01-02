@@ -140,7 +140,7 @@ export function LoginPage() {
                 </label>
 
                 <Button type="submit" variant="primary" disabled={submitting} className="w-full mt-1">
-                  <span>{submitting ? 'Signing in…' : 'Sign In'}</span>
+                  <span>{error && !submitting && 'Retry / '}{submitting ? 'Signing in…' : 'Sign In'}</span>
                   <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                 </Button>
               </form>

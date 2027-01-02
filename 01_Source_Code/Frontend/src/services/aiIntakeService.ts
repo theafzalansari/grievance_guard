@@ -39,7 +39,7 @@ export interface ExtractedGrievanceFields {
   location: ExtractedLocation
 }
 
-const AI_INTAKE_TIMEOUT_MS = 30000
+const AI_INTAKE_TIMEOUT_MS = 12000
 
 export interface NearbyIncidentSuggestion {
   cluster_id: string

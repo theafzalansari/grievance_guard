@@ -128,7 +128,7 @@ export function AuditLogsPage() {
         <Card>
           <div className="flex items-center gap-2">
             <AlertCircle size={18} strokeWidth={1.75} style={{ color: 'var(--color-primary)' }} />
-            <p className="gg-state" data-state="error" role="alert">{error}</p>
+            <p className="gg-state" data-state="error" role="alert">{error} <button type="button" className="ml-2 underline" onClick={refresh}>Retry</button></p>
           </div>
         </Card>
       )}

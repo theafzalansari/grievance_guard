@@ -144,6 +144,7 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
   const pendingSubmission = useRef<{ key: string; body: string; files: File[] } | null>(null)
 
   const [submittedGrievance, setSubmittedGrievance] = useState<Receipt | null>(() => loadReceipt(receiptOwner))
+  const [copyFailed, setCopyFailed] = useState(false)
   const [copiedId, setCopiedId] = useState(false)
 
   useEffect(() => {
@@ -160,6 +161,7 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
 
   const [answers, setAnswers] = useState<Answers>({})
   const [policy, setPolicy] = useState<Policy | null>(null)
+  const [policyAttempt, setPolicyAttempt] = useState(0)
   const [checking, setChecking] = useState(false)
   const [ready, setReady] = useState(!gateway)
   const [notice, setNotice] = useState('')
@@ -182,8 +184,7 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
     loadReport(owner).then(saved => {
       if (!live) return
       setPending(Boolean(saved?.pending))
-      if (saved) {
-        clearReceipt()
+      if (saved && (saved.pending || !loadReceipt(receiptOwner))) {
         setSubmittedGrievance(null)
         const d = saved.draft
         setStep(d.step)
@@ -255,13 +256,15 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
     refresh()
     window.addEventListener('online', refresh)
     return () => { live = false; window.removeEventListener('online', refresh) }
-  }, [gateway, draft, ready, step, pending, submittedGrievance])
+  }, [gateway, draft, ready, step, pending, submittedGrievance, policyAttempt])
 
   const resume = useCallback(async (token?: string) => {
     if (!gateway) return
     try {
       const receipt = await retry(owner, gateway, token)
-      if (receipt) {
+      if (!receipt) {
+        setNotice(navigator.onLine ? 'Submission is still pending. Retry to check the same reference.' : 'Saved offline. Reconnect to resume this submission.')
+      } else {
         saveReceipt(owner, receipt)
         setSubmittedGrievance(receipt)
         setPending(false)
@@ -427,11 +430,8 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
       setErrors({})
     } catch (err: unknown) {
       if (controller.signal.aborted) return
-      const message =
-        err instanceof Error
-          ? err.message
-          : copy.aiUnavailable
-      setAiError(message)
+      setAiError(err instanceof Error && /^(AI service is temporarily unavailable|Your input does not describe a civic grievance)[^.]*\./.test(err.message)
+        ? err.message.split('.')[0] + '.' : copy.aiUnavailable)
       setAiAnalysis(null)
       setOriginalText(sourceText)
       if (!description.trim()) {
@@ -532,6 +532,8 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
     if (evidencePrecheckBlocked) return
     if (validateStep1()) {
       handleApplyClarificationsToDescription()
+      analysisRequest.current?.abort()
+      setAnalyzing(false)
       setStep(2)
     }
   }
@@ -699,15 +701,17 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
     if (!submittedGrievance) return
     try {
       await navigator.clipboard.writeText(submittedGrievance.grievance_id)
+      setCopyFailed(false)
       setCopiedId(true)
       setTimeout(() => setCopiedId(false), 2500)
     } catch {
-      // Clipboard API may be restricted in non-HTTPS contexts
+      setCopyFailed(true)
     }
   }
 
   const handleResetForNew = () => {
     clearReceipt()
+    setCopyFailed(false)
     setIdentityProtected(false)
     pendingSubmission.current = null
     dismissedMatch.current = false
@@ -752,11 +756,15 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
 
   const innerContent = (
     <div className="mx-auto" style={{ maxWidth: embedded ? '920px' : '860px' }}>
-      {gateway && notice && <p role="status">{notice}</p>}
+      {gateway && notice && <p role="status">{notice}
+        {ready && step === 3 && !pending && !checking && !policy && !submittedGrievance &&
+          <button type="button" className="ml-2 underline" onClick={() => setPolicyAttempt(n => n + 1)}>Retry</button>}
+        {!ready && <button type="button" className="ml-2 underline" onClick={() => window.location.reload()}>Retry</button>}
+      </p>}
       {gateway && !ready ? <p>Waiting for local storage...</p> : gateway && pending ? (
         <Card surface="canvas">
           <PendingStatus />
-          <Button variant="secondary" disabled={submitting} onClick={() => void resume()}>{copy.checkSubmission}</Button>
+          <Button variant="secondary" disabled={submitting} onClick={() => void resume()}>{notice.includes('Retry') ? 'Retry' : copy.checkSubmission}</Button>
         </Card>
       ) : submittedGrievance ? (
               /* Submission Confirmation View */
@@ -817,6 +825,7 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
                     </Button>
                   </div>
 
+                  {copyFailed && <p role="status">Clipboard unavailable. Select and copy the tracking ID above.</p>}
                   {/* Summary Details */}
                   <dl
                     className="m-0 grid grid-cols-1 gap-4 pt-4 sm:grid-cols-2"
@@ -843,7 +852,8 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
                         {copy.responsibleDept}
                       </dt>
                       <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)' }}>
-                        {submittedGrievance.assigned_department || copy.pendingRouting}
+                        <span>{submittedGrievance.assigned_department || copy.pendingRouting}</span> <code className="ml-1 tabular-nums">{submittedGrievance.department_id}</code>
+                        <p className="mt-2">If you miss a resolution request, reminders follow. Silence never closes your complaint as resolved. Dispute a proposed fix to reopen it under the same ID.</p>
                       </dd>
                     </div>
                     <div>
@@ -1247,6 +1257,8 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
                             />
                             <p className="type-body-xs m-0" style={{ color: 'var(--color-body)' }}>
                               {aiError} {copy.manualHint}
+                              <button type="button" className="ml-2 underline" disabled={analyzing || identityProtected}
+                                onClick={handleAnalyzeWithAI}>Retry</button>
                             </p>
                           </div>
                         )}
@@ -1618,7 +1630,7 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
                                   {copy.departmentLabel}
                                 </p>
                                 <p className="type-body-sm m-0 mt-0.5" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                                  {resolvedDepartment.department_name}
+                                  <span>{resolvedDepartment.department_name}</span> <code className="ml-1 tabular-nums">{resolvedDepartment.department_id}</code>
                                 </p>
                                 {resolvedDepartment.service_scope && (
                                   <p className="type-body-xs m-0 mt-0.5" style={{ color: 'var(--color-muted)' }}>
@@ -1806,7 +1818,7 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
                             {copy.responsibleDept}
                           </dt>
                           <dd className="type-body-sm m-0 mt-1" style={{ color: 'var(--color-ink)', fontWeight: 600 }}>
-                            {gateway ? policy?.assigned_department ?? copy.policyChecking : resolvedDepartment?.department_name}
+                            <span>{gateway ? policy?.assigned_department ?? copy.policyChecking : resolvedDepartment?.department_name}</span> <code className="ml-1 tabular-nums">{gateway ? policy?.department_id : resolvedDepartment?.department_id}</code>
                           </dd>
                         </div>
                         <div className="sm:col-span-2">
@@ -2052,7 +2064,7 @@ function SubmitForm({ embedded, owner, receiptOwner, gateway }: {
                           disabled={submitting}
                           onClick={handleFinalSubmit}
                         >
-                          <span>{submitting ? copy.submitting : copy.submit}</span>
+                          <span>{submitError && !submitting && 'Retry / '}{submitting ? copy.submitting : copy.submit}</span>
                           <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
                         </Button>
                       </div>

@@ -2,7 +2,7 @@ import { IdentityBadge } from '../../components/IdentityProtection'
 import { PolicyActivation } from '../../components/PolicyActivation'
 import { FieldReview } from '../../components/FieldReview'
 import { apiPost } from '../../services/apiClient'
-import { SeniorAlerts } from '../../components/TaskBoard'
+import { SeniorAlerts, TaskBoard } from '../../components/TaskBoard'
 import { CaseQueue } from '../../components/CaseQueue'
 import { CaseEvidence } from '../../components/CaseEvidence'
 import { ThemedSelect } from '../../components/ThemedSelect'
@@ -45,6 +45,9 @@ export function AdminGrievancesPage() {
   const [assignStaffId, setAssignStaffId] = useState('')
   const [assignReason, setAssignReason] = useState('')
   const [saving, setSaving] = useState(false)
+  const [tasksBlocked, setTasksBlocked] = useState(true)
+  const [directoryFailed, setDirectoryFailed] = useState(false)
+  const [detailFailed, setDetailFailed] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -59,14 +62,16 @@ export function AdminGrievancesPage() {
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([
-      fetchAdminDepartments(controller.signal).catch(() => ({ items: [] })),
-      fetchAdminOfficers(controller.signal).catch(() => ({ items: [] })),
+      fetchAdminDepartments(controller.signal),
+      fetchAdminOfficers(controller.signal),
     ]).then(([deptRes, offRes]) => {
+      if (controller.signal.aborted) return
       setDepartments(deptRes.items)
       setOfficers(offRes.items)
-    })
+      setDirectoryFailed(false)
+    }).catch(() => { if (!controller.signal.aborted) setDirectoryFailed(true) })
     return () => controller.abort()
-  }, [])
+  }, [refreshTick])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -99,6 +104,8 @@ export function AdminGrievancesPage() {
 
   const openModal = async (item: Grievance) => {
     setFeedback(null)
+    setTasksBlocked(true)
+    setDetailFailed(false)
     try {
       const full = await fetchGrievanceById(item.grievance_id)
       setSelected(full)
@@ -106,6 +113,7 @@ export function AdminGrievancesPage() {
       setAssignStaffId(full.assigned_staff_user_id ?? '')
       setAssignReason('')
     } catch {
+      setDetailFailed(true)
       setSelected(item)
       setAssignDeptId(item.department_id ?? '')
       setAssignStaffId(item.assigned_staff_user_id ?? '')
@@ -232,7 +240,7 @@ export function AdminGrievancesPage() {
 
       {error && (
         <Card surface="canvas">
-          <p className="gg-state" data-state="error" role="alert">{error}</p>
+          <p className="gg-state" data-state="error" role="alert">{error} <button type="button" className="ml-2 underline" onClick={refresh}>Retry</button></p>
         </Card>
       )}
 
@@ -272,6 +280,8 @@ export function AdminGrievancesPage() {
       >
         {selected && (
           <div className="flex flex-col gap-4">
+            {detailFailed && <p role="alert">Only the case summary is available. <button type="button" className="underline" onClick={() => void openModal(selected)}>Retry</button></p>}
+            {directoryFailed && <p role="alert">Assignment directory unavailable. <button type="button" className="underline" onClick={refresh}>Retry</button></p>}
             <p className="type-body-sm m-0" style={{ color: 'var(--color-body)' }}>{selected.description}</p>
 
             {(Boolean(selected.complaint_evidence?.length) ||
@@ -335,7 +345,7 @@ export function AdminGrievancesPage() {
               </label>
               {feedback && <p className="type-body-xs m-0" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{feedback}</p>}
               <div>
-                <Button type="submit" variant="primary" disabled={saving}>
+                <Button type="submit" variant="primary" disabled={saving || directoryFailed || !assignDeptId}>
                   {saving ? 'Saving…' : isReassignment ? t('adminOps.reassignBtn') : t('adminOps.assignBtn')}
                 </Button>
               </div>
@@ -352,18 +362,21 @@ export function AdminGrievancesPage() {
               </div>
             )}
 
-            {selected.category_id === 'C028' && <button onClick={async () => {
+            {selected.category_id === 'C028' && <button disabled={tasksBlocked} onClick={async () => {
               if (!window.confirm('Verify that only the routing error was reported and no underlying work remains?')) return
               try {
                 const result = await apiPost<{status:string}, object>(
                   '/api/v1/admin/grievances/'+encodeURIComponent(selected.grievance_id)+'/verify-routing?no_remaining_work=true', {})
-                window.alert('Routing review · '+result.status)
-              } catch { window.alert('Routing verification unavailable. Check assignment, policy and tasks.') }
+                setFeedback('Routing review · '+result.status)
+              } catch { setFeedback('Routing verification unavailable. Check assignment, policy and tasks.') }
             }}>Verify administrative reassignment</button>}
             {selected.identity_protected && <IdentityBadge />}
             <FieldReview key={selected.grievance_id} record={selected} />
                   <CaseEvidence record={selected} />
-            <GlassBoxCaseCard grievanceId={selected.grievance_id} scope="officer" />
+            <TaskBoard key={selected.grievance_id} id={selected.grievance_id} officer
+                readOnly={['resolved', 'closed', 'pending_citizen_confirmation'].includes(selected.status)}
+                onBlocked={setTasksBlocked} />
+            <GlassBoxCaseCard separateTasks grievanceId={selected.grievance_id} scope="officer" />
           </div>
         )}
       </Modal>
