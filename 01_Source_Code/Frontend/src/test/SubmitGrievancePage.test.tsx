@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LanguageProvider } from '../contexts/LanguageContext'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
 import * as aiIntakeService from '../services/aiIntakeService'
 import * as imageAttachmentService from '../services/imageAttachment'
@@ -79,7 +80,7 @@ function renderCitizenIntake() {
     <MemoryRouter initialEntries={['/submit-grievance']}>
       <Routes>
         <Route path="/" element={<div>Landing Home</div>} />
-        <Route path="/submit-grievance" element={<SubmitGrievancePage />} />
+        <Route path="/submit-grievance" element={<LanguageProvider><SubmitGrievancePage /></LanguageProvider>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -88,6 +89,8 @@ function renderCitizenIntake() {
 describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
     vi.spyOn(grievanceService, 'precheckEvidencePhoto').mockResolvedValue({
       status: 'verified_camera',
       is_real_camera: true,
@@ -141,7 +144,15 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
       screen.getByPlaceholderText('उदा. आमच्या भागात गेल्या चार दिवसांपासून पाणी येत नाही...'),
     ).toBeInTheDocument()
 
-    await user.click(screen.getByRole('radio', { name: /हिन्दी/i }))
+    expect(screen.getByText('तुमची समस्या तुमच्या शब्दांत सांगा')).toBeInTheDocument()
+    expect(screen.getByText('श्रेणी आणि ठिकाण')).toBeInTheDocument()
+    const globalLanguage = screen.getAllByRole('combobox', { name: 'Website language' })[0]
+    expect(globalLanguage).toHaveTextContent('मराठी')
+    await selectThemedOption(user, globalLanguage, 'hi')
+    expect(screen.getByRole('radio', { name: /हिन्दी/i })).toBeChecked()
+    expect(screen.getByText('अपनी समस्या अपने शब्दों में बताएं')).toBeInTheDocument()
+    expect(screen.getByText('समीक्षा और पुष्टि')).toBeInTheDocument()
+    expect(screen.queryByText('Describe Your Issue Naturally')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'शिकायत दर्ज करें' })).toBeInTheDocument()
     expect(
       screen.getByPlaceholderText('उदा. हमारे इलाके में पिछले चार दिनों से पानी नहीं आ रहा है...'),
@@ -194,7 +205,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
       updated_at: '2026-12-11T06:00:00Z',
     })
 
-    renderCitizenIntake()
+    const page = renderCitizenIntake()
 
     // Step 1
     await user.click(screen.getByRole('radio', { name: /मराठी/i }))
@@ -217,18 +228,18 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
       ),
     )
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /Continue/i })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: /पुढे जा/i })).toBeEnabled(),
     )
-    await user.click(screen.getByRole('button', { name: /Continue/i }))
+    await user.click(screen.getByRole('button', { name: /पुढे जा/i }))
 
     // Step 2: verify categories loaded and location validation works
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: /तक्रार श्रेणी/i })).toBeInTheDocument()
     })
 
-    await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
-    expect(screen.getByText(/Please select a complaint category/i)).toBeInTheDocument()
-    expect(screen.getByText(/Please enter your district/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /तक्रार तपासा/i }))
+    expect(screen.getByText(/कृपया तक्रारीची श्रेणी निवडा/i)).toBeInTheDocument()
+    expect(screen.getByText(/कृपया तुमचा जिल्हा भरा/i)).toBeInTheDocument()
 
     // Select Category & Subcategory
     await selectThemedOption(user, screen.getByRole('combobox', { name: /तक्रार श्रेणी/i }), 'Water Supply')
@@ -238,19 +249,19 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     expect(screen.getByText('Water Supply Department')).toBeInTheDocument()
 
     // Fill location
-    const nandedInputs = screen.getAllByPlaceholderText('e.g. Nanded')
+    const nandedInputs = screen.getAllByPlaceholderText('उदा. नांदेड')
     await user.type(nandedInputs[0], 'Nanded')
     await user.type(nandedInputs[1], 'Nanded')
-    await user.type(screen.getByPlaceholderText('e.g. Vazirabad'), 'Vazirabad')
+    await user.type(screen.getByPlaceholderText('उदा. वजिराबाद'), 'Vazirabad')
 
     // Back navigation preserves Step 1 state
-    await user.click(screen.getByRole('button', { name: /^Back$/i }))
+    await user.click(screen.getByRole('button', { name: /^मागे जा$/i }))
     expect(screen.getByDisplayValue('Water pipeline leakage near Ward 4')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Continue/i }))
+    await user.click(screen.getByRole('button', { name: /पुढे जा/i }))
 
     // Proceed to Step 3 Review
-    await user.click(screen.getByRole('button', { name: /Review Complaint/i }))
-    expect(screen.getByRole('heading', { name: 'Review Your Submission' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /तक्रार तपासा/i }))
+    expect(screen.getByRole('heading', { name: 'तुमची तक्रार तपासा' })).toBeInTheDocument()
     expect(screen.getByText('Water Supply — Pipeline leakage')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'evidence.png' })).toBeInTheDocument()
 
@@ -260,10 +271,10 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
     expect(privacy).toBeChecked()
     // Confirm and submit
     await user.click(screen.getByRole('checkbox'))
-    await user.click(screen.getByRole('button', { name: /Submit Grievance/i }))
+    await user.click(screen.getByRole('button', { name: /तक्रार नोंदवा/i }))
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Grievance Submitted' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'तक्रार नोंदवली' })).toBeInTheDocument()
     })
     expect(screen.getByText('GG-2026-000042')).toBeInTheDocument()
     expect(createSpy).toHaveBeenCalledTimes(1)
@@ -280,6 +291,12 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
       }),
       expect.any(String),
     )
+    page.unmount()
+    renderCitizenIntake()
+    expect(screen.getByText('GG-2026-000042')).toBeInTheDocument()
+    expect(screen.queryByText('Water pipeline leakage near Ward 4')).not.toBeInTheDocument()
+    expect(screen.getByText('Water Supply Department')).toBeInTheDocument()
+    expect(createSpy).toHaveBeenCalledTimes(1)
   }, 30_000)
 
   it('prevents duplicate submissions and preserves form state on backend/network error', async () => {
@@ -612,6 +629,7 @@ describe('SubmitGrievancePage (Citizen Intake Workspace)', () => {
       }),
       expect.any(String),
     )
+    await user.click(screen.getByRole('button', { name: 'Submit Another Grievance' }))
     unmount()
 
     // Case 2: Change category after analysis -> stale analysis_token is invalidated and omitted

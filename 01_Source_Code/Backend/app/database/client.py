@@ -8,6 +8,14 @@ from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
 logger = logging.getLogger(__name__)
 
 
+# Every branch of the exact-match evidence lookup needs its own multikey index.
+EVIDENCE_SHA256_FIELDS = (
+    "complaint_evidence.sha256", "complaint_evidence.integrity_report.sha256",
+    "resolution_evidence.sha256", "resolution_evidence.integrity_report.sha256",
+    "attachments.integrity_report.sha256", "resolution_attachments.integrity_report.sha256",
+)
+
+
 class DatabaseUnavailableError(RuntimeError):
     """Raised when a database operation is requested while MongoDB is disconnected."""
 
@@ -101,6 +109,8 @@ class DatabaseManager:
         grievances = self._database["grievances"]
         await grievances.create_index([("grievance_id", ASCENDING)], unique=True)
         await grievances.create_index([("status", ASCENDING)])
+        for field in EVIDENCE_SHA256_FIELDS:
+            await grievances.create_index([(field, ASCENDING)], sparse=True)
         await grievances.create_index([("category", ASCENDING)])
         await grievances.create_index([("category_id", ASCENDING)])
         await grievances.create_index([("category_id", ASCENDING), ("submission_date", DESCENDING)])

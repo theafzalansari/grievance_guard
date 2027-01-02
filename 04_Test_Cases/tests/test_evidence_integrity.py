@@ -368,6 +368,22 @@ def _precheck_service(*, duplicate: bool = False, strict: bool = False) -> Griev
 
 
 @pytest.mark.anyio
+async def test_precheck_skips_perceptual_hash_but_checks_exact_duplicates(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.services import evidence_integrity_service as integrity
+
+    service = _precheck_service()
+    photo = make_image(captured_at=datetime.now(timezone.utc) - timedelta(minutes=1))
+    lookup = AsyncMock(return_value=True)
+    monkeypatch.setattr(service, "_is_duplicate_evidence_sha256", lookup)
+    monkeypatch.setattr(integrity, "_image_phash", lambda _: pytest.fail("unexpected perceptual hash"))
+    result = await service.precheck_evidence(photo, filename="camera.jpg")
+    lookup.assert_awaited_once_with(hashlib.sha256(photo).hexdigest())
+    assert result["is_duplicate"] and result["status"] == "rejected"
+    assert result["checks"]["has_capture_time"]
+
+
+@pytest.mark.anyio
 async def test_precheck_endpoint_requires_auth_and_returns_strict_schema() -> None:
     app = FastAPI()
     app.include_router(grievances_router, prefix="/api/v1")

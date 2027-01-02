@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -12,6 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
+from app.database.client import EVIDENCE_SHA256_FIELDS
 from app.services.nearby import REFERENCE_LENGTH
 from app.ai.ai_image_detection_schemas import (
     AI_IMAGE_DISCLAIMER,
@@ -591,13 +593,16 @@ class GrievanceService:
         digest = hashlib.sha256(image_bytes).hexdigest()
         duplicate = await self._is_duplicate_evidence_sha256(digest)
         try:
-            report = self._evidence_integrity.inspect_image(
+            # Decode once off the event loop. Precheck compares exact hashes only.
+            report = await asyncio.to_thread(
+                self._evidence_integrity.inspect_image,
                 image_bytes,
                 filename=filename,
                 sha256=digest,
                 capture_source=capture_source,
                 is_duplicate=duplicate,
                 enforce_strict_policy=False,
+                compute_phash=False,
             )
         except EvidenceImageError:
             reasons = ["This file could not be verified as a valid image."]
@@ -632,16 +637,7 @@ class GrievanceService:
         collection = getattr(self._repository, "_collection", None)
         if collection is None:
             return False
-        duplicate_query = {
-            "$or": [
-                {"complaint_evidence.sha256": digest},
-                {"complaint_evidence.integrity_report.sha256": digest},
-                {"resolution_evidence.sha256": digest},
-                {"resolution_evidence.integrity_report.sha256": digest},
-                {"attachments.integrity_report.sha256": digest},
-                {"resolution_attachments.integrity_report.sha256": digest},
-            ]
-        }
+        duplicate_query = {"$or": [{field: digest} for field in EVIDENCE_SHA256_FIELDS]}
         return await collection.find_one(duplicate_query, {"_id": 1}) is not None
 
     async def _resolve_before_image_attachments(

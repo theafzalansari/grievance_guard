@@ -7,6 +7,18 @@ function formatLocalTimestamp(iso: string | null | undefined): string {
   return date.toLocaleString()
 }
 
+export function EvidenceTimes({ captured, uploaded }: {
+  captured?: string | null
+  uploaded?: string | null
+}) {
+  return (
+    <div className="flex flex-col gap-1 rounded bg-[var(--color-surface)] px-2 py-1 text-[13px] leading-5 font-medium tabular-nums text-[var(--color-ink)]">
+      <span>Captured: {formatLocalTimestamp(captured)}</span>
+      <span>Uploaded: {formatLocalTimestamp(uploaded)}</span>
+    </div>
+  )
+}
+
 export function EvidenceIntegrityBadge({ report }: { report: EvidenceIntegrityReport }) {
   const isVerified =
     report.is_real_camera === true ||
@@ -31,8 +43,7 @@ export function EvidenceIntegrityBadge({ report }: { report: EvidenceIntegrityRe
       <strong className="text-[13px] font-semibold">
         {isVerified ? 'Verified Camera Photo' : 'Not a Verified Camera Photo'}
       </strong>
-      <span>Captured: {formatLocalTimestamp(capturedAt)}</span>
-      <span>Uploaded: {formatLocalTimestamp(uploadedAt)}</span>
+      <EvidenceTimes captured={capturedAt} uploaded={uploadedAt} />
       {!isVerified && reasons.length > 0 && (
         <ul className="m-0 mt-0.5 list-disc pl-4" aria-label="Verification reasons">
           {reasons.map((reason) => (

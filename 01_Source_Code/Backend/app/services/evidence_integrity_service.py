@@ -283,6 +283,7 @@ class EvidenceIntegrityService:
         previously_stored_phashes: Iterable[str] = (),
         is_duplicate: bool = False,
         enforce_strict_policy: bool = True,
+        compute_phash: bool = True,
     ) -> dict[str, Any]:
         """Return a structured camera verification report; image bytes remain in memory only."""
         _ = filename  # Filename is intentionally ignored so we never guess image source.
@@ -299,7 +300,7 @@ class EvidenceIntegrityService:
                     image.load()
                     exif_data = extract_exif_data(image)
                     image_format = (image.format or "").upper()
-                    phash = _image_phash(image)
+                    phash = _image_phash(image) if compute_phash or previously_stored_phashes else None
         except (
             UnidentifiedImageError,
             OSError,
@@ -310,11 +311,11 @@ class EvidenceIntegrityService:
             raise EvidenceImageError("This file could not be verified as a valid image.") from exc
 
         # Perceptual hash duplicate check (supplementing exact SHA-256)
-        current_hash = imagehash.hex_to_hash(phash)
+        current_hash = imagehash.hex_to_hash(phash) if phash else None
         recycled_match = False
         for previous_hash in previously_stored_phashes:
             try:
-                if current_hash - imagehash.hex_to_hash(previous_hash) <= 10:
+                if current_hash is not None and current_hash - imagehash.hex_to_hash(previous_hash) <= 10:
                     recycled_match = True
                     break
             except (TypeError, ValueError):

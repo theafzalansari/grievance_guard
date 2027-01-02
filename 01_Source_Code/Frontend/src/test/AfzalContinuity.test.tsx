@@ -5,8 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import * as auth from '../contexts/AuthContext'
 import { SubmitGrievancePage } from '../pages/SubmitGrievancePage'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ContinuityGateway, enqueue, loadReport, retry, saveDraft, type Draft, type Gateway } from '../continuity/recovery'
+import { loadReceipt, saveReceipt } from '../continuity/receipt'
 import { SlaStatus } from '../continuity/status'
 import { signOutContinuity, disputeAndRefresh, useContinuity } from '../continuity/store'
 import type { Grievance, GrievanceCreatePayload } from '../services/grievanceService'
@@ -141,4 +142,37 @@ it('reloads the pending submit page offline and recovers one receipt on repeated
   expect(submit).toHaveBeenCalledTimes(1)
   expect(await loadReport('A')).toBeUndefined()
   page.unmount()
+  expect(loadReceipt('A')?.grievance_id).toBe('GG-42')
+  await signOutContinuity('A')
+  expect(loadReceipt('A')).toBeNull()
+})
+
+it('restores the same receipt on remount without media or resubmission and clears it on reset', async () => {
+  await enqueue('A', draft, payload, 'V4', true)
+  const submit = vi.fn(async () => ({
+    ...receipt, grievance_id: 'GG-2027-000004', title: 'Pothole', assigned_department: 'Roads',
+    status: 'submitted', created_at: '2027-01-02T10:00:00Z', language: 'English', category: 'Roads',
+    description: 'private details', attachments: [{ data_base64: 'private-media' }],
+  } as Grievance))
+  const api = { ...gateway, submit }
+  const page = mount(api)
+  await screen.findByText('GG-2027-000004')
+  page.unmount()
+  expect(loadReceipt('B')).toBeNull()
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/private details|private-media|private-token/)
+  const restored = mount(api)
+  await screen.findByText('GG-2027-000004')
+  expect(screen.getByText('Pothole')).toBeInTheDocument()
+  expect(submit).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Submit Another Grievance' }))
+  expect(loadReceipt('A')).toBeNull()
+  restored.unmount()
+})
+
+it('omits protected titles and ignores corrupted receipt data', () => {
+  saveReceipt('A', { ...receipt, title: 'private title', identity_protected: true,
+    status: 'submitted', created_at: new Date().toISOString() })
+  expect(JSON.stringify(sessionStorage)).not.toContain('private title')
+  sessionStorage.setItem('gg_last_receipt_v1', '{')
+  expect(loadReceipt('A')).toBeNull()
 })

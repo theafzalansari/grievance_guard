@@ -1,3 +1,4 @@
+import { clearReceipt } from '../continuity/receipt'
 import { signOutContinuity } from '../continuity/store'
 import {
   createContext,
@@ -79,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key === AUTH_SYNC_STORAGE_KEY) {
+        clearReceipt()
         void restoreSession()
       }
     }
